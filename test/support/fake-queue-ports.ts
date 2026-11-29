@@ -1,6 +1,6 @@
 import type { Clock, Translate } from '../../src/server/application/ports'
 import type {
-  AdmissionRecheck, QueueConfig, QueueEntrant, QueueLog, ServerCapacity, Ticker, WaitingDeferral,
+  AdmissionRecheck, QueueConfig, QueueEntrant, QueueLog, ServerCapacity, Ticker, WaitingDeferral, WaitingPriorities,
 } from '../../src/server/application/queue/ports'
 import { createQueueService } from '../../src/server/application/queue/create-queue-service'
 import { AdmissionKind, type AdmissionDecision } from '../../src/server/domain/admission-decision'
@@ -187,6 +187,16 @@ export class FakeAdmissionRecheck implements AdmissionRecheck {
   }
 }
 
+export class FakeWaitingPriorities implements WaitingPriorities {
+  readonly bySource = new Map<number, readonly string[]>()
+  readonly failingSources = new Set<number>()
+
+  prioritiesOf(source: number): readonly string[] {
+    if (this.failingSources.has(source)) throw new Error('identity unreadable')
+    return this.bySource.get(source) ?? []
+  }
+}
+
 export interface QueueHarness {
   readonly service: ReturnType<typeof createQueueService>
   readonly clock: ManualClock
@@ -195,6 +205,7 @@ export interface QueueHarness {
   readonly ticker: FakeTicker
   readonly log: FakeQueueLog
   readonly recheck: FakeAdmissionRecheck
+  readonly priorities: FakeWaitingPriorities
 }
 
 export function createQueueHarness(): QueueHarness {
@@ -204,8 +215,9 @@ export function createQueueHarness(): QueueHarness {
   const ticker = new FakeTicker()
   const log = new FakeQueueLog()
   const recheck = new FakeAdmissionRecheck()
-  const service = createQueueService({ capacity, clock, ticker, config, recheck, log, translate: echoTranslate })
-  return { service, clock, capacity, config, ticker, log, recheck }
+  const priorities = new FakeWaitingPriorities()
+  const service = createQueueService({ capacity, clock, ticker, config, recheck, log, translate: echoTranslate, priorities })
+  return { service, clock, capacity, config, ticker, log, recheck, priorities }
 }
 
 export interface JoinedPlayer {
@@ -215,7 +227,9 @@ export interface JoinedPlayer {
 
 export function joinAs(harness: QueueHarness, source: number, entrant: Partial<QueueEntrant> = {}): JoinedPlayer {
   const deferral = new FakeDeferral()
-  const result = harness.service.join(source, { identifier: null, playerName: `Player${source}`, priorities: [], ...entrant }, deferral)
+  const joining: QueueEntrant = { identifier: null, playerName: `Player${source}`, priorities: [], ...entrant }
+  harness.priorities.bySource.set(source, joining.priorities)
+  const result = harness.service.join(source, joining, deferral)
   return { deferral, result }
 }
 

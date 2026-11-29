@@ -1,9 +1,24 @@
+import { refreshLevels } from '../../domain/queue/refresh-levels'
+import type { WaitingPlayer } from '../../domain/queue/queue-state'
+import { strongestLevel, type PlayerLevel } from '../../domain/queue/strongest-level'
 import { tick, type QueueTick } from '../../domain/queue/tick'
 import { finishAdmission, logAdmission, recheckAdmission } from './admit-from-queue'
 import { currentRoom } from './current-room'
 import { callDeferral } from './deferral-calls'
+import type { QueuePorts } from './ports'
 import type { QueueContext } from './queue-memory'
 import { positionText } from './queue-texts'
+
+function levelReader(ports: QueuePorts): (player: WaitingPlayer) => PlayerLevel | null {
+  const levels = ports.config.levels()
+  return (player) => {
+    try {
+      return strongestLevel(ports.priorities.prioritiesOf(player.source), levels)
+    } catch {
+      return null
+    }
+  }
+}
 
 function updatePositions(context: QueueContext, outcome: QueueTick): void {
   const { ports, memory } = context
@@ -21,7 +36,7 @@ export function tickQueue(context: QueueContext): void {
   const { ports, memory } = context
   if (!memory.enabled) return
   const now = ports.clock.now()
-  const before = memory.state
+  const before = refreshLevels(memory.state, levelReader(ports))
   const stillConnecting = (source: number): boolean => ports.capacity.stillConnecting(source)
   const outcome = tick(before, currentRoom(ports, before, now), stillConnecting, now, ports.config.reconnectGraceMs())
   const admissions = before.waiting

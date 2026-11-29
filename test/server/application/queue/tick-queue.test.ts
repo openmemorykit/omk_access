@@ -213,3 +213,70 @@ describe('return after a crash (D20)', () => {
     expect(joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER }).result).toMatchObject({ position: 2, total: 2 })
   })
 })
+
+describe('priorities read again at each tick (D26)', () => {
+  function waitingNames(): readonly (string | null)[] {
+    return harness.service.view(1).waiting.map((entry) => entry.levelName)
+  }
+
+  function playersInOrder(): readonly string[] {
+    return harness.service.view(1).waiting.map((entry) => entry.playerName)
+  }
+
+  beforeEach(() => {
+    serverFull(harness)
+  })
+
+  it('moves a player ahead at the next tick when a level is given during the wait', () => {
+    joinAs(harness, 1)
+    const second = joinAs(harness, 2)
+    harness.priorities.bySource.set(2, ['vip'])
+    harness.ticker.fire()
+    expect(playersInOrder()).toEqual(['Player2', 'Player1'])
+    expect(waitingNames()).toEqual(['vip', null])
+    expect(decodeText(second.deferral.updates()[1]?.text).params).toMatchObject({ position: 1, total: 2, level: 'vip' })
+  })
+
+  it('moves a player back when the level is taken away', () => {
+    joinAs(harness, 1, { priorities: ['vip'] })
+    joinAs(harness, 2, { priorities: ['soutien'] })
+    harness.priorities.bySource.set(1, [])
+    harness.ticker.fire()
+    expect(playersInOrder()).toEqual(['Player2', 'Player1'])
+    expect(waitingNames()).toEqual(['soutien', null])
+  })
+
+  it('gives weight 0 to a level that left the convar', () => {
+    joinAs(harness, 1, { priorities: ['soutien'] })
+    joinAs(harness, 2, { priorities: ['vip'] })
+    harness.config.levelsValue = [{ name: 'soutien', weight: 20 }]
+    harness.ticker.fire()
+    expect(playersInOrder()).toEqual(['Player1', 'Player2'])
+    expect(waitingNames()).toEqual(['soutien', null])
+  })
+
+  it('keeps the old values of a player whose priorities cannot be read, and treats the others', () => {
+    joinAs(harness, 1, { priorities: ['vip'] })
+    joinAs(harness, 2)
+    const third = joinAs(harness, 3)
+    harness.priorities.failingSources.add(1)
+    harness.priorities.bySource.set(3, ['staff'])
+    harness.ticker.fire()
+    expect(playersInOrder()).toEqual(['Player3', 'Player1', 'Player2'])
+    expect(waitingNames()).toEqual(['staff', 'vip', null])
+    expect(decodeText(third.deferral.updates()[1]?.text).params).toMatchObject({ position: 1, level: 'staff' })
+  })
+
+  it('keeps the arrival time and the return mark when the level changes', () => {
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    joinAs(harness, 1, { identifier: LICENSE_IDENTIFIER, playerName: 'Back' })
+    harness.clock.advance(10_000)
+    joinAs(harness, 2, { priorities: ['staff'] })
+    harness.priorities.bySource.set(2, ['staff', 'vip'])
+    harness.priorities.bySource.set(1, [])
+    harness.clock.advance(5000)
+    harness.ticker.fire()
+    expect(playersInOrder()).toEqual(['Back', 'Player2'])
+    expect(harness.service.view(1).waiting.map((entry) => entry.waitedMs)).toEqual([15_000, 5000])
+  })
+})
