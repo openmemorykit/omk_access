@@ -198,6 +198,35 @@ describe('request channel: routes', () => {
   })
 })
 
+describe('request channel with a console that throws', () => {
+  beforeEach(() => {
+    bus = createEventBus(createSerializationFake(EmptyTableShape.List))
+    createRequestChannel({
+      access, queue, identity, clock, translate: echoTranslate,
+      control: createAccessControl(),
+      transport: bus.server(),
+      print: () => { throw new Error('console closed') },
+    })
+  })
+
+  it('still answers unavailable when the access service throws', () => {
+    access.listPage = () => { throw new Error('state broken') }
+    expect(() => ask(ADMIN_SOURCE, { kind: RequestKind.ListPage, page: 1 })).not.toThrow()
+    expect(responses.get(ADMIN_SOURCE)).toEqual([{ requestId: REQUEST_ID, outcome: Outcome.Rejected, error: EntryError.Unavailable }])
+  })
+
+  it('still answers throttled', () => {
+    for (let index = 0; index < REQUESTS_PER_WINDOW; index += 1) ask(PLAYER_SOURCE, { kind: RequestKind.AdminStatus })
+    expect(() => ask(PLAYER_SOURCE, { kind: RequestKind.AdminStatus })).not.toThrow()
+    expect(responses.get(PLAYER_SOURCE)?.at(-1)).toEqual({ requestId: REQUEST_ID, outcome: Outcome.Throttled })
+  })
+
+  it('lets nothing escape when the answer cannot be sent either', () => {
+    bus.server().emitToClient = () => { throw new Error('player gone') }
+    expect(() => send(ADMIN_SOURCE, { requestId: REQUEST_ID, kind: RequestKind.RecentRefusals })).not.toThrow()
+  })
+})
+
 describe('request channel: guards', () => {
   it('ignores the console as a source of the network event', () => {
     send(CONSOLE_SOURCE, { requestId: REQUEST_ID, kind: RequestKind.ListPage, page: 1 })

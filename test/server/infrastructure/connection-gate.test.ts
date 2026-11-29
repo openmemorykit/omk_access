@@ -125,6 +125,14 @@ describe('connection gate: whitelist decision', () => {
     expect(queue.joined).toEqual([{ source: CONNECTING_SOURCE, entrant: { identifier: LICENSE_IDENTIFIER, priorities: ['vip', 'staff'], playerName: 'Alex' } }])
   })
 
+  it('refuses a decision of an unknown kind, without calling the queue (D5)', async () => {
+    const unknown = { kind: 'maybe' } as unknown as AdmissionDecision
+    access.decide = () => unknown
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(unknown)] }])
+    expect(queue.joined).toEqual([])
+  })
+
   it('refuses as unavailable when the decision throws, without calling the queue', async () => {
     access.decide = () => { throw new Error('^1broken\nstate') }
     const deferrals = await connectAndWait()
@@ -286,6 +294,43 @@ describe('connection gate before the composition', () => {
     events.emit(GateEvent.PlayerJoining, String(CONNECTING_SOURCE))
     events.emit(GateEvent.PlayerDropped, 'Exiting')
     expect(lines).toEqual([])
+  })
+})
+
+describe('connection gate when reading the services throws', () => {
+  beforeEach(() => {
+    events.restore()
+    events = installFivemEvents()
+    createConnectionGate(() => { throw new Error('composition broken') }, (line) => lines.push(line))
+  })
+
+  it('refuses in English with one line, as before the composition', async () => {
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [english['refusal.unavailable']] }])
+    expect(lines).toEqual(['Event playerConnecting failed: Error: composition broken'])
+  })
+
+  it('still lets a player with omk_access.bypass in', async () => {
+    events.aces.set(CONNECTING_SOURCE, new Set([AccessAce.Bypass]))
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [] }])
+  })
+
+  it('refuses when defer throws too', () => {
+    const deferrals = new FakeFivemDeferrals()
+    deferrals.defer = () => { throw new Error('no defer') }
+    connect(CONNECTING_SOURCE, 'Alex', deferrals)
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [english['refusal.unavailable']] }])
+  })
+
+  it('lets nothing escape from the queue events, with one line each', () => {
+    setEventSource(PLAYER_SOURCE)
+    expect(() => {
+      events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
+      events.emit(GateEvent.PlayerJoining, String(CONNECTING_SOURCE))
+      events.emit(GateEvent.PlayerDropped, 'Exiting')
+    }).not.toThrow()
+    expect(lines).toEqual([GateEvent.ResourceStop, GateEvent.PlayerJoining, GateEvent.PlayerDropped].map((event) => `Event ${event} failed: Error: composition broken`))
   })
 })
 
