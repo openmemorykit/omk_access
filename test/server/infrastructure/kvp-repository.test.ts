@@ -151,6 +151,12 @@ describe('kvp repository: writes', () => {
     expect(() => { failing.saveSettings({ whitelistEnabled: true, queueEnabled: true }) }).toThrow('disk full')
   })
 
+  it('drops any extra property of the record it receives', () => {
+    repository.saveRecord({ ...recordOf(LICENSE_IDENTIFIER), extra: 'x' } as PlayerRecord)
+    expect(JSON.parse(kvp.getString(`player:${LICENSE_IDENTIFIER}`) ?? '{}')).not.toHaveProperty('extra')
+    expect(() => repository.load()).not.toThrow()
+  })
+
   it('stores nothing but the five fields of a record', () => {
     const record: PlayerRecord = recordOf(LICENSE_IDENTIFIER)
     repository.saveRecord(record)

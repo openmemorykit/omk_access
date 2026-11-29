@@ -59,8 +59,9 @@ export function createKvpAccessRepository(store: KvpStore): AccessRepository {
       const records = store.keysWithPrefix(KvpKey.PlayerPrefix).map((key) => loadRecord(store, key))
       return { records, settings: loadSettings(store) }
     },
-    saveRecord({ identifier, ...fields }) {
-      write(`${KvpKey.PlayerPrefix}${identifier}`, fields)
+    saveRecord(record) {
+      const { label, allowed, priority, addedBy, addedAt } = record
+      write(`${KvpKey.PlayerPrefix}${record.identifier}`, { label, allowed, priority, addedBy, addedAt })
     },
     deleteRecord(identifier) {
       store.delete(`${KvpKey.PlayerPrefix}${identifier}`)

@@ -34,16 +34,20 @@ const SECONDS_MAX = RECONNECT_GRACE_MAX_MS / MILLISECONDS_PER_SECOND
 const SECONDS_DEFAULT = RECONNECT_GRACE_DEFAULT_MS / MILLISECONDS_PER_SECOND
 const ACCEPTED_KINDS: readonly string[] = Object.values(AcceptedKind)
 
-function createReportOnce(): (name: string, raw: string | null, report: (raw: string) => void) => void {
+interface PolledWarningMemory {
+  reportOncePerValue(name: string, raw: string, report: () => void): void
+  forget(name: string): void
+}
+
+function createPolledWarningMemory(): PolledWarningMemory {
   const reported = new Map<string, string>()
-  return (name, raw, report) => {
-    if (raw === null) {
-      reported.delete(name)
-      return
-    }
-    if (reported.get(name) === raw) return
-    reported.set(name, raw)
-    report(raw)
+  return {
+    reportOncePerValue(name, raw, report) {
+      if (reported.get(name) === raw) return
+      reported.set(name, raw)
+      report()
+    },
+    forget: (name) => { reported.delete(name) },
   }
 }
 
@@ -58,11 +62,12 @@ export function readLocale(source: ConvarSource, warnings: ConfigWarnings): Loca
 }
 
 export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Config {
-  const reportOnce = createReportOnce()
+  const memory = createPolledWarningMemory()
 
   function readNumber<Value extends number | null>(name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
     const { value, warning } = readConvar(source, name, schema, fallback)
-    reportOnce(name, warning === null ? null : warning.raw, (raw) => { warnings.invalidValue(name, raw) })
+    if (warning === null) memory.forget(name)
+    else memory.reportOncePerValue(name, warning.raw, () => { warnings.invalidValue(name, warning.raw) })
     return value
   }
 
@@ -70,7 +75,8 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
     const raw = source.read(Convar.Identifiers) ?? ''
     const words = raw.toLowerCase().split(KIND_SEPARATOR).filter((word) => word.length > 0)
     const rejected = words.filter((word) => !isAcceptedKind(word))
-    reportOnce(Convar.Identifiers, rejected.length === 0 ? null : raw, () => { rejected.forEach((kind) => { warnings.kindRejected(kind) }) })
+    if (rejected.length === 0) memory.forget(Convar.Identifiers)
+    else memory.reportOncePerValue(Convar.Identifiers, raw, () => { rejected.forEach((kind) => { warnings.kindRejected(kind) }) })
     const kept = [...new Set(words.filter(isAcceptedKind))]
     return kept.length === 0 ? DEFAULT_ACCEPTED_KINDS : kept
   }
@@ -78,7 +84,8 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
   function priorityLevels(): ReturnType<AccessConfig['priorityLevels']> {
     const raw = source.read(Convar.Priorities) ?? ''
     const { levels, rejected } = parsePriorityLevels(raw)
-    reportOnce(Convar.Priorities, rejected.length === 0 ? null : raw, () => { rejected.forEach((pair) => { warnings.priorityRejected(pair) }) })
+    if (rejected.length === 0) memory.forget(Convar.Priorities)
+    else memory.reportOncePerValue(Convar.Priorities, raw, () => { rejected.forEach((pair) => { warnings.priorityRejected(pair) }) })
     return levels
   }
 
