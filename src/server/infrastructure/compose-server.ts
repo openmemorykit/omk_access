@@ -1,0 +1,75 @@
+import { printable, type ConvarSource, type ServerEventTransport } from '@openmemorykit/core/shared'
+import type { KvpStore } from '@openmemorykit/core/shared'
+import { createAccessService, type AccessService } from '../application/access-service'
+import type { Clock } from '../application/ports'
+import { createQueueService } from '../application/queue/create-queue-service'
+import type { QueueService, Ticker } from '../application/queue/ports'
+import { createAccessControl } from './access-control'
+import { createConfig, readLocale, Locale } from './config'
+import { createConnectionGate, type GateServices } from './connection-gate'
+import { registerAccessCommand } from './console-command'
+import { createAccessLog, createConfigWarnings, createQueueLog, type Print } from './console-log'
+import { createKvpAccessRepository } from './kvp-repository'
+import { createPlayerIdentity } from './player-identity'
+import { createRequestChannel } from './request-channel'
+import { createServerCapacity } from './server-capacity'
+import { createRefusalText, createTranslate } from './translate'
+
+export interface ServerCompositionParts {
+  readonly convars: ConvarSource
+  readonly store: KvpStore
+  readonly transport: ServerEventTransport
+  readonly ticker: Ticker
+  readonly clock: Clock
+  readonly print: Print
+}
+
+export const COMPOSITION_FAILED_LINE = 'server composition failed, connections are refused until the resource restarts'
+const ERROR_MAX_LENGTH = 200
+const NOT_COMPOSED = 'the access service is not composed yet'
+
+function buildServices({ convars, store, transport, ticker, clock, print }: ServerCompositionParts): GateServices {
+  const locale = readLocale(convars, createConfigWarnings(print, createTranslate(Locale.English)))
+  const translate = createTranslate(locale)
+  const config = createConfig(convars, createConfigWarnings(print, translate))
+  const refusalText = createRefusalText(translate, () => config.contactLine())
+  const identity = createPlayerIdentity()
+  const control = createAccessControl()
+  let composedAccess: AccessService | null = null
+  const access = (): AccessService => {
+    if (composedAccess === null) throw new Error(NOT_COMPOSED)
+    return composedAccess
+  }
+  const queue: QueueService = createQueueService({
+    capacity: createServerCapacity({ print, translate, clock }),
+    clock,
+    ticker,
+    config,
+    recheck: { recheck: (source) => access().checkConnection(source, identity.nameOf(source)), refusalText },
+    log: createQueueLog(print, translate),
+    translate,
+    priorities: { prioritiesOf: (source) => access().queueProfile(source).priorities },
+  })
+  composedAccess = createAccessService({
+    repository: createKvpAccessRepository(store),
+    identity,
+    control,
+    config,
+    queueSwitch: { apply: (enabled) => { queue.setEnabled(enabled) } },
+    log: createAccessLog(print, translate),
+    clock,
+  })
+  registerAccessCommand({ access: composedAccess, queue, identity, translate })
+  createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
+  return { access: composedAccess, queue, refusalText, translate }
+}
+
+export function composeServer(parts: ServerCompositionParts): void {
+  let composed: GateServices | null = null
+  createConnectionGate(() => composed, parts.print)
+  try {
+    composed = buildServices(parts)
+  } catch (error) {
+    parts.print(`${COMPOSITION_FAILED_LINE}: ${printable(String(error), ERROR_MAX_LENGTH)}`)
+  }
+}

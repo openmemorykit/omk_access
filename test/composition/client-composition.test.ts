@@ -1,26 +1,22 @@
 import { createClientEvents } from '@openmemorykit/core/shared'
-import { createEventBus, type EventBus } from '@openmemorykit/core/testing'
 import { KIT_READY_EVENT, KIT_RESOURCE, ContractErrorCode, refusedCall, type MenuPanel, type RadialEntry } from '@openmemorykit/ui/contract'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import french from '../../locales/fr.json'
-import type { PlayerRecord } from '../../src/server/domain/player-record'
-import { createAccessService } from '../../src/server/application/access-service'
 import { startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
 import type { KitNatives } from '../../src/client/infrastructure/kit-link'
 import { RadialState } from '../../src/client/application/admin-status'
-import { ACCESS_EVENT_SCHEMAS, AccessRadial, PriorityItem, type PriorityLevel, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
+import { ACCESS_EVENT_SCHEMAS, AccessRadial, PriorityItem, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
 import { settle } from '../support/access-harness'
-import { serveAccess } from '../support/access-endpoint'
-import { fakePorts, LICENSE_IDENTIFIER, OTHER_LICENSE, recordOf, type FakePorts } from '../support/fake-ports'
+import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createFakeUiClient, type FakeUiClient } from '../support/fake-ui-client'
+import { createServerWorld, type ServerWorld } from '../support/server-world'
 
 const PLAYER = 5
-const ADMIN_SOURCE = 3
-const SERIALIZATION = { cross: (value: unknown) => structuredClone(value), crossFromLua: () => undefined, functionReferences: () => [] }
+const ROUNDS = 6
+const ALEX_RECORD = { label: 'Alex', allowed: true, priority: null, addedBy: 'console', addedAt: 1_764_000_000_000 }
 
 interface World {
-  readonly bus: EventBus
-  readonly ports: FakePorts
+  readonly server: ServerWorld
   readonly ui: FakeUiClient
   readonly lines: string[]
   readonly kit: { state: string, invoker: unknown, readyHandlers: (() => void)[] }
@@ -30,13 +26,21 @@ interface World {
   announceKitReady(): void
 }
 
-const ROUNDS = 6
+let current: ServerWorld | null = null
 
-function world(options: { admin?: boolean, locale?: string | null, records?: PlayerRecord[], levels?: PriorityLevel[] } = {}): World {
-  const bus = createEventBus(SERIALIZATION)
-  const ports = fakePorts({ records: options.records ?? [], settings: null })
-  if (options.levels !== undefined) ports.config.levels = options.levels
-  serveAccess(bus, createAccessService(ports), ADMIN_SOURCE, options.admin ?? true)
+afterEach(() => {
+  current?.restore()
+  current = null
+})
+
+function world(options: { admin?: boolean, locale?: string, stored?: readonly string[] } = {}): World {
+  const server = createServerWorld()
+  current = server
+  server.convars.set('omk_access_priorities', 'staff:100 vip:50')
+  if (options.locale !== undefined) server.convars.set('omk_access_locale', options.locale)
+  options.stored?.forEach((identifier) => server.kvp.setString(`player:${identifier}`, JSON.stringify(ALEX_RECORD)))
+  if (options.admin ?? true) server.makeAdmin(PLAYER)
+  server.compose()
   const ui = createFakeUiClient()
   const lines: string[] = []
   const kit = { state: 'started', invoker: KIT_RESOURCE as unknown, readyHandlers: [] as (() => void)[] }
@@ -53,20 +57,20 @@ function world(options: { admin?: boolean, locale?: string | null, records?: Pla
       createUiCalls += 1
       return ui
     },
-    events: createClientEvents(ACCESS_EVENT_SCHEMAS, bus.client(PLAYER), () => undefined),
+    events: createClientEvents(ACCESS_EVENT_SCHEMAS, server.bus.client(PLAYER), () => undefined),
     timer: { after: () => () => undefined },
-    convars: { read: () => options.locale ?? null },
+    convars: { read: (name) => server.convars.get(name) ?? null },
     kit: natives,
     log: { warn: (line) => void lines.push(line) },
   }
   const settleWorld = async (): Promise<void> => {
     for (let round = 0; round < ROUNDS; round += 1) {
-      bus.deliverNetwork()
+      server.bus.deliverNetwork()
       await settle()
     }
   }
   return {
-    bus, ports, ui, lines, kit,
+    server, ui, lines, kit,
     createUiCalls: () => createUiCalls,
     start: async () => {
       const started = startAccessClient(parts)
@@ -76,6 +80,11 @@ function world(options: { admin?: boolean, locale?: string | null, records?: Pla
     settle: settleWorld,
     announceKitReady: () => kit.readyHandlers.forEach((handler) => handler()),
   }
+}
+
+function storedRecord(handle: World, identifier: string): unknown {
+  const text = handle.server.kvp.getString(`player:${identifier}`)
+  return text === null ? null : JSON.parse(text)
 }
 
 async function open(handle: World, childId: string): Promise<void> {
@@ -91,11 +100,10 @@ function lastMenu(handle: World, panelId: string): MenuPanel {
 }
 
 const RADIAL_FULL = refusedCall([{ path: '', code: ContractErrorCode.RadialFull }])
-const ALEX = recordOf(LICENSE_IDENTIFIER, { label: 'Alex' })
 
 describe('the client composition: administrator', () => {
   it('adds the Access entry with its three children, then opens the whitelist from the server', async () => {
-    const handle = world({ records: [ALEX] })
+    const handle = world({ stored: [LICENSE_IDENTIFIER] })
     expect(await handle.start()).toBe(RadialState.Added)
     const entry = handle.ui.callsNamed('addRadialEntry')[0]?.args[0] as RadialEntry
     expect(entry.children?.map((child) => child.id)).toEqual([AccessRadial.Whitelist, AccessRadial.Priorities, AccessRadial.Queue])
@@ -112,41 +120,40 @@ describe('the client composition: administrator', () => {
     const submitted = handle.ui.submit(WhitelistPanel.Add, { [WhitelistField.Identifier]: OTHER_LICENSE, [WhitelistField.Label]: 'Robin' })
     await handle.settle()
     expect(await submitted).toEqual({ outcome: 'accepted' })
-    expect(handle.ports.repository.calls).toMatchObject([{ record: { identifier: OTHER_LICENSE, label: 'Robin', allowed: true } }])
-    expect(handle.ports.log.changes()).toEqual([{ actor: { kind: 'player', source: ADMIN_SOURCE, name: 'Admin' }, change: { kind: 'added', identifier: OTHER_LICENSE } }])
+    expect(storedRecord(handle, OTHER_LICENSE)).toMatchObject({ label: 'Robin', allowed: true })
   })
 
   it('sets a priority from the cycle of the record, all the way to the stored record', async () => {
-    const handle = world({ records: [ALEX] })
+    const handle = world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
     handle.ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.vip')
     await handle.settle()
-    expect(handle.ports.repository.calls).toMatchObject([{ record: { identifier: LICENSE_IDENTIFIER, priority: 'vip', allowed: true } }])
+    expect(storedRecord(handle, LICENSE_IDENTIFIER)).toMatchObject({ priority: 'vip', allowed: true })
   })
 
   it('offers the levels of the last answer: a convar changed between two requests shows at the next one', async () => {
-    const handle = world({ records: [ALEX] })
+    const handle = world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
     const optionsOf = (): string[] => (lastMenu(handle, WhitelistPanel.Entry).items.find((item) => item.id === PriorityItem.Level) as unknown as { options: { id: string }[] }).options.map((option) => option.id)
     expect(optionsOf()).toEqual(['priority.none', 'priority.level.vip', 'priority.level.staff'])
-    handle.ports.config.levels = [{ name: 'vip', weight: 50 }, { name: 'guest', weight: 5 }]
+    handle.server.convars.set('omk_access_priorities', 'vip:50 guest:5')
     handle.ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.guest')
     await handle.settle()
     expect(optionsOf()).toEqual(['priority.none', 'priority.level.guest', 'priority.level.vip'])
   })
 
   it('removes the whole record from the record screen', async () => {
-    const handle = world({ records: [ALEX] })
+    const handle = world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
     handle.ui.select(WhitelistPanel.Entry, WhitelistItem.Remove)
     await handle.settle()
-    expect(handle.ports.repository.calls).toEqual([{ kind: 'deleteRecord', identifier: LICENSE_IDENTIFIER }])
+    expect(handle.server.kvp.getString(`player:${LICENSE_IDENTIFIER}`)).toBeNull()
   })
 
   it('speaks the language of the convar', async () => {
@@ -190,7 +197,7 @@ describe('the client composition: other players and the kit', () => {
     expect(await handle.start()).toBeNull()
     expect(handle.lines).toHaveLength(1)
     expect(handle.createUiCalls()).toBe(0)
-    expect(handle.bus.pendingNetwork()).toBe(0)
+    expect(handle.server.bus.pendingNetwork()).toBe(0)
     expect(handle.ui.calls).toEqual([])
     expect(handle.kit.readyHandlers).toEqual([])
   })

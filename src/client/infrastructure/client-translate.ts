@@ -16,5 +16,5 @@ export function createClientTranslate(source: ConvarSource, log: AccessLog): Tra
   const { value: locale, warning } = readConvar<Locale>(source, LOCALE_CONVAR, convarChoice(Locale), Locale.English)
   if (warning !== null) log.warn(`convar ${LOCALE_CONVAR} is not a known language, using ${Locale.English}`)
   const texts = TEXTS[locale]
-  return (key, params = {}) => texts[key].replace(PLACEHOLDER, (_whole, name: string) => String(params[name] ?? `{${name}}`))
+  return (key, params = {}) => texts[key].replace(PLACEHOLDER, (placeholder, name: string) => String(params[name] ?? placeholder))
 }
