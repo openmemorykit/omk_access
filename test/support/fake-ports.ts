@@ -1,0 +1,175 @@
+import {
+  ActorKind,
+  type AccessConfig,
+  type AccessControl,
+  type AccessLog,
+  type AccessPorts,
+  type AccessRepository,
+  type Actor,
+  type Clock,
+  type EntryChange,
+  type PlayerIdentity,
+  type QueueSwitch,
+  type StoredRecords,
+} from '../../src/server/application/ports'
+import type { AdmissionDecision } from '../../src/server/domain/admission-decision'
+import type { AccessSettings, PlayerRecord } from '../../src/server/domain/player-record'
+import { AcceptedKind, type PriorityLevel } from '../../src/shared'
+
+export const LICENSE_IDENTIFIER = `license:${'ab12'.repeat(10)}`
+export const OTHER_LICENSE = `license:${'cd34'.repeat(10)}`
+export const THIRD_LICENSE = `license:${'ef56'.repeat(10)}`
+export const DISCORD_IDENTIFIER = 'discord:123456789012345678'
+export const STEAM_IDENTIFIER = 'steam:110000112345678'
+export const START = 1_764_000_000_000
+export const PLAYER_SOURCE = 12
+export const ADMIN: Actor = { kind: ActorKind.Player, source: 3, name: 'Admin' }
+export const CONSOLE: Actor = { kind: ActorKind.Console }
+export const LEVELS: readonly PriorityLevel[] = [{ name: 'staff', weight: 100 }, { name: 'vip', weight: 50 }]
+
+export function licenseNumber(index: number): string {
+  return `license:${index.toString(16).padStart(40, '0')}`
+}
+
+export function recordOf(identifier: string, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return { identifier, label: 'Alex', allowed: true, priority: null, addedBy: 'console', addedAt: START, ...overrides }
+}
+
+export function recordsOf(count: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord[] {
+  return Array.from({ length: count }, (_, index) => recordOf(licenseNumber(index), { addedAt: START + index, ...overrides }))
+}
+
+export class ManualClock implements Clock {
+  constructor(private current = START) {}
+  now(): number {
+    return this.current
+  }
+  advance(milliseconds: number): void {
+    this.current += milliseconds
+  }
+}
+
+export const RepositoryCallKind = { SaveRecord: 'saveRecord', DeleteRecord: 'deleteRecord', SaveSettings: 'saveSettings' } as const
+
+export type RepositoryCall =
+  | { kind: typeof RepositoryCallKind.SaveRecord, record: PlayerRecord }
+  | { kind: typeof RepositoryCallKind.DeleteRecord, identifier: string }
+  | { kind: typeof RepositoryCallKind.SaveSettings, settings: AccessSettings }
+
+export class FakeRepository implements AccessRepository {
+  readonly calls: RepositoryCall[] = []
+  failWrites = false
+  loadFailure: Error | null = null
+  constructor(private readonly stored: StoredRecords = { records: [], settings: null }) {}
+  load(): StoredRecords {
+    if (this.loadFailure !== null) throw this.loadFailure
+    return this.stored
+  }
+  saveRecord(record: PlayerRecord): void {
+    this.write({ kind: RepositoryCallKind.SaveRecord, record })
+  }
+  deleteRecord(identifier: string): void {
+    this.write({ kind: RepositoryCallKind.DeleteRecord, identifier })
+  }
+  saveSettings(settings: AccessSettings): void {
+    this.write({ kind: RepositoryCallKind.SaveSettings, settings })
+  }
+  private write(call: RepositoryCall): void {
+    if (this.failWrites) throw new Error('disk full')
+    this.calls.push(call)
+  }
+}
+
+export class FakeIdentity implements PlayerIdentity {
+  readonly identifiers = new Map<number, readonly string[]>()
+  connected = new Set<string>()
+  identifiersOf(source: number): readonly string[] {
+    return this.identifiers.get(source) ?? []
+  }
+  nameOf(source: number): string {
+    return `Player ${source}`
+  }
+  connectedIdentifiers(): ReadonlySet<string> {
+    return this.connected
+  }
+}
+
+export class FakeControl implements AccessControl {
+  readonly bypassing = new Set<number>()
+  canAdminister(): boolean {
+    return true
+  }
+  canBypass(source: number): boolean {
+    return this.bypassing.has(source)
+  }
+}
+
+export class FakeConfig implements AccessConfig {
+  accepted: readonly AcceptedKind[] = [AcceptedKind.License]
+  levels: readonly PriorityLevel[] = LEVELS
+  acceptedKinds(): readonly AcceptedKind[] {
+    return this.accepted
+  }
+  contactLine(): string {
+    return ''
+  }
+  priorityLevels(): readonly PriorityLevel[] {
+    return this.levels
+  }
+}
+
+export class FakeQueueSwitch implements QueueSwitch {
+  readonly applied: boolean[] = []
+  apply(enabled: boolean): void {
+    this.applied.push(enabled)
+  }
+}
+
+export const LogLineKind = { Decision: 'decision', RepeatedRefusals: 'repeatedRefusals', Change: 'change', StorageFailure: 'storageFailure' } as const
+
+export type LogLine =
+  | { kind: typeof LogLineKind.Decision, decision: AdmissionDecision, playerName: string }
+  | { kind: typeof LogLineKind.RepeatedRefusals, shownIdentifier: string | null, count: number }
+  | { kind: typeof LogLineKind.Change, actor: Actor, change: EntryChange }
+  | { kind: typeof LogLineKind.StorageFailure, error: unknown }
+
+export class FakeLog implements AccessLog {
+  readonly lines: LogLine[] = []
+  decision(decision: AdmissionDecision, playerName: string): void {
+    this.lines.push({ kind: LogLineKind.Decision, decision, playerName })
+  }
+  repeatedRefusals(shownIdentifier: string | null, count: number): void {
+    this.lines.push({ kind: LogLineKind.RepeatedRefusals, shownIdentifier, count })
+  }
+  change(actor: Actor, change: EntryChange): void {
+    this.lines.push({ kind: LogLineKind.Change, actor, change })
+  }
+  storageFailure(error: unknown): void {
+    this.lines.push({ kind: LogLineKind.StorageFailure, error })
+  }
+  changes(): { actor: Actor, change: EntryChange }[] {
+    return this.lines.flatMap((line) => (line.kind === LogLineKind.Change ? [{ actor: line.actor, change: line.change }] : []))
+  }
+}
+
+export interface FakePorts extends AccessPorts {
+  readonly repository: FakeRepository
+  readonly identity: FakeIdentity
+  readonly control: FakeControl
+  readonly config: FakeConfig
+  readonly queueSwitch: FakeQueueSwitch
+  readonly log: FakeLog
+  readonly clock: ManualClock
+}
+
+export function fakePorts(stored: StoredRecords = { records: [], settings: null }): FakePorts {
+  return {
+    repository: new FakeRepository(stored),
+    identity: new FakeIdentity(),
+    control: new FakeControl(),
+    config: new FakeConfig(),
+    queueSwitch: new FakeQueueSwitch(),
+    log: new FakeLog(),
+    clock: new ManualClock(),
+  }
+}
