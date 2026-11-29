@@ -1,0 +1,85 @@
+import { QueueJoinKind, join, type JoinOutcome, type QueueJoin } from '../../domain/queue/join'
+import type { WaitingPlayer } from '../../domain/queue/queue-state'
+import { strongestLevel } from '../../domain/queue/strongest-level'
+import { currentRoom } from './current-room'
+import { callDeferral, finishDeferral } from './deferral-calls'
+import type { QueueEntrant, QueuePorts, WaitingDeferral } from './ports'
+import type { QueueContext } from './queue-memory'
+import { QueueText, positionText } from './queue-texts'
+
+type WaitResult = Extract<QueueJoin, { readonly kind: typeof QueueJoinKind.Wait }>
+
+interface WaitingJoin {
+  readonly source: number
+  readonly deferral: WaitingDeferral
+  readonly outcome: JoinOutcome
+  readonly result: WaitResult
+  readonly now: number
+}
+
+const ENTER: QueueJoin = { kind: QueueJoinKind.Enter }
+
+function arrivingPlayer(ports: QueuePorts, source: number, entrant: QueueEntrant, now: number): WaitingPlayer {
+  const { weight, levelName } = strongestLevel(entrant.priorities, ports.config.levels())
+  return { source, identifier: entrant.identifier, playerName: entrant.playerName, weight, levelName, joinedAt: now, returning: false }
+}
+
+export function waitingEntry(outcome: JoinOutcome, source: number): WaitingPlayer {
+  const entry = outcome.state.waiting.find((player) => player.source === source)
+  if (entry === undefined) throw new Error(`queue: source ${source} should be waiting`)
+  return entry
+}
+
+interface Replacement {
+  readonly source: number
+  readonly text: string
+}
+
+function keepWaiting(context: QueueContext, waiting: WaitingJoin): QueueJoin {
+  const { ports, memory } = context
+  const { source, deferral, outcome, result, now } = waiting
+  const entry = waitingEntry(outcome, source)
+  const text = positionText(ports.translate, entry.levelName, { position: result.position, total: result.total, waitedMs: now - entry.joinedAt }, ports.config.extraMessage())
+  const replacement: Replacement | null = outcome.replaced === null ? null : { source: outcome.replaced, text: ports.translate(QueueText.Replaced) }
+  ports.log.waiting(entry.playerName, result.position, result.total, entry.returning)
+  if (replacement !== null) ports.log.replaced(entry.playerName)
+  memory.replaceState(outcome.state)
+  if (replacement !== null) finishDeferral(memory.takeDeferral(replacement.source), replacement.text)
+  if (!callDeferral(() => deferral.update(text))) {
+    memory.forgetSource(source)
+    return result
+  }
+  memory.holdDeferral(source, deferral)
+  return result
+}
+
+function refuseFull(ports: QueuePorts, entrant: QueueEntrant, deferral: WaitingDeferral, result: QueueJoin): QueueJoin {
+  const text = ports.translate(QueueText.Full)
+  ports.log.full(entrant.playerName)
+  finishDeferral(deferral, text)
+  return result
+}
+
+export function joinQueue(context: QueueContext, source: number, entrant: QueueEntrant, deferral: WaitingDeferral): QueueJoin {
+  const { ports, memory } = context
+  if (!memory.enabled) {
+    finishDeferral(deferral)
+    return ENTER
+  }
+  const now = ports.clock.now()
+  const player = arrivingPlayer(ports, source, entrant, now)
+  const outcome = join(memory.state, player, currentRoom(ports, memory.state, now), now, ports.config.reconnectGraceMs())
+  const { result } = outcome
+  switch (result.kind) {
+    case QueueJoinKind.Ignored:
+      return result
+    case QueueJoinKind.Full:
+      return refuseFull(ports, entrant, deferral, result)
+    case QueueJoinKind.Enter:
+      memory.replaceState(outcome.state)
+      finishDeferral(deferral)
+      return result
+    case QueueJoinKind.Wait:
+      return keepWaiting(context, { source, deferral, outcome, result, now })
+  }
+}

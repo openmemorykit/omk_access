@@ -1,0 +1,215 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ADMITTING_HOLD_MS, QUEUE_UPDATE_MS } from '../../../../src/shared'
+import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
+import { createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+
+let harness: QueueHarness
+
+beforeEach(() => {
+  harness = createQueueHarness()
+  harness.service.setEnabled(true)
+})
+
+describe('ticker', () => {
+  it('registers onTick every QUEUE_UPDATE_MS at creation', () => {
+    expect(harness.ticker.intervalMs).toBe(QUEUE_UPDATE_MS)
+    serverFull(harness)
+    const { deferral } = joinAs(harness, 1)
+    harness.ticker.fire()
+    expect(deferral.updates()).toHaveLength(2)
+    harness.service.onTick()
+    expect(deferral.updates()).toHaveLength(3)
+  })
+
+  it('does nothing while the queue is switched off', () => {
+    const off = createQueueHarness()
+    off.ticker.fire()
+    expect(off.recheck.checked).toEqual([])
+  })
+})
+
+describe('held places (D19)', () => {
+  it('counts an admitted player for a place until the hold runs out, then gives it to the next', () => {
+    harness.capacity.maxClientsValue = 1
+    joinAs(harness, 1)
+    const next = joinAs(harness, 2)
+    harness.clock.advance(ADMITTING_HOLD_MS)
+    harness.ticker.fire()
+    expect(next.deferral.dones()).toEqual([])
+    harness.clock.advance(1)
+    harness.ticker.fire()
+    expect(next.deferral.dones()).toHaveLength(1)
+  })
+
+  it('gives back the place of a loaded temporary source at the next tick', () => {
+    harness.capacity.maxClientsValue = 1
+    joinAs(harness, 1)
+    const next = joinAs(harness, 2)
+    harness.service.playerJoined(1)
+    expect(harness.service.status().admitting).toBe(0)
+    harness.ticker.fire()
+    expect(next.deferral.dones()).toHaveLength(1)
+  })
+
+  it('ignores the arrival of an unknown source', () => {
+    harness.capacity.maxClientsValue = 1
+    joinAs(harness, 1)
+    joinAs(harness, 2)
+    harness.service.playerJoined(42)
+    expect(harness.service.status()).toMatchObject({ waiting: 1, admitting: 1 })
+  })
+})
+
+describe('departed sources (D23)', () => {
+  beforeEach(() => {
+    serverFull(harness)
+  })
+
+  it('removes a source that stopped connecting, without any call on its deferral', () => {
+    joinAs(harness, 1)
+    const gone = joinAs(harness, 2)
+    const last = joinAs(harness, 3)
+    harness.capacity.departed.add(2)
+    harness.ticker.fire()
+    expect(gone.deferral.calls).toHaveLength(1)
+    expect(decodeText(last.deferral.updates()[1]?.text).params).toMatchObject({ position: 2, total: 2 })
+    expect(harness.service.view(1).waiting.map((entry) => entry.playerName)).toEqual(['Player1', 'Player3'])
+  })
+
+  it('takes out a player whose update throws and still updates the others', () => {
+    const first = joinAs(harness, 1)
+    const broken = joinAs(harness, 2)
+    const last = joinAs(harness, 3)
+    broken.deferral.failing = true
+    harness.ticker.fire()
+    expect(first.deferral.updates()).toHaveLength(2)
+    expect(last.deferral.updates()).toHaveLength(2)
+    harness.ticker.fire()
+    expect(broken.deferral.calls).toHaveLength(2)
+    expect(decodeText(last.deferral.updates()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
+  })
+})
+
+describe('capacity', () => {
+  it('uses the smaller of sv_maxclients and the slots, read at each tick', () => {
+    harness.capacity.maxClientsValue = 10
+    harness.capacity.presentPlayersValue = 1
+    harness.config.slotsValue = 1
+    const waiting = joinAs(harness, 1)
+    expect(harness.service.status().capacity).toBe(1)
+    harness.config.slotsValue = 2
+    harness.ticker.fire()
+    expect(waiting.deferral.dones()).toHaveLength(1)
+  })
+
+  it('falls back to sv_maxclients without slots', () => {
+    harness.capacity.maxClientsValue = 10
+    expect(harness.service.status().capacity).toBe(10)
+  })
+})
+
+describe('positions and wait', () => {
+  it('numbers three players 1 to 3 of 3, one update each per tick, and renumbers after an admission', () => {
+    serverFull(harness)
+    const players = [1, 2, 3].map((source) => joinAs(harness, source))
+    harness.clock.advance(QUEUE_UPDATE_MS)
+    harness.ticker.fire()
+    expect(players.map(({ deferral }) => deferral.updates()).map((updates) => updates.length)).toEqual([2, 2, 2])
+    expect(players.map(({ deferral }) => decodeText(deferral.updates()[1]?.text).params)).toEqual([
+      { position: 1, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
+      { position: 2, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
+      { position: 3, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
+    ])
+    harness.capacity.maxClientsValue = 2
+    harness.ticker.fire()
+    expect(decodeText(players[2]?.deferral.updates()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
+  })
+
+  it('sends the queue.position key with the level, the wait and the extra message', () => {
+    serverFull(harness)
+    for (let source = 1; source <= 11; source += 1) joinAs(harness, source, { priorities: source <= 2 ? ['staff'] : [] })
+    const vip = joinAs(harness, 20, { priorities: ['vip'] })
+    harness.config.extra = 'discord.gg/example'
+    harness.clock.advance(260_000)
+    harness.ticker.fire()
+    expect(decodeText(vip.deferral.updates()[1]?.text)).toEqual({
+      key: 'queue.position',
+      params: { position: 3, total: 12, level: 'vip', waitedMs: 260_000, extra: 'discord.gg/example' },
+    })
+  })
+})
+
+describe('withdraw by the gate (I1)', () => {
+  it('takes a waiting source out and never calls its deferral again', () => {
+    serverFull(harness)
+    const withdrawn = joinAs(harness, 1)
+    harness.service.withdraw(1)
+    harness.capacity.maxClientsValue = 5
+    harness.ticker.fire()
+    expect(withdrawn.deferral.calls).toHaveLength(1)
+    expect(harness.service.status().waiting).toBe(0)
+    expect(harness.recheck.checked).toEqual([])
+  })
+
+  it('gives back the place of a source being admitted', () => {
+    harness.capacity.maxClientsValue = 1
+    joinAs(harness, 1)
+    harness.service.withdraw(1)
+    expect(harness.service.status()).toMatchObject({ admitting: 0, occupied: 0 })
+  })
+
+  it('does nothing for an unknown source', () => {
+    serverFull(harness)
+    joinAs(harness, 1)
+    harness.service.withdraw(42)
+    expect(harness.service.status().waiting).toBe(1)
+  })
+})
+
+describe('return after a crash (D20)', () => {
+  beforeEach(() => {
+    serverFull(harness)
+    joinAs(harness, 1, { priorities: ['staff'] })
+  })
+
+  it('heads the queue within the grace, with a waiting line marked returning', () => {
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    harness.clock.advance(3 * 60 * 1000)
+    const back = joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER, playerName: 'Back' })
+    expect(back.result).toMatchObject({ position: 1, total: 2 })
+    expect(harness.log.lines).toContainEqual(['waiting', 'Back', 1, 2, true])
+  })
+
+  it('takes an ordinary place after the grace plus one millisecond', () => {
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    harness.clock.advance(3 * 60 * 1000 + 1)
+    joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER, playerName: 'Back' })
+    expect(harness.log.lines).toContainEqual(['waiting', 'Back', 2, 2, false])
+  })
+
+  it('takes an ordinary place on a second join after the return was used', () => {
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER })
+    harness.service.withdraw(2)
+    expect(joinAs(harness, 3, { identifier: LICENSE_IDENTIFIER }).result).toMatchObject({ position: 2, total: 2 })
+  })
+
+  it('never heads the queue when the grace is zero', () => {
+    harness.config.graceMs = 0
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    expect(joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER }).result).toMatchObject({ position: 2, total: 2 })
+  })
+
+  it('never heads the queue without an identifier', () => {
+    harness.service.playerLeft(null)
+    expect(joinAs(harness, 2).result).toMatchObject({ position: 2, total: 2 })
+  })
+
+  it('forgets departures while the queue is switched off', () => {
+    harness.service.setEnabled(false)
+    harness.service.playerLeft(LICENSE_IDENTIFIER)
+    harness.service.setEnabled(true)
+    joinAs(harness, 1, { priorities: ['staff'] })
+    expect(joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER }).result).toMatchObject({ position: 2, total: 2 })
+  })
+})
