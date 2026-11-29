@@ -11,9 +11,13 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.pure.json && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "node tools/typecheck.mjs",
     "test": "vitest run --coverage",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "build": "node tools/build.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && node tools/bundle-guard.mjs omk_access/dist && node tools/version.mjs",
+    "bundle-guard": "node tools/bundle-guard.mjs omk_access/dist",
+    "release": "npm run check && node tools/release.mjs",
+    "export-build": "node tools/export-build.mjs"
   },
   "dependencies": {
     "@openmemorykit/core": "github:openmemorykit/omk-core#v0.2.0",
