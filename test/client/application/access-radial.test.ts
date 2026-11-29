@@ -1,10 +1,11 @@
 import { CallStatus, ContractErrorCode, refusedCall, type RadialEntry } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
-import { AccessRadial, RequestKind } from '../../../src/shared'
+import { AccessRadial, EntryError, RequestKind } from '../../../src/shared'
 import { RadialState } from '../../../src/client/application/admin-status'
 import { createHarness, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
-import { FORBIDDEN, THROTTLED, TIMEOUT } from '../../support/fake-server'
+import { queueView } from '../../support/client-fixtures'
+import { FORBIDDEN, THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
 
 describe('the radial entry and the admin status', () => {
   it('asks adminStatus first and adds the Access entry with its three children for an administrator', async () => {
@@ -25,7 +26,7 @@ describe('the radial entry and the admin status', () => {
     const player = createHarness()
     player.server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: false, levels: [] })
     expect(await player.client.start()).toBe(RadialState.NotAdmin)
-    player.server.answer(RequestKind.AdminStatus, TIMEOUT)
+    player.server.answer(RequestKind.AdminStatus, FORBIDDEN)
     expect(await player.client.start()).toBe(RadialState.NotAdmin)
   })
 
@@ -37,6 +38,22 @@ describe('the radial entry and the admin status', () => {
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
     await settle()
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+  })
+
+  it.each([
+    ['an expired request', TIMEOUT],
+    ['a throttled request', THROTTLED],
+    ['an unavailable server', rejected(EntryError.Unavailable)],
+  ])('says the status stayed unanswered after %s, so that it can be asked again', async (_name, answer) => {
+    const { server, client } = createHarness()
+    server.answer(RequestKind.AdminStatus, answer)
+    expect(await client.start()).toBe(RadialState.Unanswered)
+  })
+
+  it('says the status stayed unanswered when the answer is not the one that was asked', async () => {
+    const { server, client } = createHarness()
+    server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.QueuePage, view: queueView() })
+    expect(await client.start()).toBe(RadialState.Unanswered)
   })
 
   it('adds nothing for a player who is not an administrator', async () => {

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMainModule } from './main-module.mjs'
 
-export const CLIENT_BUNDLE_MIN_CHARS = 5_000
+export const CLIENT_BUNDLE_MIN_CHARS = 50_000
 
 const FUNCTION_WRAPPER = /^("use strict";)?\(\(\)=>\{[\s\S]*\}\)\(\);?\s*$/
 const MODULE_SYNTAX = /(^|[;}\n])(import|export)[\s{*"']/

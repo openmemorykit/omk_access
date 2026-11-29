@@ -50,6 +50,11 @@ describe('tools/bundle-guard: one script of dist', () => {
     expect(bundleProblems('"use strict";(()=>{})();', 'server')).toEqual([])
   })
 
+  it('wants a client script of the size of the real one, which holds the SDK, core and valibot (about 71 000 characters)', () => {
+    expect(CLIENT_BUNDLE_MIN_CHARS).toBeGreaterThanOrEqual(50_000)
+    expect(bundleProblems(`"use strict";(()=>{${VALIBOT}/*${'x'.repeat(49_000)}*/})();`, 'client')).toContain('too small to hold its imports')
+  })
+
   it('refuses a client script that does not hold valibot', () => {
     expect(bundleProblems(`"use strict";(()=>{${REAL_CODE}})();`, 'client')).toEqual(['valibot missing'])
   })
