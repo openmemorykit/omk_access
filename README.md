@@ -4,23 +4,382 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Work in progress: this repository holds the skeleton, the shared vocabularies and the network exchanges. The server and client logic comes next.
-
-## What it will do
+Version 0.1.0, a preview. The server and the client are written and tested; checks in game on a development server are under way. Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
-- A connection queue that only acts when the server is full, with priority levels per player.
+- A connection queue, off by default, that only acts when the server is full, with priority levels per player.
 - No dependency on `omk_ui`: the connection barrier is on the server and keeps working when the kit restarts.
+
+## Installation
+
+1. Download `omk_access-<version>.zip` from [the releases](https://github.com/openmemorykit/omk_access/releases).
+2. Unzip it into the `resources` folder of your server. It holds one `omk_access` folder: keep that name, it is the name of the resource and the key of its storage.
+3. Add `ensure omk_access` to your `server.cfg`, early: before the resources that let players in, and anywhere relative to `omk_ui`.
+
+```
+ensure omk_access
+ensure omk_ui
+```
+
+`omk_access` declares no `dependency 'omk_ui'` on purpose. FiveM would stop `omk_access` together with the kit and would not start it again: the server would stay open until someone runs `ensure` by hand. The barrier is on the server and does not need the kit. The administration screens come back by themselves when the kit restarts. Without `omk_ui`, everything works from the console.
+
+To build the archive yourself, see Commands.
+
+## Convars
+
+Set them in `server.cfg`, before or after `ensure omk_access`. Except the language, they are read each time they are used: a `set` typed in the console applies at once. A wrong value falls back to its default and prints one line.
+
+```
+setr omk_access_locale fr
+set omk_access_identifiers "license discord"
+set omk_access_contact "Ask in the support channel to be added."
+set omk_access_priorities "vip:100 staff:500"
+set omk_access_queue_slots 40
+set omk_access_queue_message "Thanks for waiting, the server restarts at 4 am."
+set omk_access_reconnect_grace 180
+```
+
+| Convar | Meaning | Default |
+|---|---|---|
+| `omk_access_locale` | Language of the texts: `en` or `fr`. Use `setr`: the client reads it too. Read at start, so restart the resource to change it. | `en` |
+| `omk_access_identifiers` | Kinds of identifier the whitelist accepts, among `license`, `discord` and `steam`, separated by spaces or commas. An unknown kind is ignored with a line. | `license` |
+| `omk_access_contact` | A free sentence added after the refusal text of the whitelist. | empty |
+| `omk_access_priorities` | The priority levels, as `name:weight` pairs separated by spaces. See Queue. | none |
+| `omk_access_queue_slots` | Number of places the queue fills, 1 to 2048. See Queue. | `sv_maxclients` |
+| `omk_access_queue_message` | A free sentence added to the queue message. See Queue. | empty |
+| `omk_access_reconnect_grace` | Seconds during which a player who left comes back at the head of the queue, 0 to 900. 0 turns it off. See Queue. | 180 |
+
+The texts are in `locales/en.json` and `locales/fr.json` of the repository and are built into the scripts. To change them, edit these files and build again.
+
+## Permissions
+
+Two ACE rights, both checked on the server:
+
+- `omk_access.admin`: manages the whitelist, the priorities and the queue, from the in-game screens and from the `omk_access` command. The check is made on every request. Without it, a player gets no screen and the command answers that the permission is missing.
+- `omk_access.bypass`: lets a player in even when the whitelist would refuse them. It only counts for the whitelist: a player with it still goes through the queue. It also lets players in while the access system is unavailable (see Limits).
+
+The server console needs no right. Example, for the group `admin` and for one administrator (the identifier is invented, use yours):
+
+```
+add_ace group.admin omk_access.admin allow
+add_ace group.admin omk_access.bypass allow
+add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
+```
+
+## First start without locking yourself out
+
+The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
+
+1. Give yourself `omk_access.admin` and `omk_access.bypass` (see Permissions) and start the server. Nobody is refused yet.
+2. Add yourself: in game, F1 then Access, Whitelist, Add; or from the console. Your identifier is `license:` followed by 40 characters. The `status` command of the FiveM console shows the identifiers of the connected players, and a refused player sees theirs on the refusal screen.
+3. Check with `omk_access whitelist list`, then enable the list.
+
+```
+omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
+omk_access whitelist list
+omk_access whitelist on
+```
+
+Enabling an empty list from the game is refused (nobody could join anymore). The console accepts it: use it knowing that only the players with `omk_access.bypass` get in.
+
+Enabling the list, or removing an entry, never kicks a player who is already connected: it applies to the next connection.
+
+## Queue
+
+The queue is off by default. Turn it on with `omk_access queue on`, or with the switch of the Queue screen in game. The state is stored, so it survives a restart.
+
+When the queue is on and the server has room, players go straight in. When the server is full, they wait: their connection screen shows their rank and the time they have waited, refreshed every 5 seconds. They get in as places free up.
+
+Places. The queue fills `sv_maxclients`, or fewer places if you set `omk_access_queue_slots` (1 to 2048, never above `sv_maxclients`). A player admitted but still loading counts as a place for 3 minutes at most, so that two players are not let in on the same place.
+
+Levels. `omk_access_priorities` lists up to 8 levels as `name:weight`, with a name of 1 to 16 characters among `a-z`, `0-9`, `_` and `-` (`none` is reserved), and a weight from 1 to 1000. A pair that does not fit, or a name used twice, is ignored with a line. A player gets a level from their record: the level cycle of the player record in game, `omk_access priority <identifier> <level>` in the console, or the Priorities screen. The level counts even when the player is not on the whitelist. A player who has several identifiers on records takes the strongest level. A level taken out of the convar stays on the record but weighs nothing, and the record shows it as unknown.
+
+Order. First the players who come back after a connection loss (see Return after a crash), then the heavier weight, then the earlier arrival. A level given while a player waits applies at the next refresh.
+
+Message. The waiting player reads: rank, number waiting, level and time waited. `omk_access_queue_message` adds one free sentence after it, the same for everyone. Only that sentence is not translated.
+
+Return after a crash. A player who drops from the server comes back at the head of the queue, before any level, if they reconnect within `omk_access_reconnect_grace` seconds (180 by default, up to 900). A player who only closes the waiting screen leaves the queue and gets no such return.
+
+Limits of the queue:
+
+- The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again.
+- Turning the queue off ends the connection wait of the waiting players, without a refusal. They then go to the server, and FiveM itself refuses whoever is above `sv_maxclients`.
+- It holds 200 players at most. The next one is refused with a message saying the queue is full.
+- One place per player: a new connection with the same identifier takes the place of the old one, which is ended with a message, and keeps its rank.
+- A waiting player is checked again by the whitelist at the moment they enter: removed or refused since, they are refused then.
+- The in-game view of the queue is read only: it shows the players, their level and their wait, and the switch. Nobody can be moved or removed.
+
+## Console commands
+
+In the server console, no right is needed. In game, type the command in the F8 console: it needs `omk_access.admin`, and the answer comes in the console and in the chat. Lists show 50 lines per page.
+
+| Command | Effect |
+|---|---|
+| `omk_access status` | State of the whitelist, of the queue and the priority levels |
+| `omk_access whitelist status` | State of the whitelist, number of records, accepted kinds |
+| `omk_access whitelist on` | Enable the whitelist |
+| `omk_access whitelist off` | Disable the whitelist |
+| `omk_access whitelist add <identifier> [label]` | Add an identifier, with an optional label of 32 characters at most |
+| `omk_access whitelist remove <identifier>` | Take an identifier off the whitelist, keeping its priority level if any |
+| `omk_access whitelist list [page]` | List the whitelist |
+| `omk_access whitelist refused` | The 20 most recent refused identifiers, kept for 30 minutes |
+| `omk_access queue status` | State, number waiting, places taken and total |
+| `omk_access queue on` | Enable the queue |
+| `omk_access queue off` | Disable the queue |
+| `omk_access queue list [page]` | List the waiting players |
+| `omk_access priority <identifier> <level> [label]` | Give a level to an identifier; `none` takes the level away |
+| `omk_access priority list [page]` | List the records that have a level |
+
+An identifier is `license:` followed by 40 hexadecimal characters, `discord:` followed by 17 to 20 digits, or `steam:` followed by 15 hexadecimal characters. It is stored in lower case. The accepted kinds come from `omk_access_identifiers`. There are at most 1000 records.
+
+## In game
+
+With `omk_ui` running, a player with `omk_access.admin` finds an Access entry in the radial menu of the kit (F1 by default), with three screens:
+
+- Whitelist: the switch, the list, the refused attempts, and the form to add an identifier. Each row opens the player record: in the whitelist or not, level (a cycle through none and the levels, lowest to highest), date added, and removal of the record.
+- Priorities: the records that have a level, and the form to add one.
+- Queue: the switch, a refresh button and the waiting players, read only.
+
+Each request is checked again on the server, limited in rate for each player, and written in the console with who changed what. A player without the right sees nothing.
+
+## Refusal text
+
+A refused player reads that the server is on a whitelist, and their identifier, so that they can give it to an administrator. If none of their identifiers is of an accepted kind, the text says so instead. `omk_access_contact` adds one free sentence after it; only that sentence is not translated. Each refusal is written in the console; the same identifier refused again several times in a minute is counted on one line.
+
+## Storage
+
+The records and the two switches are in the KVP of the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, copy the `db/` folder of the server. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
+
+## Limits
+
+- Stopped or restarting, the resource filters nothing: the list and the queue only work while `omk_access` runs. Between the stop and the start, everybody can connect.
+- If the stored data is unreadable, or the resource could not start properly, connections are refused rather than let in, except for the players with `omk_access.bypass`. Fix the storage, then restart the resource.
+- Enabling the whitelist, or removing an entry, does not kick a player who is already connected.
+- When `omk_ui` restarts, the barrier, the queue and the console do not notice. The screens close, and the Access entry comes back when the kit is ready again. If `omk_ui` is missing when the client script starts, the screens stay off and the client prints one line: use the console, or restart `omk_access` once the kit is running.
+- The queue is in memory only, see Queue.
+
+## Reading the code
+
+Read it in this order, on the server side and on the client side:
+
+1. `src/shared`: the vocabularies, the limits, and the types and schemas of the network exchanges, shared by both sides.
+2. `domain` (`src/server/domain`, `src/client/domain`): the rules, in pure TypeScript, with no FiveM, no clock and no randomness: admission, identifiers, levels, and the order, join and tick of the queue.
+3. `application` (`src/server/application`, `src/client/application`): the use cases and the ports (interfaces) they need, with no adapter.
+4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`): the adapters to FiveM, to the KVP, to the console, to the kit and to the clock; the convars, the console command and the connection gate are there.
+5. `main.ts`: the composition only, with no rule.
+
+Two points are explained only by names in the code:
+
+- The temporary source. During `playerConnecting`, the player has a temporary source, and the queue indexes the places it has admitted by it. At `playerJoining`, FiveM gives that temporary source only as an argument (`oldId`, a string), while the global `source` is already the final one. The gate therefore passes `Number(oldId)`. With the wrong one, each admitted place would stay held for the 3 minutes of the hold instead of being released at once, and the queue would let too few players in.
+- The barrier is set first. `composeServer` registers the connection gate before it builds anything else. Until the composition has succeeded, the gate refuses every connection except those with `omk_access.bypass`; if the composition fails, it prints one line and the gate keeps refusing. An error during a check refuses too: nothing lets a player in by mistake.
 
 ## Commands
 
-```
-npm ci
-npm run check
+Node and npm are not required on the host. Run everything in Docker. npm needs `git` to fetch the OMK dependencies (tagged GitHub dependencies), so use the `node:22` image, which ships it. `--user` keeps `node_modules` owned by you instead of root:
+
+```sh
+docker run --rm --user $(id -u):$(id -g) -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c 'npx -y npm@11.21.3 ci && npm run check'
 ```
 
-`npm run check` runs lint, type checks, tests with coverage, the build and the bundle guard. Run it in a `node:22` container if Node is not installed.
+`check` runs lint, the type checks, the tests with a 95 % coverage threshold, the build of the two scripts, the bundle guard and the version check. `npm run release` runs `check`, then writes `release/omk_access-<version>.zip`:
+
+```sh
+docker run --rm --user $(id -u):$(id -g) -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c 'npx -y npm@11.21.3 ci && npm run release'
+```
 
 ## License
 
 MIT, see `LICENSE`.
+
+# omk_access (français)
+
+Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open source écrite en TypeScript. Elle donne aussi à chaque joueur un niveau de priorité facultatif, qui ordonne la file.
+
+## État
+
+Version 0.1.0, une préversion. Le serveur et le client sont écrits et testés ; les vérifications en jeu, sur un serveur de développement, sont en cours. Attends-toi à des changements avant la 1.0.
+
+- Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
+- Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
+- Aucune dépendance à `omk_ui` : la barrière de connexion est côté serveur et continue de fonctionner quand le kit redémarre.
+
+## Installation
+
+1. Télécharge `omk_access-<version>.zip` depuis [les releases](https://github.com/openmemorykit/omk_access/releases).
+2. Décompresse-le dans le dossier `resources` de ton serveur. Il contient un dossier `omk_access` : garde ce nom, c'est celui de la ressource et la clé de son stockage.
+3. Ajoute `ensure omk_access` à ton `server.cfg`, tôt : avant les ressources qui laissent entrer des joueurs, et n'importe où par rapport à `omk_ui`.
+
+```
+ensure omk_access
+ensure omk_ui
+```
+
+`omk_access` ne déclare volontairement aucune `dependency 'omk_ui'`. FiveM arrêterait `omk_access` avec le kit et ne la relancerait pas : le serveur resterait ouvert jusqu'à un `ensure` fait à la main. La barrière est côté serveur et n'a pas besoin du kit. Les écrans d'administration reviennent seuls quand le kit redémarre. Sans `omk_ui`, tout fonctionne par la console.
+
+Pour construire l'archive toi-même, vois Commandes.
+
+## Convars
+
+Pose-les dans `server.cfg`, avant ou après `ensure omk_access`. Sauf la langue, elles sont lues à chaque usage : un `set` tapé dans la console s'applique tout de suite. Une valeur fausse retombe sur son défaut et écrit une ligne.
+
+```
+setr omk_access_locale fr
+set omk_access_identifiers "license discord"
+set omk_access_contact "Ask in the support channel to be added."
+set omk_access_priorities "vip:100 staff:500"
+set omk_access_queue_slots 40
+set omk_access_queue_message "Thanks for waiting, the server restarts at 4 am."
+set omk_access_reconnect_grace 180
+```
+
+| Convar | Sens | Défaut |
+|---|---|---|
+| `omk_access_locale` | Langue des textes : `en` ou `fr`. Utilise `setr` : le client la lit aussi. Lue au démarrage, donc relance la ressource pour la changer. | `en` |
+| `omk_access_identifiers` | Genres d'identifiant que la liste blanche accepte, parmi `license`, `discord` et `steam`, séparés par des espaces ou des virgules. Un genre inconnu est ignoré, avec une ligne. | `license` |
+| `omk_access_contact` | Une phrase libre ajoutée après le texte de refus de la liste blanche. | vide |
+| `omk_access_priorities` | Les niveaux de priorité, en paires `nom:poids` séparées par des espaces. Voir File d'attente. | aucun |
+| `omk_access_queue_slots` | Nombre de places que remplit la file, de 1 à 2048. Voir File d'attente. | `sv_maxclients` |
+| `omk_access_queue_message` | Une phrase libre ajoutée au message de la file. Voir File d'attente. | vide |
+| `omk_access_reconnect_grace` | Secondes pendant lesquelles un joueur parti revient en tête de file, de 0 à 900. 0 coupe le retour. Voir File d'attente. | 180 |
+
+Les textes sont dans `locales/en.json` et `locales/fr.json` du dépôt et compilés dans les scripts. Pour les changer, modifie ces fichiers et recompile.
+
+## Droits
+
+Deux droits ACE, tous deux vérifiés sur le serveur :
+
+- `omk_access.admin` : gère la liste blanche, les priorités et la file, depuis les écrans en jeu et depuis la commande `omk_access`. La vérification se fait à chaque requête. Sans lui, un joueur n'a aucun écran et la commande répond que la permission manque.
+- `omk_access.bypass` : laisse entrer un joueur même quand la liste blanche le refuserait. Il ne vaut que pour la liste blanche : un joueur qui l'a passe quand même par la file. Il laisse aussi entrer pendant que le système d'accès est indisponible (voir Limites).
+
+La console du serveur n'a besoin d'aucun droit. Exemple, pour le groupe `admin` et pour un administrateur (l'identifiant est inventé, mets le tien) :
+
+```
+add_ace group.admin omk_access.admin allow
+add_ace group.admin omk_access.bypass allow
+add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
+```
+
+## Première mise en route sans te fermer la porte
+
+La liste blanche et la file démarrent coupées. Activer la liste blanche avant que quelqu'un y figure refuserait tout le monde, toi compris. Procède dans cet ordre :
+
+1. Donne-toi `omk_access.admin` et `omk_access.bypass` (voir Droits) et démarre le serveur. Personne n'est encore refusé.
+2. Ajoute-toi : en jeu, F1 puis Accès, Liste blanche, Ajouter ; ou depuis la console. Ton identifiant est `license:` suivi de 40 caractères. La commande `status` de la console FiveM montre les identifiants des joueurs connectés, et un joueur refusé voit le sien sur l'écran de refus.
+3. Vérifie avec `omk_access whitelist list`, puis active la liste.
+
+```
+omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
+omk_access whitelist list
+omk_access whitelist on
+```
+
+Activer une liste vide depuis le jeu est refusé (plus personne ne pourrait entrer). La console l'accepte : sers-t'en en sachant que seuls les joueurs avec `omk_access.bypass` entrent.
+
+Activer la liste, ou retirer une entrée, n'expulse jamais un joueur déjà connecté : cela vaut à la prochaine connexion.
+
+## File d'attente
+
+La file est coupée par défaut. Active-la avec `omk_access queue on`, ou avec l'interrupteur de l'écran File d'attente en jeu. L'état est stocké : il survit à un redémarrage.
+
+File activée, tant que le serveur a de la place, les joueurs entrent directement. Quand le serveur est plein, ils attendent : leur écran de connexion montre leur rang et le temps d'attente, rafraîchis toutes les 5 secondes. Ils entrent à mesure que des places se libèrent.
+
+Places. La file remplit `sv_maxclients`, ou moins de places si tu poses `omk_access_queue_slots` (de 1 à 2048, jamais au-dessus de `sv_maxclients`). Un joueur admis qui charge encore compte pour une place pendant 3 minutes au plus, pour ne pas faire entrer deux joueurs sur la même place.
+
+Niveaux. `omk_access_priorities` liste jusqu'à 8 niveaux en `nom:poids`, avec un nom de 1 à 16 caractères parmi `a-z`, `0-9`, `_` et `-` (`none` est réservé), et un poids de 1 à 1000. Une paire qui ne convient pas, ou un nom répété, est ignorée avec une ligne. Un joueur reçoit son niveau sur sa fiche : le cycle de niveau de la fiche en jeu, `omk_access priority <identifiant> <niveau>` en console, ou l'écran Priorités. Le niveau compte même si le joueur n'est pas sur la liste blanche. Un joueur qui a plusieurs identifiants sur des fiches prend le niveau le plus fort. Un niveau retiré de la convar reste sur la fiche mais ne pèse plus rien, et la fiche l'affiche comme inconnu.
+
+Ordre. D'abord les joueurs qui reviennent après une coupure (voir Retour après un crash), puis le poids le plus lourd, puis l'arrivée la plus ancienne. Un niveau donné pendant qu'un joueur attend s'applique au rafraîchissement suivant.
+
+Message. Le joueur en attente lit : son rang, le nombre de joueurs en attente, son niveau et le temps d'attente. `omk_access_queue_message` ajoute une phrase libre après, la même pour tous. Seule cette phrase n'est pas traduite.
+
+Retour après un crash. Un joueur qui sort du serveur revient en tête de file, avant tout niveau, s'il se reconnecte dans les `omk_access_reconnect_grace` secondes (180 par défaut, jusqu'à 900). Un joueur qui ferme seulement l'écran d'attente quitte la file et n'a pas ce retour.
+
+Limites de la file :
+
+- La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter.
+- Couper la file termine l'attente des joueurs en attente, sans refus. Ils vont alors vers le serveur, et FiveM refuse lui-même ceux qui dépassent `sv_maxclients`.
+- Elle contient 200 joueurs au plus. Le suivant est refusé avec un message qui dit que la file est pleine.
+- Une place par joueur : une nouvelle connexion du même identifiant prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
+- Un joueur en attente est revérifié par la liste blanche au moment d'entrer : retiré ou refusé entre-temps, il est refusé à ce moment.
+- La vue en jeu de la file est en lecture seule : elle montre les joueurs, leur niveau et leur attente, et l'interrupteur. On ne peut déplacer ni retirer personne.
+
+## Commandes de console
+
+Dans la console du serveur, aucun droit n'est nécessaire. En jeu, tape la commande dans la console F8 : elle demande `omk_access.admin`, et la réponse arrive dans la console et dans le chat. Les listes montrent 50 lignes par page.
+
+| Commande | Effet |
+|---|---|
+| `omk_access status` | État de la liste blanche, de la file et des niveaux de priorité |
+| `omk_access whitelist status` | État de la liste blanche, nombre de fiches, genres acceptés |
+| `omk_access whitelist on` | Active la liste blanche |
+| `omk_access whitelist off` | Coupe la liste blanche |
+| `omk_access whitelist add <identifiant> [libellé]` | Ajoute un identifiant, avec un libellé facultatif de 32 caractères au plus |
+| `omk_access whitelist remove <identifiant>` | Retire un identifiant de la liste blanche, en gardant son niveau de priorité s'il en a un |
+| `omk_access whitelist list [page]` | Liste la liste blanche |
+| `omk_access whitelist refused` | Les 20 identifiants refusés les plus récents, gardés 30 minutes |
+| `omk_access queue status` | État, nombre en attente, places prises et total |
+| `omk_access queue on` | Active la file |
+| `omk_access queue off` | Coupe la file |
+| `omk_access queue list [page]` | Liste les joueurs en attente |
+| `omk_access priority <identifiant> <niveau> [libellé]` | Donne un niveau à un identifiant ; `none` retire le niveau |
+| `omk_access priority list [page]` | Liste les fiches qui ont un niveau |
+
+Un identifiant est `license:` suivi de 40 caractères hexadécimaux, `discord:` suivi de 17 à 20 chiffres, ou `steam:` suivi de 15 caractères hexadécimaux. Il est stocké en minuscules. Les genres acceptés viennent de `omk_access_identifiers`. Il y a 1000 fiches au plus.
+
+## En jeu
+
+Avec `omk_ui` lancé, un joueur qui a `omk_access.admin` trouve une entrée Accès dans le menu radial du kit (F1 par défaut), avec trois écrans :
+
+- Liste blanche : l'interrupteur, la liste, les tentatives refusées et le formulaire d'ajout d'un identifiant. Chaque ligne ouvre la fiche du joueur : sur la liste blanche ou non, niveau (un cycle entre aucun et les niveaux, du plus bas au plus haut), date d'ajout, et suppression de la fiche.
+- Priorités : les fiches qui ont un niveau, et le formulaire pour en ajouter une.
+- File d'attente : l'interrupteur, un bouton d'actualisation et les joueurs en attente, en lecture seule.
+
+Chaque requête est revérifiée sur le serveur, limitée en débit pour chaque joueur, et écrite dans la console avec qui a changé quoi. Un joueur sans le droit ne voit rien.
+
+## Texte de refus
+
+Un joueur refusé lit que le serveur est sur liste blanche, et son identifiant, pour qu'il le donne à un administrateur. Si aucun de ses identifiants n'est d'un genre accepté, le texte le dit à la place. `omk_access_contact` ajoute une phrase libre après ; seule cette phrase n'est pas traduite. Chaque refus est écrit dans la console ; le même identifiant refusé plusieurs fois en une minute est compté sur une seule ligne.
+
+## Stockage
+
+Les fiches et les deux interrupteurs sont dans le KVP du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, copie le dossier `db/` du serveur. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
+
+## Limites
+
+- Arrêtée ou en redémarrage, la ressource ne filtre rien : la liste et la file ne fonctionnent que pendant que `omk_access` tourne. Entre l'arrêt et le démarrage, tout le monde peut se connecter.
+- Si les données stockées sont illisibles, ou si la ressource n'a pas pu démarrer correctement, les connexions sont refusées plutôt qu'acceptées, sauf pour les joueurs avec `omk_access.bypass`. Répare le stockage, puis relance la ressource.
+- Activer la liste blanche, ou retirer une entrée, n'expulse pas un joueur déjà connecté.
+- Quand `omk_ui` redémarre, la barrière, la file et la console ne s'en aperçoivent pas. Les écrans se ferment, et l'entrée Accès revient quand le kit est de nouveau prêt. Si `omk_ui` est absent au démarrage du script client, les écrans restent coupés et le client écrit une ligne : utilise la console, ou relance `omk_access` une fois le kit lancé.
+- La file n'existe qu'en mémoire, voir File d'attente.
+
+## Lire le code
+
+Lis-le dans cet ordre, côté serveur et côté client :
+
+1. `src/shared` : les vocabulaires, les limites, et les types et schémas des échanges réseau, partagés par les deux côtés.
+2. `domain` (`src/server/domain`, `src/client/domain`) : les règles, en TypeScript pur, sans FiveM, sans horloge ni hasard : admission, identifiants, niveaux, et ordre, arrivée et rythme de la file.
+3. `application` (`src/server/application`, `src/client/application`) : les cas d'usage et les ports (interfaces) dont ils ont besoin, sans aucun adaptateur.
+4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`) : les adaptateurs vers FiveM, le KVP, la console, le kit et l'horloge ; les convars, la commande de console et la barrière de connexion y sont.
+5. `main.ts` : la composition seule, sans aucune règle.
+
+Deux points ne sont expliqués que par des noms dans le code :
+
+- La source temporaire. Pendant `playerConnecting`, le joueur a une source temporaire, et la file indexe par elle les places qu'elle a admises. À `playerJoining`, FiveM ne donne cette source temporaire que comme argument (`oldId`, une chaîne), alors que la globale `source` est déjà la définitive. La barrière passe donc `Number(oldId)`. Avec la mauvaise source, chaque place admise resterait tenue les 3 minutes de la réserve au lieu d'être libérée aussitôt, et la file ferait entrer trop peu de joueurs.
+- La barrière est posée la première. `composeServer` enregistre la barrière de connexion avant de construire quoi que ce soit d'autre. Tant que la composition n'a pas réussi, la barrière refuse toute connexion sauf celles qui ont `omk_access.bypass` ; si la composition échoue, elle écrit une ligne et la barrière continue de refuser. Une erreur pendant une vérification refuse aussi : rien ne laisse entrer un joueur par erreur.
+
+## Commandes
+
+Node et npm ne sont pas nécessaires sur l'hôte. Lance tout dans Docker. npm a besoin de `git` pour récupérer les dépendances OMK (dépendances GitHub étiquetées) : utilise donc l'image `node:22`, qui l'embarque. `--user` garde `node_modules` à ton nom au lieu de root :
+
+```sh
+docker run --rm --user $(id -u):$(id -g) -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c 'npx -y npm@11.21.3 ci && npm run check'
+```
+
+`check` lance le lint, les vérifications de types, les tests avec un seuil de couverture de 95 %, la compilation des deux scripts, la garde du paquet et la vérification de version. `npm run release` lance `check`, puis écrit `release/omk_access-<version>.zip` :
+
+```sh
+docker run --rm --user $(id -u):$(id -g) -v "$PWD":/app -w /app -e HOME=/tmp node:22 sh -c 'npx -y npm@11.21.3 ci && npm run release'
+```
+
+## Licence
+
+MIT, voir `LICENSE`.
