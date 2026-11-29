@@ -27,7 +27,7 @@ To build the archive yourself, see Commands.
 
 ## Convars
 
-Set them in `server.cfg`, before or after `ensure omk_access`. Except the language, they are read each time they are used: a `set` typed in the console applies at once. A wrong value falls back to its default and prints one line.
+Set them in `server.cfg`. Put `setr omk_access_locale` before `ensure omk_access`: the language is read once, when the resource starts, so a change needs `restart omk_access`. The other convars are read each time they are used: they can come before or after `ensure`, and a `set` typed in the console applies at once. A wrong value falls back to its default and prints one line.
 
 ```
 setr omk_access_locale fr
@@ -41,7 +41,7 @@ set omk_access_reconnect_grace 180
 
 | Convar | Meaning | Default |
 |---|---|---|
-| `omk_access_locale` | Language of the texts: `en` or `fr`. Use `setr`: the client reads it too. Read at start, so restart the resource to change it. | `en` |
+| `omk_access_locale` | Language of the texts: `en` or `fr`. Use `setr`: the client reads it too. Read once at start: set it before `ensure omk_access`, and restart the resource to change it. | `en` |
 | `omk_access_identifiers` | Kinds of identifier the whitelist accepts, among `license`, `discord` and `steam`, separated by spaces or commas. An unknown kind is ignored with a line. | `license` |
 | `omk_access_contact` | A free sentence added after the refusal text of the whitelist. | empty |
 | `omk_access_priorities` | The priority levels, as `name:weight` pairs separated by spaces. See Queue. | none |
@@ -70,9 +70,10 @@ add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.
 
 The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
 
-1. Give yourself `omk_access.admin` and `omk_access.bypass` (see Permissions) and start the server. Nobody is refused yet.
-2. Add yourself: in game, F1 then Access, Whitelist, Add; or from the console. Your identifier is `license:` followed by 40 characters. The `status` command of the FiveM console shows the identifiers of the connected players, and a refused player sees theirs on the refusal screen.
-3. Check with `omk_access whitelist list`, then enable the list.
+1. Start the server with the whitelist off (its default) and connect. Nobody is refused yet.
+2. Read your identifier: `license:` followed by 40 characters. The `status` command of the FiveM server console lists the identifiers available for each connected player (a Discord or Steam identifier only shows if that client is running). It also shows IP addresses: do not share that list.
+3. Give yourself `omk_access.admin` and `omk_access.bypass` with `add_ace` and `add_principal` (see Permissions), in the server console or in `server.cfg`. In the console they apply at once. Keep `omk_access.bypass` while you enable the list.
+4. Add yourself, in game (F1, then Access, Whitelist, Add) or from the console, check the list, then enable it.
 
 ```
 omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
@@ -92,7 +93,7 @@ When the queue is on and the server has room, players go straight in. When the s
 
 Places. The queue fills `sv_maxclients`, or fewer places if you set `omk_access_queue_slots` (1 to 2048, never above `sv_maxclients`). A player admitted but still loading counts as a place for 3 minutes at most, so that two players are not let in on the same place.
 
-Levels. `omk_access_priorities` lists up to 8 levels as `name:weight`, with a name of 1 to 16 characters among `a-z`, `0-9`, `_` and `-` (`none` is reserved), and a weight from 1 to 1000. A pair that does not fit, or a name used twice, is ignored with a line. A player gets a level from their record: the level cycle of the player record in game, `omk_access priority <identifier> <level>` in the console, or the Priorities screen. The level counts even when the player is not on the whitelist. A player who has several identifiers on records takes the strongest level. A level taken out of the convar stays on the record but weighs nothing, and the record shows it as unknown.
+Levels. `omk_access_priorities` lists up to 8 levels as `name:weight`, with a name of 1 to 16 characters among `a-z`, `0-9`, `_` and `-` (`none` is reserved), and a weight from 1 to 1000. A pair that does not fit, or a name used twice, is ignored with a line. A player gets a level from their record: the level cycle of the player record in game, `omk_access priority <identifier> <level>` in the console, or the Priorities screen. The level counts even when the player is not on the whitelist. A player who has several identifiers of the accepted kinds on records takes the strongest level. A level taken out of the convar stays on the record but weighs nothing, and the record shows it as unknown.
 
 Order. First the players who come back after a connection loss (see Return after a crash), then the heavier weight, then the earlier arrival. A level given while a player waits applies at the next refresh.
 
@@ -105,7 +106,7 @@ Limits of the queue:
 - The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again.
 - Turning the queue off ends the connection wait of the waiting players, without a refusal. They then go to the server, and FiveM itself refuses whoever is above `sv_maxclients`.
 - It holds 200 players at most. The next one is refused with a message saying the queue is full.
-- One place per player: a new connection with the same identifier takes the place of the old one, which is ended with a message, and keeps its rank.
+- One place per player: a new connection with the same identifier (the first of an accepted kind) takes the place of the old one, which is ended with a message, and keeps its rank.
 - A waiting player is checked again by the whitelist at the moment they enter: removed or refused since, they are refused then.
 - The in-game view of the queue is read only: it shows the players, their level and their wait, and the switch. Nobody can be moved or removed.
 
@@ -148,7 +149,7 @@ A refused player reads that the server is on a whitelist, and their identifier, 
 
 ## Storage
 
-The records and the two switches are in the KVP of the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, copy the `db/` folder of the server. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
+The records and the two switches are in the key-value storage of FiveM (KVP) on the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, stop the server, then copy the `db/` folder of the FXServer data folder: a copy made while it runs can be inconsistent. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
 
 ## Limits
 
@@ -220,7 +221,7 @@ Pour construire l'archive toi-même, vois Commandes.
 
 ## Convars
 
-Pose-les dans `server.cfg`, avant ou après `ensure omk_access`. Sauf la langue, elles sont lues à chaque usage : un `set` tapé dans la console s'applique tout de suite. Une valeur fausse retombe sur son défaut et écrit une ligne.
+Pose-les dans `server.cfg`. Mets `setr omk_access_locale` avant `ensure omk_access` : la langue est lue une seule fois, au démarrage de la ressource, donc un changement demande `restart omk_access`. Les autres convars sont lues à chaque usage : elles peuvent venir avant ou après `ensure`, et un `set` tapé dans la console s'applique tout de suite. Une valeur fausse retombe sur son défaut et écrit une ligne.
 
 ```
 setr omk_access_locale fr
@@ -234,7 +235,7 @@ set omk_access_reconnect_grace 180
 
 | Convar | Sens | Défaut |
 |---|---|---|
-| `omk_access_locale` | Langue des textes : `en` ou `fr`. Utilise `setr` : le client la lit aussi. Lue au démarrage, donc relance la ressource pour la changer. | `en` |
+| `omk_access_locale` | Langue des textes : `en` ou `fr`. Utilise `setr` : le client la lit aussi. Lue une seule fois au démarrage : pose-la avant `ensure omk_access`, et relance la ressource pour la changer. | `en` |
 | `omk_access_identifiers` | Genres d'identifiant que la liste blanche accepte, parmi `license`, `discord` et `steam`, séparés par des espaces ou des virgules. Un genre inconnu est ignoré, avec une ligne. | `license` |
 | `omk_access_contact` | Une phrase libre ajoutée après le texte de refus de la liste blanche. | vide |
 | `omk_access_priorities` | Les niveaux de priorité, en paires `nom:poids` séparées par des espaces. Voir File d'attente. | aucun |
@@ -263,9 +264,10 @@ add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.
 
 La liste blanche et la file démarrent coupées. Activer la liste blanche avant que quelqu'un y figure refuserait tout le monde, toi compris. Procède dans cet ordre :
 
-1. Donne-toi `omk_access.admin` et `omk_access.bypass` (voir Droits) et démarre le serveur. Personne n'est encore refusé.
-2. Ajoute-toi : en jeu, F1 puis Accès, Liste blanche, Ajouter ; ou depuis la console. Ton identifiant est `license:` suivi de 40 caractères. La commande `status` de la console FiveM montre les identifiants des joueurs connectés, et un joueur refusé voit le sien sur l'écran de refus.
-3. Vérifie avec `omk_access whitelist list`, puis active la liste.
+1. Démarre le serveur avec la liste blanche coupée (son défaut) et connecte-toi. Personne n'est encore refusé.
+2. Lis ton identifiant : `license:` suivi de 40 caractères. La commande `status` de la console du serveur FiveM liste les identifiants disponibles de chaque joueur connecté (un identifiant Discord ou Steam n'apparaît que si ce client est lancé). Elle montre aussi les adresses IP : ne partage pas cette liste.
+3. Donne-toi `omk_access.admin` et `omk_access.bypass` avec `add_ace` et `add_principal` (voir Droits), dans la console du serveur ou dans `server.cfg`. Dans la console, ils s'appliquent tout de suite. Garde `omk_access.bypass` pendant que tu actives la liste.
+4. Ajoute-toi, en jeu (F1, puis Accès, Liste blanche, Ajouter) ou depuis la console, vérifie la liste, puis active-la.
 
 ```
 omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
@@ -285,7 +287,7 @@ File activée, tant que le serveur a de la place, les joueurs entrent directemen
 
 Places. La file remplit `sv_maxclients`, ou moins de places si tu poses `omk_access_queue_slots` (de 1 à 2048, jamais au-dessus de `sv_maxclients`). Un joueur admis qui charge encore compte pour une place pendant 3 minutes au plus, pour ne pas faire entrer deux joueurs sur la même place.
 
-Niveaux. `omk_access_priorities` liste jusqu'à 8 niveaux en `nom:poids`, avec un nom de 1 à 16 caractères parmi `a-z`, `0-9`, `_` et `-` (`none` est réservé), et un poids de 1 à 1000. Une paire qui ne convient pas, ou un nom répété, est ignorée avec une ligne. Un joueur reçoit son niveau sur sa fiche : le cycle de niveau de la fiche en jeu, `omk_access priority <identifiant> <niveau>` en console, ou l'écran Priorités. Le niveau compte même si le joueur n'est pas sur la liste blanche. Un joueur qui a plusieurs identifiants sur des fiches prend le niveau le plus fort. Un niveau retiré de la convar reste sur la fiche mais ne pèse plus rien, et la fiche l'affiche comme inconnu.
+Niveaux. `omk_access_priorities` liste jusqu'à 8 niveaux en `nom:poids`, avec un nom de 1 à 16 caractères parmi `a-z`, `0-9`, `_` et `-` (`none` est réservé), et un poids de 1 à 1000. Une paire qui ne convient pas, ou un nom répété, est ignorée avec une ligne. Un joueur reçoit son niveau sur sa fiche : le cycle de niveau de la fiche en jeu, `omk_access priority <identifiant> <niveau>` en console, ou l'écran Priorités. Le niveau compte même si le joueur n'est pas sur la liste blanche. Un joueur qui a plusieurs identifiants des genres acceptés sur des fiches prend le niveau le plus fort. Un niveau retiré de la convar reste sur la fiche mais ne pèse plus rien, et la fiche l'affiche comme inconnu.
 
 Ordre. D'abord les joueurs qui reviennent après une coupure (voir Retour après un crash), puis le poids le plus lourd, puis l'arrivée la plus ancienne. Un niveau donné pendant qu'un joueur attend s'applique au rafraîchissement suivant.
 
@@ -298,7 +300,7 @@ Limites de la file :
 - La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter.
 - Couper la file termine l'attente des joueurs en attente, sans refus. Ils vont alors vers le serveur, et FiveM refuse lui-même ceux qui dépassent `sv_maxclients`.
 - Elle contient 200 joueurs au plus. Le suivant est refusé avec un message qui dit que la file est pleine.
-- Une place par joueur : une nouvelle connexion du même identifiant prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
+- Une place par joueur : une nouvelle connexion du même identifiant (le premier d'un genre accepté) prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
 - Un joueur en attente est revérifié par la liste blanche au moment d'entrer : retiré ou refusé entre-temps, il est refusé à ce moment.
 - La vue en jeu de la file est en lecture seule : elle montre les joueurs, leur niveau et leur attente, et l'interrupteur. On ne peut déplacer ni retirer personne.
 
@@ -341,7 +343,7 @@ Un joueur refusé lit que le serveur est sur liste blanche, et son identifiant, 
 
 ## Stockage
 
-Les fiches et les deux interrupteurs sont dans le KVP du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, copie le dossier `db/` du serveur. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
+Les fiches et les deux interrupteurs sont dans le stockage clé-valeur de FiveM (KVP) du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, arrête le serveur, puis copie le dossier `db/` du dossier de données de FXServer : une copie faite pendant qu'il tourne peut être incohérente. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
 
 ## Limites
 
