@@ -25,6 +25,11 @@ describe('buildPriorityPanel', () => {
     expect(offline).not.toHaveProperty('badge')
   })
 
+  it('shows an empty value for a record without level, which the priorities page should not hold', () => {
+    const panel = buildPriorityPanel(priorityPage({ entries: [entryNumber(1, { priority: null })] }), LEVELS, translateEnglish)
+    expect(panel.items[1]).toMatchObject({ value: '' })
+  })
+
   it('has no Add row, and says why, when the server has no level', () => {
     const panel = buildPriorityPanel(priorityPage(), [], translateEnglish)
     expect(ids(panel.items)).not.toContain(PriorityItem.Add)

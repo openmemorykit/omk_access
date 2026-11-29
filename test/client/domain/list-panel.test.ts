@@ -41,6 +41,11 @@ describe('buildListPanel', () => {
     expect(offline).not.toHaveProperty('badge')
   })
 
+  it('shows the whole identifier as value when it has no kind', () => {
+    const panel = buildListPanel(listPage({ entries: [entryNumber(1, { identifier: 'nokind' })] }), translateEnglish)
+    expect(panel.items[3]).toMatchObject({ value: 'nokind' })
+  })
+
   it('says the page and the count in the subtitle', () => {
     const panel = buildListPanel(listPage({ page: 2, pageCount: 7, total: 342 }), translateEnglish)
     expect(panel.subtitle).toBe('Page 2 of 7 · 342 identifiers')

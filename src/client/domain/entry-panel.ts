@@ -7,13 +7,14 @@ import { SectionId } from './row-ids'
 import type { Translate } from './translate'
 
 function priorityCycle(entry: EntryView, levels: readonly PriorityLevel[], translate: Translate): Item {
-  const known = entry.priority !== null && levels.some((level) => level.name === entry.priority)
+  const current = entry.priority
+  const known = current !== null && levels.some((level) => level.name === current)
   return {
     id: PriorityItem.Level,
     kind: ItemKind.Cycle,
     label: translate('ui.entry.priority'),
     options: [noneOption(translate), ...levelOptions(levels)],
-    value: known && entry.priority !== null ? optionIdOf(entry.priority) : PriorityOption.None,
+    value: known ? optionIdOf(current) : PriorityOption.None,
   }
 }
 

@@ -1,6 +1,7 @@
 import { ActionVariant, CYCLE_MAX_OPTIONS, IDENTIFIER_PATTERN, ItemKind, MenuPanelSchema, type Item } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { buildEntryPanel } from '../../../src/client/domain/entry-panel'
+import { SectionId } from '../../../src/client/domain/row-ids'
 import { PriorityItem, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { LONG_LABEL, entryNumber } from '../../support/client-fixtures'
 import { identifiersOf, refusalsOf } from '../../support/contract-check'
@@ -46,19 +47,19 @@ describe('buildEntryPanel', () => {
   it('stands on None and adds an Unknown level row when the level is not configured any more', () => {
     const panel = buildEntryPanel({ ...ENTRY, priority: 'gone' }, LEVELS, translateEnglish)
     expect(cycleOf(panel.items).value).toBe('priority.none')
-    expect(panel.items.map((item) => item.id)).toContain('priority.unknown-level')
-    expect(panel.items.find((item) => item.id === 'priority.unknown-level')).toMatchObject({ kind: ItemKind.Section, label: 'Unknown level: gone' })
+    expect(panel.items.map((item) => item.id)).toContain(SectionId.PriorityUnknownLevel)
+    expect(panel.items.find((item) => item.id === SectionId.PriorityUnknownLevel)).toMatchObject({ kind: ItemKind.Section, label: 'Unknown level: gone' })
   })
 
   it('has no Unknown level row for a known level or for none', () => {
     for (const priority of ['vip', null]) {
-      expect(buildEntryPanel({ ...ENTRY, priority }, LEVELS, translateEnglish).items.map((item) => item.id)).not.toContain('priority.unknown-level')
+      expect(buildEntryPanel({ ...ENTRY, priority }, LEVELS, translateEnglish).items.map((item) => item.id)).not.toContain(SectionId.PriorityUnknownLevel)
     }
   })
 
   it('shows the date of addition as AAAA-MM-JJ', () => {
     const panel = buildEntryPanel({ ...ENTRY, addedAt: Date.UTC(2026, 10, 29, 23, 59) }, LEVELS, translateEnglish)
-    expect(panel.items.find((item) => item.id === 'whitelist.added-at')).toMatchObject({ label: 'Added on 2026-11-29' })
+    expect(panel.items.find((item) => item.id === SectionId.AddedAt)).toMatchObject({ label: 'Added on 2026-11-29' })
   })
 
   it('keeps a date that cannot be shown from breaking the panel', () => {

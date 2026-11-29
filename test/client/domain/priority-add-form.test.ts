@@ -38,6 +38,12 @@ describe('buildPriorityAddForm', () => {
     expect(cycle.value).toBe('priority.level.vip')
   })
 
+  it('has nothing to start on when there is no level: the contract refuses it, so callers do not open it', () => {
+    const empty = buildPriorityAddForm([], translateEnglish)
+    expect(cycleOf(empty.items).value).toBe('')
+    expect(refusalsOf(FormPanelSchema, empty)).not.toBe('')
+  })
+
   it.each(Object.entries(LOCALES))('passes the contract schema with 8 levels, in %s', (_language, texts) => {
     const eight = buildPriorityAddForm(levelsOf(8), createTranslate(texts))
     expect(refusalsOf(FormPanelSchema, eight)).toBe('')

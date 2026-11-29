@@ -10,7 +10,10 @@ export const fitValue = (text: string): string => text.slice(0, VALUE_MAX_LENGTH
 
 export const recordName = (entry: EntryView): string => (entry.label.length === 0 ? entry.identifier : entry.label)
 
-export const identifierKind = (identifier: string): string => identifier.split(KIND_SEPARATOR, 1)[0] ?? ''
+export function identifierKind(identifier: string): string {
+  const separatorIndex = identifier.indexOf(KIND_SEPARATOR)
+  return separatorIndex < 0 ? identifier : identifier.slice(0, separatorIndex)
+}
 
 export function sectionRow(id: string, label: string): Item {
   return { id, kind: ItemKind.Section, label: fitLabel(label) }
