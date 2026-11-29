@@ -10,24 +10,28 @@ export interface AccessSession {
 
 export function createAccessSession(ui: Pick<AccessUi, 'openMenu' | 'openForm' | 'closePanel'>): AccessSession {
   let rootPanelId: string | undefined
+  let shutDown = false
 
   function forgetWhenClosed(panelId: string, onClose: PanelHandlers['onClose']): NonNullable<PanelHandlers['onClose']> {
     return (reason) => {
       if (rootPanelId === panelId) rootPanelId = undefined
-      onClose?.(reason)
+      if (!shutDown) onClose?.(reason)
     }
   }
 
   return {
     openRootMenu(panel, handlers) {
+      shutDown = false
       rootPanelId = panel.id
       ui.openMenu(panel, { ...handlers, onClose: forgetWhenClosed(panel.id, handlers.onClose) })
     },
     openRootForm(panel, handlers) {
+      shutDown = false
       rootPanelId = panel.id
       ui.openForm(panel, { ...handlers, onClose: forgetWhenClosed(panel.id, handlers.onClose) })
     },
     closeEverything() {
+      shutDown = true
       if (rootPanelId !== undefined) ui.closePanel(rootPanelId)
       rootPanelId = undefined
     },

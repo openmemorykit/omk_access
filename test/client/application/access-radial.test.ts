@@ -1,6 +1,7 @@
 import { CallStatus, ContractErrorCode, refusedCall, type RadialEntry } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { AccessRadial, RequestKind } from '../../../src/shared'
+import { RadialState } from '../../../src/client/application/admin-status'
 import { createHarness, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
 import { FORBIDDEN, THROTTLED, TIMEOUT } from '../../support/fake-server'
@@ -12,6 +13,30 @@ describe('the radial entry and the admin status', () => {
     const entry = ui.callsNamed('addRadialEntry')[0]?.args[0] as RadialEntry
     expect(entry.id).toBe(AccessRadial.Main)
     expect(entry.children?.map((child) => child.id)).toEqual([AccessRadial.Whitelist, AccessRadial.Priorities, AccessRadial.Queue])
+  })
+
+  it('says whether the entry was accepted, refused or not for an administrator', async () => {
+    const accepted = await startAdmin()
+    expect(accepted.state).toBe(RadialState.Added)
+    const refused = createHarness()
+    refused.ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
+    refused.server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: true, levels: LEVELS })
+    expect(await refused.client.start()).toBe(RadialState.Refused)
+    const player = createHarness()
+    player.server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: false, levels: [] })
+    expect(await player.client.start()).toBe(RadialState.NotAdmin)
+    player.server.answer(RequestKind.AdminStatus, TIMEOUT)
+    expect(await player.client.start()).toBe(RadialState.NotAdmin)
+  })
+
+  it('still removes an entry that was accepted when a second add is refused (kit ready again)', async () => {
+    const { ui, server, client } = await startAdmin()
+    ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
+    expect(await client.start()).toBe(RadialState.Added)
+    server.answer(RequestKind.QueuePage, FORBIDDEN)
+    ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
+    await settle()
+    expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
   })
 
   it('adds nothing for a player who is not an administrator', async () => {
@@ -34,7 +59,7 @@ describe('the radial entry and the admin status', () => {
     const { ui, server, client, logs } = createHarness()
     ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
     server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: true, levels: LEVELS })
-    await expect(client.start()).resolves.toBeUndefined()
+    await expect(client.start()).resolves.toBe(RadialState.Refused)
     expect(logs).toEqual(['radial entry refused: radialFull'])
     expect(ui.resultByCallName.get('addRadialEntry')?.status).toBe(CallStatus.Refused)
   })

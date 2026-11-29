@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AccessRadial, EntryError, RequestKind, WhitelistField, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { answerEntry, answerList, createHarness, lastPanel, notificationTitles, settle } from '../../support/access-harness'
 import { entryNumber } from '../../support/client-fixtures'
-import { THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
+import { FORBIDDEN, THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
 import { LEVELS, LICENSE_IDENTIFIER } from '../../support/shared-fixtures'
 
 async function openForm(): Promise<ReturnType<typeof createHarness>> {
@@ -80,5 +80,15 @@ describe('the whitelist add form', () => {
   it('opens empty from Add', async () => {
     const { ui } = await openForm()
     expect((lastPanel(ui, 'openForm') as FormPanel).items).toMatchObject([{ value: '' }, { value: '' }])
+  })
+
+  it('does not reopen the list when the form is closed by the forbidden answer it just got', async () => {
+    const { ui, server } = await openForm()
+    server.answer(RequestKind.AddEntry, FORBIDDEN)
+    await ui.submit(WhitelistPanel.Add, VALUES)
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.Add])
+    await settle()
+    expect(server.requestsOf(RequestKind.ListPage)).toHaveLength(1)
+    expect(ui.callsNamed('openMenu')).toHaveLength(1)
   })
 })

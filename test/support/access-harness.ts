@@ -1,5 +1,6 @@
 import type { Notification, Panel } from '@openmemorykit/ui/contract'
 import type { UiClient } from '@openmemorykit/ui/sdk/core'
+import { RadialState } from '../../src/client/application/admin-status'
 import { createAccessClient, type AccessClient } from '../../src/client/application/access-client'
 import type { AccessLog } from '../../src/client/application/ports'
 import { RequestKind, type EntryView, type ListPageData, type PriorityLevel, type PriorityPageData, type ResponseData } from '../../src/shared'
@@ -14,6 +15,7 @@ export interface Harness {
   readonly server: FakeServer
   readonly logs: string[]
   readonly client: AccessClient
+  readonly state?: RadialState
 }
 
 export function createHarness(): Harness {
@@ -55,6 +57,6 @@ export function answerEntry(server: FakeServer, kind: 'addEntry' | 'removeEntry'
 export async function startAdmin(): Promise<Harness> {
   const harness = createHarness()
   harness.server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: true, levels: LEVELS })
-  await harness.client.start()
-  return harness
+  const state = await harness.client.start()
+  return { ...harness, state }
 }

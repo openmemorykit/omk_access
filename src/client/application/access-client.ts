@@ -1,7 +1,7 @@
 import { createAccessGateway } from './access-gateway'
 import { AccessRadialEntry } from './access-radial'
 import { createAccessSession } from './access-session'
-import { AdminStatus } from './admin-status'
+import { AdminStatus, type RadialState } from './admin-status'
 import { createNotifier } from './notifier'
 import { PlayerRecord } from './player-record'
 import type { AccessLog, AccessServer, AccessUi, Translate } from './ports'
@@ -20,7 +20,7 @@ export interface AccessClientParts {
 }
 
 export interface AccessClient {
-  start(): Promise<void>
+  start(): Promise<RadialState>
 }
 
 export function createAccessClient({ ui, server, translate, log }: AccessClientParts): AccessClient {

@@ -1,4 +1,5 @@
 import { NotificationTone, type FieldValue } from '@openmemorykit/ui/contract'
+import { EntryErrorKey } from '../domain/entry-errors'
 import { buildQueuePanel } from '../domain/queue-panel'
 import { QueueItem, RequestKind, type QueueView } from '../../shared'
 import { GatewayStatus, type AccessGateway } from './access-gateway'
@@ -54,10 +55,12 @@ export class QueueScreen {
 
   private async change(itemId: string, value: FieldValue): Promise<void> {
     if (itemId !== QueueItem.Enabled || typeof value !== 'boolean') return
-    const reply = await this.parts.gateway.callOrNotify<typeof RequestKind.SetQueueEnabled>({ kind: RequestKind.SetQueueEnabled, enabled: value })
+    const reply = await this.parts.gateway.callReportingFailures<typeof RequestKind.SetQueueEnabled>({ kind: RequestKind.SetQueueEnabled, enabled: value })
     if (reply?.status === GatewayStatus.Data) {
       this.view = { ...this.view, enabled: reply.data.enabled }
       this.parts.notifier.say(NotificationTone.Success, reply.data.enabled ? 'ui.notify.queueOn' : 'ui.notify.queueOff')
+    } else if (reply?.status === GatewayStatus.Rejected) {
+      this.parts.notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
     }
     this.redraw()
   }

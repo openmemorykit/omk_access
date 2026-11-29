@@ -63,6 +63,15 @@ describe('the queue view', () => {
     expect((lastPanel(ui, 'updatePanel') as MenuPanel).items[0]).toMatchObject({ value: true })
   })
 
+  it('tells a rejection of the toggle (storage unavailable) and puts the toggle back', async () => {
+    const { ui, server } = await openQueue()
+    server.answer(RequestKind.SetQueueEnabled, rejected(EntryError.Unavailable))
+    ui.change(QueuePanel.List, QueueItem.Enabled, false)
+    await settle()
+    expect(notificationTitles(ui)).toEqual(['Storage unavailable.'])
+    expect((lastPanel(ui, 'updatePanel') as MenuPanel).items[0]).toMatchObject({ value: true })
+  })
+
   it('ignores a change that is not the toggle', async () => {
     const { ui, server } = await openQueue()
     ui.change(QueuePanel.List, QueueItem.Refresh, true)

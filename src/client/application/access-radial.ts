@@ -29,11 +29,13 @@ export class AccessRadialEntry {
     ])
   }
 
-  add(): void {
+  add(): boolean {
+    if (this.added) return true
     const { ui, translate, log } = this.parts
     const result = ui.addRadialEntry(buildAccessRadial(translate), (childId) => this.open(childId))
     this.added = result.status === CallStatus.Done
     if (result.status === CallStatus.Refused) log.warn(`radial entry refused: ${result.errors.map((error) => error.code).join(', ')}`)
+    return this.added
   }
 
   remove(): void {

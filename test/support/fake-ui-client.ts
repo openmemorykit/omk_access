@@ -1,5 +1,6 @@
 import {
   CALL_DONE,
+  CloseReason,
   ConfirmRequestSchema,
   FormPanelSchema,
   MenuPanelSchema,
@@ -8,7 +9,6 @@ import {
   PromptSchema,
   RadialEntrySchema,
   type CallResult,
-  type CloseReason,
   type FieldValue,
   type FormResult,
 } from '@openmemorykit/ui/contract'
@@ -85,8 +85,11 @@ export function createFakeUiClient(): FakeUiClient {
       return record('updatePanel', panel)
     },
     closePanel(panelId) {
+      const closed = panels.get(panelId)
       panels.delete(panelId)
-      return record('closePanel', panelId)
+      const result = record('closePanel', panelId)
+      closed?.onClose?.(CloseReason.ClosedByOwner)
+      return result
     },
     confirm(request) {
       checked(ConfirmRequestSchema, request)

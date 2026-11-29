@@ -63,15 +63,15 @@ class RecordScreen {
   private async setAllowed(allowed: boolean): Promise<void> {
     const { gateway } = this.parts
     const { identifier, label } = this.view.entry
-    if (allowed) await this.apply(await gateway.callOrNotify<typeof RequestKind.AddEntry>({ kind: RequestKind.AddEntry, identifier, label }), 'ui.notify.added')
-    else await this.apply(await gateway.callOrNotify<typeof RequestKind.RemoveEntry>({ kind: RequestKind.RemoveEntry, identifier }), 'ui.notify.removed')
+    if (allowed) await this.apply(await gateway.callReportingFailures<typeof RequestKind.AddEntry>({ kind: RequestKind.AddEntry, identifier, label }), 'ui.notify.added')
+    else await this.apply(await gateway.callReportingFailures<typeof RequestKind.RemoveEntry>({ kind: RequestKind.RemoveEntry, identifier }), 'ui.notify.removed')
   }
 
   private async setLevel(optionId: string): Promise<void> {
     const priority = priorityOfOption(optionId)
     if (priority === undefined) return this.redraw()
     const { identifier } = this.view.entry
-    const reply = await this.parts.gateway.callOrNotify<typeof RequestKind.SetPriority>({ kind: RequestKind.SetPriority, identifier, priority })
+    const reply = await this.parts.gateway.callReportingFailures<typeof RequestKind.SetPriority>({ kind: RequestKind.SetPriority, identifier, priority })
     await this.apply(reply, 'ui.notify.priorityChanged')
   }
 
@@ -110,7 +110,7 @@ class RecordScreen {
   private async removeAfterConfirmation(): Promise<void> {
     const { ui, gateway, notifier } = this.parts
     if (!(await ui.confirm(this.confirmation()))) return
-    const reply = await gateway.callOrNotify<typeof RequestKind.RemoveRecord>({ kind: RequestKind.RemoveRecord, identifier: this.view.entry.identifier })
+    const reply = await gateway.callReportingFailures<typeof RequestKind.RemoveRecord>({ kind: RequestKind.RemoveRecord, identifier: this.view.entry.identifier })
     if (reply?.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
     if (reply?.status !== GatewayStatus.Data) return
     ui.closePanel(WhitelistPanel.Entry)
