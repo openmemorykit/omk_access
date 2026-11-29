@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import { Convar, Locale, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
+import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
+import { RecordingWarnings, createFakeConvars, type FakeConvars } from '../../support/fake-fivem-config'
+
+interface ConfigFixture {
+  readonly convars: FakeConvars
+  readonly warnings: RecordingWarnings
+  readonly config: Config
+}
+
+function configOf(initial: Record<string, string> = {}): ConfigFixture {
+  const convars = createFakeConvars(initial)
+  const warnings = new RecordingWarnings()
+  return { convars, warnings, config: createConfig(convars.source, warnings) }
+}
+
+describe('config: identifiers and contact', () => {
+  it('accepts license alone when the convar is absent', () => {
+    const { config, warnings } = configOf()
+    expect(config.acceptedKinds()).toEqual(['license'])
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('reads kinds separated by spaces or commas, lowercased, without duplicates', () => {
+    const { config } = configOf({ [Convar.Identifiers]: 'License, discord  steam,discord' })
+    expect(config.acceptedKinds()).toEqual(['license', 'discord', 'steam'])
+  })
+
+  it('rejects an unknown kind with one line, and falls back to license when none is left', () => {
+    const { config, warnings } = configOf({ [Convar.Identifiers]: 'ip xbl' })
+    expect(config.acceptedKinds()).toEqual(['license'])
+    expect(config.acceptedKinds()).toEqual(['license'])
+    expect(warnings.lines).toEqual(['kind ip', 'kind xbl'])
+  })
+
+  it('keeps the valid kinds around a rejected one', () => {
+    const { config, warnings } = configOf({ [Convar.Identifiers]: 'discord ip' })
+    expect(config.acceptedKinds()).toEqual(['discord'])
+    expect(warnings.lines).toEqual(['kind ip'])
+  })
+
+  it('reads the contact phrase neutralised, empty when absent', () => {
+    expect(configOf().config.contactLine()).toBe('')
+    expect(configOf({ [Convar.Contact]: '  Ask ^1us\non chat  ' }).config.contactLine()).toBe('Ask ^ 1us on chat')
+  })
+})
+
+describe('config: priority levels', () => {
+  it('is empty without the convar', () => {
+    expect(configOf().config.priorityLevels()).toEqual([])
+  })
+
+  it('parses the pairs, strongest first, and reads both ports from the same convar', () => {
+    const { config } = configOf({ [Convar.Priorities]: 'vip:50 staff:100' })
+    expect(config.priorityLevels()).toEqual([{ name: 'staff', weight: 100 }, { name: 'vip', weight: 50 }])
+    expect(config.levels()).toEqual(config.priorityLevels())
+  })
+
+  it('writes one line per rejected pair, once for as long as the value stays the same', () => {
+    const { config, warnings, convars } = configOf({ [Convar.Priorities]: 'vip:50 bad vip:60 none:5 x:0' })
+    expect(config.levels()).toEqual([{ name: 'vip', weight: 50 }])
+    config.levels()
+    expect(warnings.lines).toEqual(['priority bad', 'priority vip:60', 'priority none:5', 'priority x:0'])
+    convars.set(Convar.Priorities, 'vip:50 oops')
+    config.levels()
+    expect(warnings.lines.at(-1)).toBe('priority oops')
+    expect(warnings.lines).toHaveLength(5)
+  })
+
+  it('reads a changed convar at the next call, without restart', () => {
+    const { config, convars } = configOf({ [Convar.Priorities]: 'vip:50' })
+    expect(config.levels()).toHaveLength(1)
+    convars.set(Convar.Priorities, 'vip:50 staff:100')
+    expect(config.levels()).toHaveLength(2)
+    convars.unset(Convar.Priorities)
+    expect(config.levels()).toEqual([])
+  })
+})
+
+describe('config: queue slots', () => {
+  it.each([['1', 1], ['48', 48], ['2048', 2048]])('reads %s', (raw, expected) => {
+    expect(configOf({ [Convar.QueueSlots]: raw }).config.slots()).toBe(expected)
+  })
+
+  it.each(['0', '2049', 'abc', '-3', '1.5'])('turns %s into null with one line', (raw) => {
+    const { config, warnings } = configOf({ [Convar.QueueSlots]: raw })
+    expect(config.slots()).toBeNull()
+    expect(config.slots()).toBeNull()
+    expect(warnings.lines).toEqual([`invalid ${Convar.QueueSlots} ${raw}`])
+  })
+
+  it('is null without the convar and reads a changed one at the next call', () => {
+    const { config, convars, warnings } = configOf()
+    expect(config.slots()).toBeNull()
+    convars.set(Convar.QueueSlots, '4')
+    expect(config.slots()).toBe(4)
+    convars.set(Convar.QueueSlots, 'abc')
+    expect(config.slots()).toBeNull()
+    convars.set(Convar.QueueSlots, '4')
+    expect(config.slots()).toBe(4)
+    convars.set(Convar.QueueSlots, 'abc')
+    expect(config.slots()).toBeNull()
+    expect(warnings.lines).toHaveLength(2)
+  })
+})
+
+describe('config: queue message', () => {
+  it('is empty without the convar', () => {
+    expect(configOf().config.extraMessage()).toBe('')
+  })
+
+  it('neutralises colour codes and line breaks', () => {
+    const { config } = configOf({ [Convar.QueueMessage]: 'Join ^1us\nnow' })
+    expect(config.extraMessage()).toBe('Join ^ 1us now')
+  })
+
+  it('never keeps half a surrogate pair at the cut', () => {
+    const { config } = configOf({ [Convar.QueueMessage]: `${'a'.repeat(199)}\u{1F600}` })
+    expect(config.extraMessage()).toBe('a'.repeat(199))
+  })
+
+  it('reads a changed message at the next call', () => {
+    const { config, convars } = configOf({ [Convar.QueueMessage]: 'one' })
+    expect(config.extraMessage()).toBe('one')
+    convars.set(Convar.QueueMessage, 'two')
+    expect(config.extraMessage()).toBe('two')
+  })
+})
+
+describe('config: reconnect grace', () => {
+  it('defaults to 180 seconds', () => {
+    expect(configOf().config.reconnectGraceMs()).toBe(RECONNECT_GRACE_DEFAULT_MS)
+  })
+
+  it.each([['0', 0], ['60', 60_000], ['900', 900_000]])('reads %s seconds', (raw, expected) => {
+    const { config, warnings } = configOf({ [Convar.ReconnectGrace]: raw })
+    expect(config.reconnectGraceMs()).toBe(expected)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it.each(['-1', '901', 'abc'])('turns %s into the default with one line', (raw) => {
+    const { config, warnings } = configOf({ [Convar.ReconnectGrace]: raw })
+    expect(config.reconnectGraceMs()).toBe(RECONNECT_GRACE_DEFAULT_MS)
+    expect(warnings.lines).toEqual([`invalid ${Convar.ReconnectGrace} ${raw}`])
+  })
+
+  it('reads a changed convar at the next call', () => {
+    const { config, convars } = configOf({ [Convar.ReconnectGrace]: '10' })
+    expect(config.reconnectGraceMs()).toBe(10_000)
+    convars.set(Convar.ReconnectGrace, '0')
+    expect(config.reconnectGraceMs()).toBe(0)
+  })
+})
+
+describe('readLocale', () => {
+  it('reads fr and en', () => {
+    expect(readLocale(createFakeConvars({ [Convar.Locale]: 'fr' }).source, new RecordingWarnings())).toBe(Locale.French)
+    expect(readLocale(createFakeConvars({ [Convar.Locale]: 'en' }).source, new RecordingWarnings())).toBe(Locale.English)
+  })
+
+  it('falls back to en when absent, without a line', () => {
+    const warnings = new RecordingWarnings()
+    expect(readLocale(createFakeConvars().source, warnings)).toBe(Locale.English)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('falls back to en with one line when invalid', () => {
+    const warnings = new RecordingWarnings()
+    expect(readLocale(createFakeConvars({ [Convar.Locale]: 'de' }).source, warnings)).toBe(Locale.English)
+    expect(warnings.lines).toEqual([`invalid ${Convar.Locale} de`])
+  })
+})

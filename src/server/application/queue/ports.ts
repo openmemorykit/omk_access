@@ -54,6 +54,10 @@ export interface QueueEntrant {
   readonly priorities: readonly string[]
 }
 
+export interface WaitingPriorities {
+  prioritiesOf(source: number): readonly string[]
+}
+
 export interface QueuePorts {
   readonly capacity: ServerCapacity
   readonly clock: Clock
@@ -62,6 +66,7 @@ export interface QueuePorts {
   readonly recheck: AdmissionRecheck
   readonly log: QueueLog
   readonly translate: Translate
+  readonly priorities: WaitingPriorities
 }
 
 export interface QueueService {
