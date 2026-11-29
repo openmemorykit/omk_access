@@ -1,0 +1,94 @@
+import { convarChoice, convarInteger, readConvar, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
+import type { GenericSchema } from 'valibot'
+import { AcceptedKind, DEFAULT_ACCEPTED_KINDS } from '../../shared/accepted-kinds'
+import { QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../../shared/limits'
+import type { AccessConfig } from '../application/ports'
+import type { QueueConfig } from '../application/queue/ports'
+import { parsePriorityLevels } from '../domain/priority-levels'
+import { printableText } from './safe-printable'
+
+export const Convar = {
+  Identifiers: 'omk_access_identifiers',
+  Contact: 'omk_access_contact',
+  Locale: 'omk_access_locale',
+  Priorities: 'omk_access_priorities',
+  QueueSlots: 'omk_access_queue_slots',
+  QueueMessage: 'omk_access_queue_message',
+  ReconnectGrace: 'omk_access_reconnect_grace',
+} as const
+
+export const Locale = { English: 'en', French: 'fr' } as const
+export type Locale = ValueOf<typeof Locale>
+
+export interface ConfigWarnings {
+  invalidValue(name: string, raw: string): void
+  priorityRejected(pair: string): void
+  kindRejected(kind: string): void
+}
+
+export type Config = AccessConfig & QueueConfig
+
+const KIND_SEPARATOR = /[\s,]+/
+const MILLISECONDS_PER_SECOND = 1000
+const SECONDS_MAX = RECONNECT_GRACE_MAX_MS / MILLISECONDS_PER_SECOND
+const SECONDS_DEFAULT = RECONNECT_GRACE_DEFAULT_MS / MILLISECONDS_PER_SECOND
+const ACCEPTED_KINDS: readonly string[] = Object.values(AcceptedKind)
+
+function createReportOnce(): (name: string, raw: string | null, report: () => void) => void {
+  const reported = new Map<string, string>()
+  return (name, raw, report) => {
+    if (raw === null) {
+      reported.delete(name)
+      return
+    }
+    if (reported.get(name) === raw) return
+    reported.set(name, raw)
+    report()
+  }
+}
+
+function isAcceptedKind(kind: string): kind is AcceptedKind {
+  return ACCEPTED_KINDS.includes(kind)
+}
+
+export function readLocale(source: ConvarSource, warnings: ConfigWarnings): Locale {
+  const { value, warning } = readConvar<Locale>(source, Convar.Locale, convarChoice(Locale), Locale.English)
+  if (warning !== null) warnings.invalidValue(warning.name, warning.raw)
+  return value
+}
+
+export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Config {
+  const reportOnce = createReportOnce()
+
+  function readNumber<Value extends number | null>(name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
+    const { value, warning } = readConvar(source, name, schema, fallback)
+    reportOnce(name, warning === null ? null : warning.raw, () => { warnings.invalidValue(name, warning?.raw ?? '') })
+    return value
+  }
+
+  function acceptedKinds(): readonly AcceptedKind[] {
+    const raw = source.read(Convar.Identifiers)
+    const words = (raw ?? '').toLowerCase().split(KIND_SEPARATOR).filter((word) => word.length > 0)
+    const rejected = words.filter((word) => !isAcceptedKind(word))
+    reportOnce(Convar.Identifiers, rejected.length === 0 ? null : (raw ?? ''), () => { rejected.forEach((kind) => { warnings.kindRejected(kind) }) })
+    const kept = [...new Set(words.filter(isAcceptedKind))]
+    return kept.length === 0 ? DEFAULT_ACCEPTED_KINDS : kept
+  }
+
+  function priorityLevels(): ReturnType<AccessConfig['priorityLevels']> {
+    const raw = source.read(Convar.Priorities) ?? ''
+    const { levels, rejected } = parsePriorityLevels(raw)
+    reportOnce(Convar.Priorities, rejected.length === 0 ? null : raw, () => { rejected.forEach((pair) => { warnings.priorityRejected(pair) }) })
+    return levels
+  }
+
+  return {
+    acceptedKinds,
+    contactLine: () => printableText(source.read(Convar.Contact) ?? '').trim(),
+    priorityLevels,
+    levels: priorityLevels,
+    slots: () => readNumber<number | null>(Convar.QueueSlots, convarInteger(1, QUEUE_SLOTS_MAX), null),
+    extraMessage: () => printableText(source.read(Convar.QueueMessage) ?? '').trim(),
+    reconnectGraceMs: () => readNumber(Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
+  }
+}
