@@ -1,0 +1,34 @@
+{
+  "name": "omk_access",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "npm@11.21.3",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/openmemorykit/omk_access.git"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.pure.json && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run --coverage",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@openmemorykit/core": "github:openmemorykit/omk-core#v0.2.0",
+    "@openmemorykit/ui": "github:openmemorykit/omk-ui-sdk#v0.3.1",
+    "valibot": "1.4.2"
+  },
+  "devDependencies": {
+    "@citizenfx/client": "2.0.38781-1",
+    "@citizenfx/server": "2.0.38781-1",
+    "@eslint/js": "10.0.1",
+    "@vitest/coverage-v8": "5.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}

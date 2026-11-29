@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["@citizenfx/client"] },
+  "include": ["src/shared", "src/client/infrastructure", "src/client/main.ts"]
+}
