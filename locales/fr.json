@@ -139,5 +139,12 @@
   "log.queue.refusedAtAdmission": "{player} refusé à l'admission par la liste blanche.",
   "log.config.invalid": "La convar {name} a une valeur invalide, défaut utilisé : {value}",
   "log.config.priorityRejected": "Paire de priorité rejetée : {pair}",
-  "log.config.kindRejected": "Genre d'identifiant rejeté : {kind}"
+  "log.config.kindRejected": "Genre d'identifiant rejeté : {kind}",
+  "gate.ignored": "Connexion de {playerName} ignorée : déjà en attente ou en cours d'admission.",
+  "gate.failed": "Échec de la vérification de la connexion de {playerName} : {error}",
+  "gate.secondDone": "Une seconde réponse à une connexion terminée a été ignorée.",
+  "gate.eventFailed": "L'évènement {event} a échoué : {error}",
+  "gate.endpointFailed": "Impossible de lire si le joueur {source} est encore en connexion : {error}. Gardé dans la file.",
+  "channel.throttled": "Trop de requêtes du joueur {source} : refusées un moment.",
+  "channel.failed": "La requête {kind} du joueur {source} a échoué : {error}"
 }
