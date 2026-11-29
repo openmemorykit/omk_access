@@ -90,7 +90,7 @@ describe('access log: changes (I6)', () => {
     const { log, lines } = accessLogging()
     log.storageFailure(new Error('Unreadable value in the KVP, key settings'))
     log.storageFailure('boom^1\n')
-    expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1 '])
+    expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1'])
   })
 })
 
@@ -149,7 +149,7 @@ describe('config warnings', () => {
     warnings.priorityRejected('x:0')
     warnings.kindRejected('ip')
     expect(lines).toEqual([
-      'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1 ',
+      'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1',
       'Priority pair rejected: x:0',
       'Identifier kind rejected: ip',
     ])

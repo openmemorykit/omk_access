@@ -34,7 +34,7 @@ const SECONDS_MAX = RECONNECT_GRACE_MAX_MS / MILLISECONDS_PER_SECOND
 const SECONDS_DEFAULT = RECONNECT_GRACE_DEFAULT_MS / MILLISECONDS_PER_SECOND
 const ACCEPTED_KINDS: readonly string[] = Object.values(AcceptedKind)
 
-function createReportOnce(): (name: string, raw: string | null, report: () => void) => void {
+function createReportOnce(): (name: string, raw: string | null, report: (raw: string) => void) => void {
   const reported = new Map<string, string>()
   return (name, raw, report) => {
     if (raw === null) {
@@ -43,7 +43,7 @@ function createReportOnce(): (name: string, raw: string | null, report: () => vo
     }
     if (reported.get(name) === raw) return
     reported.set(name, raw)
-    report()
+    report(raw)
   }
 }
 
@@ -62,15 +62,15 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
 
   function readNumber<Value extends number | null>(name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
     const { value, warning } = readConvar(source, name, schema, fallback)
-    reportOnce(name, warning === null ? null : warning.raw, () => { warnings.invalidValue(name, warning?.raw ?? '') })
+    reportOnce(name, warning === null ? null : warning.raw, (raw) => { warnings.invalidValue(name, raw) })
     return value
   }
 
   function acceptedKinds(): readonly AcceptedKind[] {
-    const raw = source.read(Convar.Identifiers)
-    const words = (raw ?? '').toLowerCase().split(KIND_SEPARATOR).filter((word) => word.length > 0)
+    const raw = source.read(Convar.Identifiers) ?? ''
+    const words = raw.toLowerCase().split(KIND_SEPARATOR).filter((word) => word.length > 0)
     const rejected = words.filter((word) => !isAcceptedKind(word))
-    reportOnce(Convar.Identifiers, rejected.length === 0 ? null : (raw ?? ''), () => { rejected.forEach((kind) => { warnings.kindRejected(kind) }) })
+    reportOnce(Convar.Identifiers, rejected.length === 0 ? null : raw, () => { rejected.forEach((kind) => { warnings.kindRejected(kind) }) })
     const kept = [...new Set(words.filter(isAcceptedKind))]
     return kept.length === 0 ? DEFAULT_ACCEPTED_KINDS : kept
   }

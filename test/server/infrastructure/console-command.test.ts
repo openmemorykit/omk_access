@@ -1,0 +1,288 @@
+import { installNatives, type NativeRecorder } from '@openmemorykit/core/testing'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAccessService } from '../../../src/server/application/access-service'
+import { ActorKind } from '../../../src/server/application/ports'
+import type { PlayerRecord } from '../../../src/server/domain/player-record'
+import { registerAccessCommand } from '../../../src/server/infrastructure/console-command'
+import { LEVELS, LICENSE_IDENTIFIER, OTHER_LICENSE, THIRD_LICENSE, fakePorts, recordOf, recordsOf, type FakePorts } from '../../support/fake-ports'
+import { createQueueHarness, joinAs, serverFull, type QueueHarness } from '../../support/fake-queue-ports'
+import { translateEnglish } from '../../support/translate'
+import { createTranslate } from '../../../src/server/infrastructure/translate'
+import { Locale } from '../../../src/server/infrastructure/config'
+
+type Handler = (source: number, args: string[]) => void
+
+const PLAYER = 5
+const ADMIN_PERMISSION = 'omk_access.admin'
+let recorder: NativeRecorder
+let handler: Handler
+let allowed: boolean
+let lines: string[]
+let ports: FakePorts
+let queue: QueueHarness
+const logSpy = vi.spyOn(console, 'log')
+
+function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnabled: false, queueEnabled: false }, translate = translateEnglish): void {
+  ports = fakePorts({ records, settings })
+  queue = createQueueHarness()
+  queue.service.setEnabled(true)
+  recorder = installNatives({
+    RegisterCommand: (_name: string, registered: Handler) => { handler = registered },
+    IsPlayerAceAllowed: () => allowed,
+    TriggerClientEvent: () => undefined,
+  })
+  registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate })
+}
+
+function run(line: string, source = 0): string[] {
+  lines.length = 0
+  handler(source, line.split(' ').filter((word) => word.length > 0))
+  return [...lines]
+}
+
+beforeEach(() => {
+  allowed = true
+  lines = []
+  logSpy.mockImplementation((line: string) => { lines.push(line) })
+  setup()
+})
+
+afterEach(() => {
+  recorder.restore()
+  logSpy.mockReset()
+})
+
+describe('registration', () => {
+  it('registers omk_access as a non restricted command, the right being checked by core', () => {
+    expect(recorder.callsOf('RegisterCommand')[0]?.[0]).toBe('omk_access')
+    expect(recorder.callsOf('RegisterCommand')[0]?.[2]).toBe(false)
+  })
+
+  it('lets the console in without asking the ACE', () => {
+    allowed = false
+    expect(run('status')).toHaveLength(3)
+    expect(recorder.callsOf('IsPlayerAceAllowed')).toEqual([])
+  })
+
+  it('asks omk_access.admin for a player and refuses without it, changing nothing', () => {
+    allowed = false
+    expect(run(`whitelist add ${LICENSE_IDENTIFIER}`, PLAYER)).toEqual(['Missing permission omk_access.admin.'])
+    expect(recorder.callsOf('IsPlayerAceAllowed')).toEqual([[String(PLAYER), ADMIN_PERMISSION]])
+    expect(ports.repository.calls).toEqual([])
+  })
+
+  it('lets an administrator in and names them in the journal', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER}`, PLAYER)
+    expect(ports.log.changes()).toEqual([{ actor: { kind: ActorKind.Player, source: PLAYER, name: `Player ${PLAYER}` }, change: { kind: 'added', identifier: LICENSE_IDENTIFIER } }])
+  })
+
+  it('names the console in the journal', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER}`)
+    expect(ports.log.changes()[0]?.actor).toEqual({ kind: ActorKind.Console })
+  })
+
+  it('answers the French texts with the French translation', () => {
+    setup([], { whitelistEnabled: false, queueEnabled: false }, createTranslate(Locale.French))
+    expect(run('whitelist on', PLAYER)).toEqual(['Erreur : La liste blanche est vide.'])
+  })
+})
+
+describe('usage', () => {
+  it.each([
+    [''], ['nope'], ['whitelist'], ['whitelist nope'], ['whitelist add'], ['whitelist remove'], ['whitelist list abc'], ['whitelist list 0'],
+    ['queue'], ['queue nope'], ['queue list abc'], ['priority'], ['priority list abc'], [`priority ${LICENSE_IDENTIFIER}`],
+  ])('prints the help for "%s"', (line) => {
+    const out = run(line)
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatch(/^Usage: omk_access status/)
+  })
+})
+
+describe('status', () => {
+  it('prints the whitelist, the queue and the levels', () => {
+    ports.config.levels = LEVELS
+    expect(run('status')).toEqual([
+      'Whitelist: disabled, 0 records, accepted kinds: license.',
+      'Queue: enabled, 0 waiting, 0/48 places.',
+      'Priority levels: staff:100 vip:50.',
+    ])
+  })
+
+  it('says none when no level is configured', () => {
+    ports.config.levels = []
+    expect(run('status')[2]).toBe('Priority levels: none.')
+  })
+
+  it('adds the storage line when the storage is unavailable', () => {
+    ports = fakePorts()
+    ports.repository.loadFailure = new Error('unreadable')
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    expect(run('status')).toContain('Storage unavailable: fix it, then restart the resource.')
+  })
+})
+
+describe('whitelist', () => {
+  it('status prints the whitelist line only', () => {
+    setup([recordOf(LICENSE_IDENTIFIER)], { whitelistEnabled: true, queueEnabled: false })
+    expect(run('whitelist status')).toEqual(['Whitelist: enabled, 1 records, accepted kinds: license.'])
+  })
+
+  it('adds an identifier with a label of three words joined by a space', () => {
+    expect(run(`whitelist add ${LICENSE_IDENTIFIER} Alex the Great`)).toEqual([`Added: ${LICENSE_IDENTIFIER}`])
+    expect(ports.repository.calls[0]).toMatchObject({ record: { identifier: LICENSE_IDENTIFIER, label: 'Alex the Great', allowed: true } })
+  })
+
+  it('adds without a label', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER}`)
+    expect(ports.repository.calls[0]).toMatchObject({ record: { label: '' } })
+  })
+
+  it('neutralises the label before the service, and keeps it past 32 characters so the service can refuse it', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER} ^1Evil‮name`)
+    expect(ports.repository.calls[0]).toMatchObject({ record: { label: '^ 1Evil name' } })
+    const long = 'x'.repeat(40)
+    expect(run(`whitelist add ${OTHER_LICENSE} ${long}`)).toEqual(['Error: Label too long.'])
+  })
+
+  it('translates an invalid identifier, a kind not accepted and a duplicate', () => {
+    expect(run('whitelist add not-an-id')).toEqual(['Error: Invalid identifier format.'])
+    expect(run('whitelist add discord:123456789012345678')).toEqual(['Error: This kind of identifier is not accepted.'])
+    run(`whitelist add ${LICENSE_IDENTIFIER}`)
+    expect(run(`whitelist add ${LICENSE_IDENTIFIER}`)).toEqual(['Error: Already in the whitelist.'])
+  })
+
+  it('removes an identifier, and says when it is not found', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER}`)
+    expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
+    expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual(['Error: Record not found.'])
+  })
+
+  it('turns the whitelist on and off, the console being allowed on an empty list', () => {
+    expect(run('whitelist on')).toEqual(['Whitelist enabled.'])
+    expect(run('whitelist off')).toEqual(['Whitelist disabled.'])
+  })
+
+  it('refuses to turn an empty whitelist on for a player', () => {
+    expect(run('whitelist on', PLAYER)).toEqual(['Error: The whitelist is empty.'])
+  })
+
+  it('says when the storage is unavailable', () => {
+    ports = fakePorts()
+    ports.repository.loadFailure = new Error('unreadable')
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    expect(run('whitelist on')).toEqual(['Error: Storage unavailable.'])
+  })
+
+  it('lists a page with the full identifiers, then the page line', () => {
+    setup([recordOf(LICENSE_IDENTIFIER, { label: 'Alex', addedAt: 1 }), recordOf(OTHER_LICENSE, { label: '', addedAt: 2 })])
+    expect(run('whitelist list')).toEqual([`${LICENSE_IDENTIFIER} Alex`, OTHER_LICENSE, 'Page 1 of 1, 2 records.'])
+  })
+
+  it('lists the second page', () => {
+    setup(recordsOf(51))
+    const out = run('whitelist list 2')
+    expect(out).toHaveLength(2)
+    expect(out.at(-1)).toBe('Page 2 of 2, 51 records.')
+  })
+
+  it('says when the whitelist is empty', () => {
+    expect(run('whitelist list')).toEqual(['The whitelist is empty.'])
+  })
+
+  it('neutralises the labels it prints', () => {
+    setup([recordOf(LICENSE_IDENTIFIER, { label: '^1Evil\nlabel' })])
+    expect(run('whitelist list')[0]).toBe(`${LICENSE_IDENTIFIER} ^ 1Evil label`)
+  })
+
+  it('lists the refused attempts, neutralised, or says there is none', () => {
+    expect(run('whitelist refused')).toEqual(['No refused attempt.'])
+    setup([], { whitelistEnabled: true, queueEnabled: false })
+    ports.identity.identifiers.set(PLAYER, [LICENSE_IDENTIFIER])
+    createAccessService(ports)
+    const service = createAccessService(ports)
+    service.checkConnection(PLAYER, '^1Evil\nname')
+    registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    expect(run('whitelist refused')).toEqual([`${LICENSE_IDENTIFIER} ^ 1Evil name`])
+  })
+})
+
+describe('priority', () => {
+  it('gives a level with a label of three words', () => {
+    expect(run(`priority ${LICENSE_IDENTIFIER} vip Alex the Great`)).toEqual([`Priority of ${LICENSE_IDENTIFIER}: vip`])
+    expect(ports.repository.calls[0]).toMatchObject({ record: { identifier: LICENSE_IDENTIFIER, priority: 'vip', label: 'Alex the Great', allowed: false } })
+  })
+
+  it('removes a level with none, keeping the label when none is given', () => {
+    run(`whitelist add ${LICENSE_IDENTIFIER} Alex`)
+    run(`priority ${LICENSE_IDENTIFIER} vip`)
+    expect(run(`priority ${LICENSE_IDENTIFIER} none`)).toEqual([`Priority of ${LICENSE_IDENTIFIER} removed.`])
+    expect(ports.repository.calls.at(-1)).toMatchObject({ record: { priority: null, label: 'Alex', allowed: true } })
+  })
+
+  it('prints a removed level of a record that was only prioritised', () => {
+    run(`priority ${LICENSE_IDENTIFIER} vip`)
+    expect(run(`priority ${LICENSE_IDENTIFIER} none`)).toEqual([`Priority of ${LICENSE_IDENTIFIER} removed.`])
+  })
+
+  it('translates an unknown level, an invalid identifier and an absent record', () => {
+    expect(run(`priority ${LICENSE_IDENTIFIER} gold`)).toEqual(['Error: Unknown priority level.'])
+    expect(run('priority nope vip')).toEqual(['Error: Invalid identifier format.'])
+    expect(run(`priority ${THIRD_LICENSE} none`)).toEqual(['Error: Record not found.'])
+  })
+
+  it('neutralises the label before the service', () => {
+    run(`priority ${LICENSE_IDENTIFIER} vip ^1Evil`)
+    expect(ports.repository.calls[0]).toMatchObject({ record: { label: '^ 1Evil' } })
+  })
+
+  it('lists the records with a level, with the page line', () => {
+    run(`priority ${LICENSE_IDENTIFIER} vip Alex`)
+    expect(run('priority list')).toEqual([`${LICENSE_IDENTIFIER} Alex vip`, 'Page 1 of 1, 1 records with a level.'])
+  })
+
+  it('lists page 2 and says when nobody has a level', () => {
+    expect(run('priority list')).toEqual(['Nobody has a priority level.'])
+    setup(recordsOf(51, { allowed: false, priority: 'vip' }))
+    expect(run('priority list 2').at(-1)).toBe('Page 2 of 2, 51 records with a level.')
+  })
+})
+
+describe('queue', () => {
+  it('prints the queue status', () => {
+    expect(run('queue status')).toEqual(['Queue: enabled, 0 waiting, 0/48 places.'])
+  })
+
+  it('turns the queue on and off through the access service', () => {
+    expect(run('queue on')).toEqual(['Queue enabled.'])
+    expect(ports.log.changes().at(-1)?.change).toEqual({ kind: 'queueEnabled', enabled: true })
+    expect(run('queue off')).toEqual(['Queue disabled.'])
+    expect(ports.queueSwitch.applied).toEqual([false, true, false])
+  })
+
+  it('says when the storage is unavailable', () => {
+    ports = fakePorts()
+    ports.repository.loadFailure = new Error('unreadable')
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    expect(run('queue on')).toEqual(['Error: Storage unavailable.'])
+  })
+
+  it('says when nobody waits', () => {
+    expect(run('queue list')).toEqual(['Nobody is waiting.'])
+  })
+
+  it('lists who waits with the level and the wait, neutralised', () => {
+    serverFull(queue)
+    joinAs(queue, 1, { playerName: 'Alex', priorities: ['vip'] })
+    joinAs(queue, 2, { playerName: '^1Evil\nname' })
+    queue.clock.advance(260_000)
+    expect(run('queue list')).toEqual(['1. Alex (vip) 4 min 20 s', '2. ^ 1Evil name (none) 4 min 20 s', 'Page 1 of 1, 2 waiting.'])
+  })
+
+  it('lists a second page', () => {
+    serverFull(queue)
+    for (let source = 1; source <= 51; source += 1) joinAs(queue, source)
+    const out = run('queue list 2')
+    expect(out).toHaveLength(2)
+    expect(out.at(-1)).toBe('Page 2 of 2, 51 waiting.')
+  })
+})

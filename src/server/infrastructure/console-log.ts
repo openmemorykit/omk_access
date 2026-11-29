@@ -9,14 +9,15 @@ import { formatDuration } from './translate'
 export type Print = (line: string) => void
 
 const LINE_MAX_LENGTH = 400
+const SPACE_RUNS = / {2,}/g
 const VALUE_MAX_LENGTH = 100
 
-type Values = Readonly<Record<string, string | number>>
+export type Values = Readonly<Record<string, string | number>>
 
-function createWriter(print: Print, translate: Translate): (key: MessageKey, values?: Values) => void {
+export function createLineWriter(print: Print, translate: Translate): (key: MessageKey, values?: Values) => void {
   return (key, values = {}) => {
     const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? printableText(value, VALUE_MAX_LENGTH) : value]))
-    print(printableText(translate(key, neutral), LINE_MAX_LENGTH))
+    print(printableText(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
   }
 }
 
@@ -68,7 +69,7 @@ function describeFailure(error: unknown): string {
 }
 
 export function createAccessLog(print: Print, translate: Translate): AccessLog {
-  const write = createWriter(print, translate)
+  const write = createLineWriter(print, translate)
   return {
     decision(decision, playerName) {
       const [key, values] = decisionLine(decision, playerName, translate('log.identifier.none'))
@@ -88,7 +89,7 @@ export function createAccessLog(print: Print, translate: Translate): AccessLog {
 }
 
 export function createQueueLog(print: Print, translate: Translate): QueueLog {
-  const write = createWriter(print, translate)
+  const write = createLineWriter(print, translate)
   return {
     waiting(playerName, position, total, returning) {
       write(returning ? 'log.queue.waitingReturning' : 'log.queue.waiting', { player: playerName, position, total })
@@ -104,7 +105,7 @@ export function createQueueLog(print: Print, translate: Translate): QueueLog {
 }
 
 export function createConfigWarnings(print: Print, translate: Translate): ConfigWarnings {
-  const write = createWriter(print, translate)
+  const write = createLineWriter(print, translate)
   return {
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
