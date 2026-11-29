@@ -139,5 +139,12 @@
   "log.queue.refusedAtAdmission": "{player} refused at admission by the whitelist.",
   "log.config.invalid": "Convar {name} has an invalid value, default used: {value}",
   "log.config.priorityRejected": "Priority pair rejected: {pair}",
-  "log.config.kindRejected": "Identifier kind rejected: {kind}"
+  "log.config.kindRejected": "Identifier kind rejected: {kind}",
+  "gate.ignored": "Connection of {playerName} ignored: already waiting or being admitted.",
+  "gate.failed": "Connection check of {playerName} failed: {error}",
+  "gate.secondDone": "A second answer to a finished connection was ignored.",
+  "gate.eventFailed": "Event {event} failed: {error}",
+  "gate.endpointFailed": "Could not read whether player {source} is still connecting: {error}. Kept in the queue.",
+  "channel.throttled": "Too many requests from player {source}: refused for a moment.",
+  "channel.failed": "Request {kind} from player {source} failed: {error}"
 }
