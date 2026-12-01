@@ -2,7 +2,7 @@ import { createClientEvents } from '@openmemorykit/core/shared'
 import { KIT_READY_EVENT, KIT_RESOURCE, ContractErrorCode, refusedCall, type MenuPanel, type RadialEntry } from '@openmemorykit/ui/contract'
 import { afterEach, describe, expect, it } from 'vitest'
 import french from '../../locales/fr.json'
-import { startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
+import { ACCESS_CLIENT_START_FAILED_LINE, startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
 import type { KitNatives } from '../../src/client/infrastructure/kit-link'
 import { RadialState } from '../../src/client/application/admin-status'
 import { ACCESS_EVENT_SCHEMAS, AccessRadial, PriorityItem, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
@@ -33,7 +33,7 @@ afterEach(() => {
   current = null
 })
 
-function world(options: { admin?: boolean, locale?: string, stored?: readonly string[] } = {}): World {
+function world(options: { admin?: boolean, locale?: string, stored?: readonly string[], uiThrows?: boolean } = {}): World {
   const server = createServerWorld()
   current = server
   server.convars.set('omk_access_priorities', 'staff:100 vip:50')
@@ -55,6 +55,7 @@ function world(options: { admin?: boolean, locale?: string, stored?: readonly st
   const parts: AccessClientStartParts = {
     createUi: () => {
       createUiCalls += 1
+      if (options.uiThrows === true) throw new Error('kit client unavailable')
       return ui
     },
     events: createClientEvents(ACCESS_EVENT_SCHEMAS, server.bus.client(PLAYER), () => undefined),
@@ -200,5 +201,12 @@ describe('the client composition: other players and the kit', () => {
     expect(handle.server.bus.pendingNetwork()).toBe(0)
     expect(handle.ui.calls).toEqual([])
     expect(handle.kit.readyHandlers).toEqual([])
+  })
+
+  it('writes one line and resolves without an entry when the kit client cannot be created', async () => {
+    const handle = world({ uiThrows: true })
+    expect(await handle.start()).toBeNull()
+    expect(handle.lines).toEqual([`${ACCESS_CLIENT_START_FAILED_LINE}: Error: kit client unavailable`])
+    expect(handle.ui.calls).toEqual([])
   })
 })
