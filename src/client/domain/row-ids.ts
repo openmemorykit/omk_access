@@ -18,5 +18,8 @@ export const SectionId = {
 export const rowId = (prefix: RowPrefix, index: number): string => `${prefix}${index}`
 
 export function indexOfRow(prefix: RowPrefix, rowIdentifier: string, count: number): number | undefined {
-  return Array.from({ length: count }, (_unused, index) => index).find((index) => rowId(prefix, index) === rowIdentifier)
+  if (!rowIdentifier.startsWith(prefix)) return undefined
+  const index = Number(rowIdentifier.slice(prefix.length))
+  const writtenByThisPage = Number.isInteger(index) && index >= 0 && index < count && rowId(prefix, index) === rowIdentifier
+  return writtenByThisPage ? index : undefined
 }
