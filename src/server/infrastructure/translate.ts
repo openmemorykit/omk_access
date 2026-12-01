@@ -46,13 +46,18 @@ export function formatDuration(translate: Translate, milliseconds: number): stri
   return translate('duration.minutesSeconds', { minutes, seconds: totalSeconds % SECONDS_PER_MINUTE })
 }
 
+function countOf(params: Params, name: string): number {
+  const count = Number(params[name] ?? 0)
+  return Number.isFinite(count) ? count : 0
+}
+
 function queuePositionText(texts: Texts, locale: Locale, plain: Translate, params: Params): string {
   const level = String(params['level'] ?? '')
   const sentence = fill(texts[QUEUE_POSITION], {
-    position: ordinal(Number(params['position']), locale),
-    total: Number(params['total']),
+    position: ordinal(countOf(params, 'position'), locale),
+    total: countOf(params, 'total'),
     level: level.length === 0 ? texts['queue.level.none'] : level,
-    wait: formatDuration(plain, Number(params['waitedMs'])),
+    wait: formatDuration(plain, countOf(params, 'waitedMs')),
   })
   const extra = String(params['extra'] ?? '')
   return extra.length === 0 ? sentence : `${sentence} ${extra}`

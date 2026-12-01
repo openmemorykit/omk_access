@@ -70,8 +70,10 @@ describe('queue.position (I5, I9)', () => {
     expect(translateEnglish('queue.position', { ...position, extra: 'Join our chat.' }).endsWith('Wait: 4 min 20 s. Join our chat.')).toBe(true)
   })
 
-  it('does not break on missing parameters', () => {
-    expect(() => translateEnglish('queue.position')).not.toThrow()
+  it('renders missing numbers of queue.position as 0, never as NaN', () => {
+    const text = translateEnglish('queue.position')
+    expect(text).not.toContain('NaN')
+    expect(text).toContain('0 s')
   })
 })
 

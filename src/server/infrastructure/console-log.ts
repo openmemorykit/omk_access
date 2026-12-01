@@ -3,6 +3,7 @@ import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, ty
 import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
+import { errorText } from './error-text'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 
@@ -11,12 +12,17 @@ export type Print = (line: string) => void
 const LINE_MAX_LENGTH = 400
 const SPACE_RUNS = / {2,}/g
 const VALUE_MAX_LENGTH = 100
+const STORAGE_FAILURE_MAX_LENGTH = 200
 
 export type Values = Readonly<Record<string, string | number>>
 
-export function createLineWriter(print: Print, translate: Translate): (key: MessageKey, values?: Values) => void {
+function isText(value: string | number): value is string {
+  return typeof value === 'string'
+}
+
+export function createLineWriter(print: Print, translate: Translate, valueMaxLength = VALUE_MAX_LENGTH): (key: MessageKey, values?: Values) => void {
   return (key, values = {}) => {
-    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? printableText(value, VALUE_MAX_LENGTH) : value]))
+    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isText(value) ? printableText(value, valueMaxLength) : value]))
     print(printableText(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
   }
 }
@@ -65,11 +71,12 @@ function decisionLine(decision: AdmissionDecision, player: string, noIdentifier:
 }
 
 function describeFailure(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : errorText(error)
 }
 
 export function createAccessLog(print: Print, translate: Translate): AccessLog {
   const write = createLineWriter(print, translate)
+  const writeStorageFailure = createLineWriter(print, translate, STORAGE_FAILURE_MAX_LENGTH)
   return {
     decision(decision, playerName) {
       const [key, values] = decisionLine(decision, playerName, translate('log.identifier.none'))
@@ -86,7 +93,7 @@ export function createAccessLog(print: Print, translate: Translate): AccessLog {
       write(key, values)
     },
     storageFailure(error) {
-      write('log.storageFailure', { error: describeFailure(error) })
+      writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
     },
   }
 }

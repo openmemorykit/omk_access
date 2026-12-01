@@ -153,7 +153,7 @@ describe('whitelist', () => {
 
   it('removes an identifier, and says when it is not found', () => {
     run(`whitelist add ${LICENSE_IDENTIFIER}`)
-    expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
+    expect(run(`whitelist remove ${LICENSE_IDENTIFIER.toUpperCase()}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
     expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual(['Error: Record not found.'])
   })
 
@@ -198,7 +198,6 @@ describe('whitelist', () => {
     expect(run('whitelist refused')).toEqual(['No refused attempt.'])
     setup([], { whitelistEnabled: true, queueEnabled: false })
     ports.identity.identifiers.set(PLAYER, [LICENSE_IDENTIFIER])
-    createAccessService(ports)
     const service = createAccessService(ports)
     service.checkConnection(PLAYER, '^1Evil\nname')
     registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish })

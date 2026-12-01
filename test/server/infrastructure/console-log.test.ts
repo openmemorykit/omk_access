@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { UNREADABLE_ERROR } from '../../../src/server/infrastructure/error-text'
 import { ActorKind, ChangeKind, type Actor } from '../../../src/server/application/ports'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { Locale } from '../../../src/server/infrastructure/config'
@@ -97,6 +98,14 @@ describe('access log: changes (I6)', () => {
     log.storageFailure(new Error('Unreadable value in the KVP, key settings'))
     log.storageFailure('boom^1\n')
     expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1'])
+  })
+
+  it('keeps the whole key of a storage failure, even for an identifier of the longest kind', () => {
+    const { log, lines } = accessLogging()
+    const key = `player:discord:${'1'.repeat(66)}`
+    log.storageFailure(new Error(`Unreadable value in the KVP, key ${key}`))
+    log.storageFailure(Object.create(null))
+    expect(lines).toEqual([`Storage failure: Unreadable value in the KVP, key ${key}`, `Storage failure: ${UNREADABLE_ERROR}`])
   })
 })
 

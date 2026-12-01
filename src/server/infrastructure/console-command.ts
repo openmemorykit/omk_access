@@ -6,6 +6,7 @@ import { PLAYER_NAME_MAX_LENGTH } from '../../shared/limits'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
 import { ActorKind, StorageStatus, type Actor, type PlayerIdentity, type Translate } from '../application/ports'
+import { identifierToFind } from '../application/identifier-input'
 import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
 import { createLineWriter, type Values } from './console-log'
@@ -123,7 +124,8 @@ function removeFromWhitelist(session: Session): void {
   if (identifier === undefined) return session.sayUsage()
   const result = session.access.removeEntry(session.actor, identifier)
   if (!result.ok) return session.sayError(result.error)
-  session.say('console.whitelist.removed', { identifier })
+  const normalized = identifierToFind(identifier)
+  session.say('console.whitelist.removed', { identifier: normalized.ok ? normalized.value : identifier })
 }
 
 function listWhitelist(session: Session): void {
