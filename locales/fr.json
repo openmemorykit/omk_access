@@ -117,6 +117,7 @@
   "log.decision.refused": "{player} refusé ({identifier}).",
   "log.decision.unavailable": "{player} refusé : contrôle d'accès indisponible.",
   "log.repeatedRefusals": "{identifier} refusé encore ×{count} dans la dernière minute.",
+  "log.repeatedUnavailable": "Refusé encore ×{count} dans la dernière minute : contrôle d'accès indisponible.",
   "log.actor.console": "console",
   "log.actor.player": "{name} (#{source})",
   "log.change.added": "{actor} a ajouté {identifier} à la liste blanche.",

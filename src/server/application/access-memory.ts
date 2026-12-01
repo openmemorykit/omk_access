@@ -1,14 +1,22 @@
+import type { ValueOf } from '@openmemorykit/core/shared'
+import type { RefusalView } from '../../shared/access-types'
 import type { AdmissionDecision } from '../domain/admission-decision'
 import { StateKind, type LoadedState, type StoredState } from '../domain/player-record'
 import { RecentRefusals } from '../domain/recent-refusals'
-import { NO_REFUSAL_LINES, type RefusalLines } from '../domain/refusal-lines'
+import { NO_REPEATED_LINES, type RepeatedLines } from '../domain/repeated-lines'
 import type { AccessPorts } from './ports'
 
 export const LAST_DECISIONS_MAX = 5
 
+export const DecisionLines = { Refused: 'refused', Unavailable: 'unavailable' } as const
+export type DecisionLines = ValueOf<typeof DecisionLines>
+
 export class AccessMemory {
-  readonly refusals = new RecentRefusals()
-  private refusalLines: RefusalLines = NO_REFUSAL_LINES
+  private readonly refusals = new RecentRefusals()
+  private repeatedLines: Readonly<Record<DecisionLines, RepeatedLines>> = {
+    [DecisionLines.Refused]: NO_REPEATED_LINES,
+    [DecisionLines.Unavailable]: NO_REPEATED_LINES,
+  }
   private decisions: readonly AdmissionDecision[] = []
 
   constructor(private state: StoredState) {}
@@ -25,12 +33,20 @@ export class AccessMemory {
     this.state = state
   }
 
-  lines(): RefusalLines {
-    return this.refusalLines
+  linesOf(kind: DecisionLines): RepeatedLines {
+    return this.repeatedLines[kind]
   }
 
-  replaceLines(lines: RefusalLines): void {
-    this.refusalLines = lines
+  replaceLinesOf(kind: DecisionLines, lines: RepeatedLines): void {
+    this.repeatedLines = { ...this.repeatedLines, [kind]: lines }
+  }
+
+  recordRefusal(shownIdentifier: string, playerName: string, now: number): void {
+    this.refusals.record(shownIdentifier, playerName, now)
+  }
+
+  recentRefusals(now: number): readonly RefusalView[] {
+    return this.refusals.list(now)
   }
 
   lastDecisions(): readonly AdmissionDecision[] {

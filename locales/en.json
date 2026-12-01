@@ -117,6 +117,7 @@
   "log.decision.refused": "{player} refused ({identifier}).",
   "log.decision.unavailable": "{player} refused: access control unavailable.",
   "log.repeatedRefusals": "{identifier} refused again ×{count} in the last minute.",
+  "log.repeatedUnavailable": "Refused again ×{count} in the last minute: access control unavailable.",
   "log.actor.console": "console",
   "log.actor.player": "{name} (#{source})",
   "log.change.added": "{actor} added {identifier} to the whitelist.",

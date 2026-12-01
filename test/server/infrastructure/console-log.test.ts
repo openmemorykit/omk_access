@@ -55,6 +55,12 @@ describe('access log: decisions (I6)', () => {
       'no accepted identifier refused again ×2 in the last minute.',
     ])
   })
+
+  it('counts repeated unavailable refusals with the times sign', () => {
+    const { log, lines } = accessLogging()
+    log.repeatedUnavailable(49)
+    expect(lines).toEqual(['Refused again ×49 in the last minute: access control unavailable.'])
+  })
 })
 
 describe('access log: changes (I6)', () => {

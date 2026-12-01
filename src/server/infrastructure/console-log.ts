@@ -78,6 +78,9 @@ export function createAccessLog(print: Print, translate: Translate): AccessLog {
     repeatedRefusals(shownIdentifier, count) {
       write('log.repeatedRefusals', { identifier: shownIdentifier ?? translate('log.identifier.none'), count })
     },
+    repeatedUnavailable(count) {
+      write('log.repeatedUnavailable', { count })
+    },
     change(actor, change) {
       const [key, values] = changeLine(change, actorText(translate, actor))
       write(key, values)

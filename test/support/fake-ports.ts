@@ -125,11 +125,18 @@ export class FakeQueueSwitch implements QueueSwitch {
   }
 }
 
-export const LogLineKind = { Decision: 'decision', RepeatedRefusals: 'repeatedRefusals', Change: 'change', StorageFailure: 'storageFailure' } as const
+export const LogLineKind = {
+  Decision: 'decision',
+  RepeatedRefusals: 'repeatedRefusals',
+  RepeatedUnavailable: 'repeatedUnavailable',
+  Change: 'change',
+  StorageFailure: 'storageFailure',
+} as const
 
 export type LogLine =
   | { kind: typeof LogLineKind.Decision, decision: AdmissionDecision, playerName: string }
   | { kind: typeof LogLineKind.RepeatedRefusals, shownIdentifier: string | null, count: number }
+  | { kind: typeof LogLineKind.RepeatedUnavailable, count: number }
   | { kind: typeof LogLineKind.Change, actor: Actor, change: EntryChange }
   | { kind: typeof LogLineKind.StorageFailure, error: unknown }
 
@@ -140,6 +147,9 @@ export class FakeLog implements AccessLog {
   }
   repeatedRefusals(shownIdentifier: string | null, count: number): void {
     this.lines.push({ kind: LogLineKind.RepeatedRefusals, shownIdentifier, count })
+  }
+  repeatedUnavailable(count: number): void {
+    this.lines.push({ kind: LogLineKind.RepeatedUnavailable, count })
   }
   change(actor: Actor, change: EntryChange): void {
     this.lines.push({ kind: LogLineKind.Change, actor, change })

@@ -17,5 +17,5 @@ export function priorityPage(context: AccessContext, page: number): PriorityPage
 }
 
 export function recentRefusals(context: AccessContext): readonly RefusalView[] {
-  return context.memory.refusals.list(context.ports.clock.now())
+  return context.memory.recentRefusals(context.ports.clock.now())
 }

@@ -70,6 +70,7 @@ export type EntryChange =
 export interface AccessLog {
   decision(decision: AdmissionDecision, playerName: string): void
   repeatedRefusals(shownIdentifier: string | null, count: number): void
+  repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
 }
