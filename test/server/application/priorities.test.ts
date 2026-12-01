@@ -44,6 +44,13 @@ describe('setPriority', () => {
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, 'vip', 'Sam')).toMatchObject({ ok: true, value: { label: 'Sam' } })
   })
 
+  it('neither writes nor logs a level that does not change', () => {
+    const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { priority: 'vip' })])
+    expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, 'vip')).toMatchObject({ ok: true, value: { priority: 'vip', label: 'Alex' } })
+    expect(ports.repository.calls).toEqual([])
+    expect(ports.log.changes()).toEqual([])
+  })
+
   it('deletes a record not allowed when its level is cleared, and returns null', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { allowed: false, priority: 'vip' })])
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, null)).toEqual({ ok: true, value: null })

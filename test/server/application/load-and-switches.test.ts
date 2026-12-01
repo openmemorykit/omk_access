@@ -3,7 +3,7 @@ import { createAccessService } from '../../../src/server/application/access-serv
 import { ChangeKind } from '../../../src/server/application/ports'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { EntryError } from '../../../src/shared'
-import { ADMIN, CONSOLE, LICENSE_IDENTIFIER, LogLineKind, PLAYER_SOURCE, RepositoryCallKind, fakePorts, recordOf } from '../../support/fake-ports'
+import { ADMIN, CONSOLE, DISCORD_IDENTIFIER, LICENSE_IDENTIFIER, LogLineKind, PLAYER_SOURCE, RepositoryCallKind, fakePorts, recordOf } from '../../support/fake-ports'
 import { serviceWith, unavailableService } from './service-fixture'
 
 describe('loading the state', () => {
@@ -48,6 +48,12 @@ describe('setWhitelistEnabled', () => {
 
   it('refuses to enable an empty whitelist for a player, records with only a level not counting', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { allowed: false, priority: 'vip' })], null)
+    expect(service.setWhitelistEnabled(ADMIN, true)).toEqual({ ok: false, error: EntryError.Empty })
+    expect(ports.repository.calls).toEqual([])
+  })
+
+  it('refuses to enable a whitelist whose only allowed record is of a kind left out of the convar', () => {
+    const { service, ports } = serviceWith([recordOf(DISCORD_IDENTIFIER)], null)
     expect(service.setWhitelistEnabled(ADMIN, true)).toEqual({ ok: false, error: EntryError.Empty })
     expect(ports.repository.calls).toEqual([])
   })

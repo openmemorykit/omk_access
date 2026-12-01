@@ -6,7 +6,8 @@ export type IdentifierError = typeof EntryError.InvalidFormat | typeof EntryErro
 
 const KIND_SEPARATOR = ':'
 const ANY_WHITESPACE = /\s/
-const ALL_KINDS: readonly string[] = Object.values(AcceptedKind)
+export const EVERY_KIND: readonly AcceptedKind[] = Object.values(AcceptedKind)
+const EVERY_KIND_NAME: readonly string[] = EVERY_KIND
 
 const VALUE_FORMAT_BY_KIND = {
   [AcceptedKind.License]: /^[0-9a-f]{40}$/,
@@ -15,7 +16,7 @@ const VALUE_FORMAT_BY_KIND = {
 } as const satisfies Record<AcceptedKind, RegExp>
 
 function isKnownKind(kind: string): kind is AcceptedKind {
-  return ALL_KINDS.includes(kind)
+  return EVERY_KIND_NAME.includes(kind)
 }
 
 export function normalizeIdentifier(raw: string, accepted: readonly AcceptedKind[]): Result<string, IdentifierError> {
@@ -37,9 +38,17 @@ export function acceptedIdentifiersOf(rawIdentifiers: readonly string[], accepte
   })
 }
 
+function hasKind(normalized: string, kind: AcceptedKind): boolean {
+  return normalized.startsWith(`${kind}${KIND_SEPARATOR}`)
+}
+
+export function isOfAcceptedKind(normalized: string, accepted: readonly AcceptedKind[]): boolean {
+  return accepted.some((kind) => hasKind(normalized, kind))
+}
+
 export function firstAcceptedIdentifier(normalized: readonly string[], accepted: readonly AcceptedKind[]): string | null {
   for (const kind of accepted) {
-    const found = normalized.find((identifier) => identifier.startsWith(`${kind}${KIND_SEPARATOR}`))
+    const found = normalized.find((identifier) => hasKind(identifier, kind))
     if (found !== undefined) return found
   }
   return null

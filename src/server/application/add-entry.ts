@@ -1,11 +1,11 @@
 import { EntryError } from '../../shared/access-events'
 import type { EntryView } from '../../shared/access-types'
 import { MAX_RECORDS } from '../../shared/limits'
+import { normalizeIdentifier } from '../domain/identifier-format'
 import { entryViewOf, labelFits, labelOrKept, type LoadedState, type PlayerRecord } from '../domain/player-record'
 import { fail, succeed, type Result } from '../domain/results'
 import type { AccessContext } from './access-memory'
 import { authorOf } from './actor-name'
-import { identifierToCreate } from './identifier-input'
 import { ChangeKind, type Actor } from './ports'
 import { storeRecord } from './storage-writes'
 
@@ -19,7 +19,7 @@ function allowedRecord(context: AccessContext, state: LoadedState, actor: Actor,
 }
 
 export function addEntry(context: AccessContext, actor: Actor, rawIdentifier: string, label: string): Result<EntryView, EntryError> {
-  const identifier = identifierToCreate(rawIdentifier, context.ports.config.acceptedKinds())
+  const identifier = normalizeIdentifier(rawIdentifier, context.ports.config.acceptedKinds())
   if (!identifier.ok) return identifier
   if (!labelFits(label)) return fail(EntryError.LabelTooLong)
   const state = context.memory.loaded()
