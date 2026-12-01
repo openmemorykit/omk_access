@@ -6,10 +6,12 @@ import { createIntervalTicker } from './infrastructure/ticker'
 const LOG_PREFIX = '[omk_access] '
 
 composeServer({
-  convars: createFivemConvarSource(),
-  store: createFivemKvpStore(),
-  transport: createFivemServerTransport(),
-  ticker: createIntervalTicker(),
-  clock: createServerClock(),
   print: (line) => console.log(`${LOG_PREFIX}${line}`),
+  createAdapters: () => ({
+    convars: createFivemConvarSource(),
+    store: createFivemKvpStore(),
+    transport: createFivemServerTransport(),
+    ticker: createIntervalTicker(),
+    clock: createServerClock(),
+  }),
 })

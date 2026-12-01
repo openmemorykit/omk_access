@@ -39,6 +39,20 @@ describe('server composition: the barrier first', () => {
     expect([...world.events.handlers.keys()][0]).toBe('playerConnecting')
   })
 
+  it('builds the native adapters only once playerConnecting is registered', () => {
+    world.compose()
+    expect(world.gateRegisteredWhenAdaptersBuilt()).toBe(true)
+  })
+
+  it('refuses a connection, with one line, when building a native adapter throws', async () => {
+    world.failAdapters = true
+    world.compose()
+    expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: adapters unavailable`])
+    const refused = await world.connect(1, [LICENSE_IDENTIFIER])
+    expect(refused.dones()).toHaveLength(1)
+    expect(doneOf(refused)?.[0]).toContain('unavailable')
+  })
+
   it('refuses a connection, with one line, when the composition throws, unless the player has the bypass right', async () => {
     world.failCommandRegistration = true
     world.compose()

@@ -31,6 +31,8 @@ export interface ServerWorld {
   readonly consoleLines: string[]
   readonly responses: Map<number, AccessResponse[]>
   failCommandRegistration: boolean
+  failAdapters: boolean
+  readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
   compose(): void
   connect(source: number, identifiers: readonly string[], name?: string): Promise<FakeFivemDeferrals>
   join(temporarySource: number, source: number): void
@@ -67,7 +69,8 @@ export function createServerWorld(): ServerWorld {
   const consoleLines: string[] = []
   const responses = new Map<number, AccessResponse[]>()
   let command: CommandHandler | null = null
-  const world = { failCommandRegistration: false }
+  const world = { failCommandRegistration: false, failAdapters: false }
+  let gateRegisteredWhenAdaptersBuilt: boolean | null = null
   const playerNatives = installPlayerNatives(players)
   const logSpy = vi.spyOn(console, 'log').mockImplementation((line: string) => void consoleLines.push(line))
   const otherNatives = installNatives({
@@ -82,13 +85,20 @@ export function createServerWorld(): ServerWorld {
 
   return Object.assign(world, {
     bus, events, kvp, convars, clock, printed, consoleLines, responses,
+    gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
     compose: () => composeServer({
-      convars: { read: (name: string) => convars.get(name) ?? null },
-      store: createFivemKvpStore(),
-      transport: bus.server(),
-      ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
-      clock,
       print: (line: string) => void printed.push(line),
+      createAdapters: () => {
+        gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
+        if (world.failAdapters) throw new Error('adapters unavailable')
+        return {
+          convars: { read: (name: string) => convars.get(name) ?? null },
+          store: createFivemKvpStore(),
+          transport: bus.server(),
+          ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
+          clock,
+        }
+      },
     }),
     async connect(source: number, identifiers: readonly string[], name = `Player ${source}`): Promise<FakeFivemDeferrals> {
       players.set(source, { name, identifiers, connecting: true })
