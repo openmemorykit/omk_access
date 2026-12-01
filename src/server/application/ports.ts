@@ -118,6 +118,7 @@ export type SqlLateOutcome = Result<unknown, unknown>
 const SQL_CALL_TIMEOUT_MESSAGE = 'the database call timed out, its outcome is not known yet'
 
 export class SqlCallTimeout extends Error {
+  override readonly name = 'SqlCallTimeout'
 
   constructor(readonly lateOutcome: Promise<SqlLateOutcome>) {
     super(SQL_CALL_TIMEOUT_MESSAGE)
