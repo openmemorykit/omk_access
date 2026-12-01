@@ -62,6 +62,18 @@ describe('starting the administration around the kit readiness', () => {
     expect(harness.ui.callsNamed('addRadialEntry')).toHaveLength(1)
   })
 
+  it('asks again once the first request ends unanswered, when the kit became ready while it was waiting (t11 M1)', async () => {
+    const harness = createHarness()
+    const ready = readyStub()
+    harness.server.answer(RequestKind.AdminStatus, TIMEOUT)
+    const started = startAdministration(harness.client, ready, logInto(harness))
+    ready.announce()
+    adminAnswer(harness, true)
+    expect(await started).toBe(RadialState.Unanswered)
+    await settle()
+    expect(harness.ui.callsNamed('addRadialEntry')).toHaveLength(1)
+  })
+
   it('does not ask again for a player who is not an administrator', async () => {
     const harness = createHarness()
     const ready = readyStub()

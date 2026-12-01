@@ -14,6 +14,7 @@ const STATES_A_READY_KIT_CAN_CHANGE: readonly RadialState[] = [RadialState.Refus
 export async function startAdministration(client: Pick<AccessClient, 'start'>, kit: KitReadySource, log: AccessLog): Promise<RadialState> {
   let lastState: RadialState = RadialState.Unanswered
   let attemptInProgress = false
+  let readyDuringTheAttempt = false
 
   async function attempt(): Promise<RadialState> {
     attemptInProgress = true
@@ -22,11 +23,19 @@ export async function startAdministration(client: Pick<AccessClient, 'start'>, k
       return lastState
     } finally {
       attemptInProgress = false
+      if (readyDuringTheAttempt) {
+        readyDuringTheAttempt = false
+        retryWhenTheReadyKitCanChangeTheState()
+      }
     }
   }
 
   function retryWhenTheReadyKitCanChangeTheState(): void {
-    if (attemptInProgress || !STATES_A_READY_KIT_CAN_CHANGE.includes(lastState)) return
+    if (attemptInProgress) {
+      readyDuringTheAttempt = true
+      return
+    }
+    if (!STATES_A_READY_KIT_CAN_CHANGE.includes(lastState)) return
     attempt().catch((error: unknown) => log.warn(`${ADMINISTRATION_RETRY_FAILED_LINE}: ${errorText(error)}`))
   }
 
