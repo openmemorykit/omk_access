@@ -158,7 +158,7 @@ describe('tools/export-build: links', () => {
     writeFileSync(secret, 'secret')
     symlinkSync(secret, join(root, FOLDER, 'dist', 'leak.js'))
     const target = destination()
-    expect(() => exportBuild(root, target)).toThrow('lien symbolique')
+    expect(() => exportBuild(root, target)).toThrow(`${join(root, FOLDER, 'dist', 'leak.js')}: symbolic link, refused`)
     expect(readdirSync(target)).toEqual([])
   })
 
