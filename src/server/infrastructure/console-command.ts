@@ -1,7 +1,7 @@
 import { CONSOLE_SOURCE, parseCommandLine, type ValueOf } from '@openmemorykit/core/shared'
 import { registerAdminCommand, type CommandInvocation } from '@openmemorykit/core/server'
 import type { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { PLAYER_NAME_MAX_LENGTH } from '../../shared/limits'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
@@ -187,7 +187,7 @@ function definePriority(session: Session): void {
   sayPriorityOutcome(session, identifier, result.value)
 }
 
-function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: EntryView | null): void {
+function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: RecordView | null): void {
   const recordRemovedWithItsLevel = entry === null
   if (recordRemovedWithItsLevel) return session.say('console.priority.cleared', { identifier: typedIdentifier })
   if (entry.priority === null) return session.say('console.priority.cleared', { identifier: entry.identifier })

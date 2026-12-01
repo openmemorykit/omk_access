@@ -1,6 +1,6 @@
 import { CloseReason, FormOutcome, type FormPanel, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
-import { AccessRadial, EntryError, PAGE_SIZE, PriorityField, PriorityItem, PriorityPanel, RequestKind, WhitelistPanel } from '../../../src/shared'
+import { AccessRadial, EntryError, PAGE_SIZE, PriorityField, PriorityItem, PriorityPanel, RecordItem, RecordPanel, RequestKind } from '../../../src/shared'
 import { answerEntry, answerPriorities, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
 import { entriesOf, entryNumber } from '../../support/client-fixtures'
 import { FORBIDDEN, THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
@@ -45,7 +45,7 @@ describe('the priorities list', () => {
     const { ui } = await openPriorities()
     ui.select(PriorityPanel.List, 'priority.entry-2')
     expect(ui.callsNamed('pushMenu')[0]?.args[1]).toBe(PriorityPanel.List)
-    expect(lastPanel(ui, 'pushMenu').id).toBe(WhitelistPanel.Entry)
+    expect(lastPanel(ui, 'pushMenu').id).toBe(RecordPanel.Main)
   })
 
   it('opens nothing when the server does not answer', async () => {
@@ -121,8 +121,8 @@ describe('the priority add form', () => {
     await settle()
     expect(panelsOf(ui, 'openMenu').map((panel) => panel.id)).toEqual([PriorityPanel.List, PriorityPanel.List])
     const record = lastPanel(ui, 'pushMenu') as MenuPanel
-    expect(record.id).toBe(WhitelistPanel.Entry)
-    expect(record.items.find((item) => item.id === PriorityItem.Level)).toMatchObject({ value: 'priority.level.level1' })
+    expect(record.id).toBe(RecordPanel.Main)
+    expect(record.items.find((item) => item.id === RecordItem.Level)).toMatchObject({ value: 'priority.level.level1' })
   })
 
   it('opens only the list when the closing form had not been accepted', async () => {

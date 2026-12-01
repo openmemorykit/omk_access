@@ -10,9 +10,7 @@ export const SectionId = {
   WhitelistEmpty: 'whitelist.empty',
   PriorityEmpty: 'priority.empty',
   PriorityNoLevels: 'priority.no-levels',
-  PriorityUnknownLevel: 'priority.unknown-level',
   QueueEmpty: 'queue.empty',
-  AddedAt: 'whitelist.added-at',
 } as const
 
 export const rowId = (prefix: RowPrefix, index: number): string => `${prefix}${index}`

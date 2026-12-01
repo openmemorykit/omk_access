@@ -1,14 +1,14 @@
-import type { EntryView, ListPageData, PriorityPageData, QueueView, RefusalView } from '../../src/shared'
+import type { RecordView, ListPageData, PriorityPageData, QueueView, RefusalView } from '../../src/shared'
 import { ENTRY } from './shared-fixtures'
 
 export const LONG_PLAYER_NAME = 'N'.repeat(24)
 export const LONG_LABEL = 'L'.repeat(32)
 
-export function entryNumber(index: number, overrides: Partial<EntryView> = {}): EntryView {
+export function entryNumber(index: number, overrides: Partial<RecordView> = {}): RecordView {
   return { ...ENTRY, identifier: `license:${String(index).padStart(40, '0')}`, label: `Player ${index}`, ...overrides }
 }
 
-export function entriesOf(count: number): EntryView[] {
+export function entriesOf(count: number): RecordView[] {
   return Array.from({ length: count }, (_unused, index) => entryNumber(index))
 }
 

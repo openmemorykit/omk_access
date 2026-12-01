@@ -1,5 +1,5 @@
 import type { EntryError } from '../../shared/access-events'
-import type { EntryView, ListPageData, PriorityLevel, PriorityPageData, RefusalView } from '../../shared/access-types'
+import type { RecordView, ListPageData, PriorityLevel, PriorityPageData, RefusalView } from '../../shared/access-types'
 import type { AdmissionDecision } from '../domain/admission-decision'
 import type { Result } from '../domain/results'
 import { AccessMemory, type AccessContext } from './access-memory'
@@ -20,14 +20,14 @@ import type { AccessPorts, Actor, StatusView } from './ports'
 
 export interface AccessService {
   checkConnection(source: number, playerName: string): AdmissionDecision
-  addEntry(actor: Actor, identifier: string, label: string): Result<EntryView, EntryError>
-  removeEntry(actor: Actor, identifier: string): Result<EntryView | null, RemoveEntryError>
+  addEntry(actor: Actor, identifier: string, label: string): Result<RecordView, EntryError>
+  removeEntry(actor: Actor, identifier: string): Result<RecordView | null, RemoveEntryError>
   removeRecord(actor: Actor, identifier: string): Result<void, RemoveRecordError>
   listPage(page: number): Result<ListPageData, typeof EntryError.Unavailable>
   setWhitelistEnabled(actor: Actor, enabled: boolean): Result<void, SetWhitelistEnabledError>
   recentRefusals(): readonly RefusalView[]
   priorityPage(page: number): PriorityPageData
-  setPriority(actor: Actor, identifier: string, priority: string | null, label?: string): Result<EntryView | null, EntryError>
+  setPriority(actor: Actor, identifier: string, priority: string | null, label?: string): Result<RecordView | null, EntryError>
   setQueueEnabled(actor: Actor, enabled: boolean): Result<void, typeof EntryError.Unavailable>
   queueProfile(source: number): QueueProfile
   levels(): readonly PriorityLevel[]

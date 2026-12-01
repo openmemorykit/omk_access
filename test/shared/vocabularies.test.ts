@@ -16,6 +16,8 @@ import {
   QUEUE_PAGE_MAX,
   QueueItem,
   QueuePanel,
+  RecordItem,
+  RecordPanel,
   RequestKind,
   WhitelistField,
   WhitelistItem,
@@ -33,6 +35,8 @@ const IDENTIFIER_TABLES = {
   PriorityField,
   QueuePanel,
   QueueItem,
+  RecordPanel,
+  RecordItem,
 }
 
 describe('contract identifiers', () => {
@@ -51,8 +55,8 @@ describe('contract identifiers', () => {
     expect(AccessRadial).toEqual({ Main: 'access.main', Whitelist: 'access.whitelist', Priorities: 'access.priorities', Queue: 'access.queue' })
     expect(PriorityPanel.Add).toBe('priority.add')
     expect(PriorityField).toEqual({ Identifier: 'priority.identifier', Label: 'priority.label', Level: 'priority.new-level' })
-    expect(WhitelistPanel.Entry).toBe('whitelist.entry')
-    expect(WhitelistItem.Remove).toBe('whitelist.remove')
+    expect(RecordPanel).toEqual({ Main: 'record.main' })
+    expect(RecordItem).toEqual({ Allowed: 'record.allowed', Level: 'record.level', UnknownLevel: 'record.unknown-level', AddedAt: 'record.added-at', Remove: 'record.remove' })
     expect(QueueItem.Refresh).toBe('queue.refresh')
   })
 })

@@ -1,7 +1,7 @@
 import { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { MAX_RECORDS } from '../../shared/limits'
-import { entryViewOf, isKept, labelFits, labelOrKept, type LoadedState, type PlayerRecord } from '../domain/player-record'
+import { recordViewOf, isKept, labelFits, labelOrKept, type LoadedState, type PlayerRecord } from '../domain/player-record'
 import { isOfAcceptedKind } from '../domain/identifier-format'
 import { isConfiguredLevel } from '../domain/priority-levels'
 import { fail, succeed, type Result } from '../domain/results'
@@ -43,7 +43,7 @@ function requestError(context: AccessContext, priority: string | null, label: st
   return null
 }
 
-export function setPriority(context: AccessContext, actor: Actor, rawIdentifier: string, priority: string | null, label?: string): Result<EntryView | null, EntryError> {
+export function setPriority(context: AccessContext, actor: Actor, rawIdentifier: string, priority: string | null, label?: string): Result<RecordView | null, EntryError> {
   const identifier = identifierOfAnyKind(rawIdentifier)
   if (!identifier.ok) return identifier
   const error = requestError(context, priority, label)
@@ -52,8 +52,8 @@ export function setPriority(context: AccessContext, actor: Actor, rawIdentifier:
   if (state === null) return fail(EntryError.Unavailable)
   const record = prioritizedRecord(context, state, { actor, identifier: identifier.value, priority, label })
   if (!record.ok) return record
-  if (isUnchanged(state, record.value)) return succeed(entryViewOf(record.value, context.ports.identity.connectedIdentifiers()))
+  if (isUnchanged(state, record.value)) return succeed(recordViewOf(record.value, context.ports.identity.connectedIdentifiers()))
   if (!storeOrEraseRecord(context, state, record.value)) return fail(EntryError.Unavailable)
   context.ports.log.change(actor, { kind: ChangeKind.Priority, identifier: identifier.value, priority })
-  return succeed(isKept(record.value) ? entryViewOf(record.value, context.ports.identity.connectedIdentifiers()) : null)
+  return succeed(isKept(record.value) ? recordViewOf(record.value, context.ports.identity.connectedIdentifiers()) : null)
 }

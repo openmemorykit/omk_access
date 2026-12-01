@@ -1,6 +1,6 @@
 import { CloseReason, ItemKind, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
-import { AccessRadial, EntryError, PAGE_SIZE, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
+import { AccessRadial, EntryError, PAGE_SIZE, RecordPanel, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { entriesOf, entryNumber } from '../../support/client-fixtures'
 import { answerList, createHarness, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
@@ -131,7 +131,7 @@ describe('the whitelist list', () => {
     const { ui } = await started({ entries, total: 2 })
     ui.select(WhitelistPanel.List, 'whitelist.entry-1')
     const [pushed] = ui.callsNamed('pushMenu')
-    expect((pushed?.args[0] as MenuPanel).id).toBe(WhitelistPanel.Entry)
+    expect((pushed?.args[0] as MenuPanel).id).toBe(RecordPanel.Main)
     expect(pushed?.args[1]).toBe(WhitelistPanel.List)
     expect((pushed?.args[0] as MenuPanel).subtitle).toBe('Player 2')
   })

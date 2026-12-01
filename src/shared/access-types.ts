@@ -5,7 +5,7 @@ export interface PriorityLevel {
   readonly weight: number
 }
 
-export interface EntryView {
+export interface RecordView {
   readonly identifier: string
   readonly label: string
   readonly addedAt: number
@@ -25,14 +25,14 @@ export interface ListPageData {
   readonly page: number
   readonly pageCount: number
   readonly total: number
-  readonly entries: readonly EntryView[]
+  readonly entries: readonly RecordView[]
 }
 
 export interface PriorityPageData {
   readonly page: number
   readonly pageCount: number
   readonly total: number
-  readonly entries: readonly EntryView[]
+  readonly entries: readonly RecordView[]
 }
 
 export interface WaitingView {
@@ -69,12 +69,12 @@ export type RequestOf<Kind extends RequestKind> = Extract<AccessRequest, { reado
 
 export type ResponseData =
   | { readonly kind: 'listPage', readonly page: ListPageData, readonly levels: readonly PriorityLevel[] }
-  | { readonly kind: 'addEntry', readonly entry: EntryView, readonly levels: readonly PriorityLevel[] }
-  | { readonly kind: 'removeEntry', readonly entry: EntryView | null, readonly levels: readonly PriorityLevel[] }
+  | { readonly kind: 'addEntry', readonly entry: RecordView, readonly levels: readonly PriorityLevel[] }
+  | { readonly kind: 'removeEntry', readonly entry: RecordView | null, readonly levels: readonly PriorityLevel[] }
   | { readonly kind: 'setWhitelistEnabled', readonly enabled: boolean }
   | { readonly kind: 'recentRefusals', readonly refusals: readonly RefusalView[] }
   | { readonly kind: 'priorityPage', readonly page: PriorityPageData, readonly levels: readonly PriorityLevel[] }
-  | { readonly kind: 'setPriority', readonly entry: EntryView | null, readonly levels: readonly PriorityLevel[] }
+  | { readonly kind: 'setPriority', readonly entry: RecordView | null, readonly levels: readonly PriorityLevel[] }
   | { readonly kind: 'queuePage', readonly view: QueueView }
   | { readonly kind: 'setQueueEnabled', readonly enabled: boolean }
   | { readonly kind: 'adminStatus', readonly admin: boolean, readonly levels: readonly PriorityLevel[] }
