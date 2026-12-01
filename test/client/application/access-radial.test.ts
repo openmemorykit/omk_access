@@ -30,10 +30,11 @@ describe('the radial entry and the admin status', () => {
     expect(await player.client.start()).toBe(RadialState.NotAdmin)
   })
 
-  it('still removes an entry that was accepted when a second add is refused (kit ready again)', async () => {
+  it('still removes an accepted entry after a second start, which skips the kit since the entry is already there', async () => {
     const { ui, server, client } = await startAdmin()
     ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
     expect(await client.start()).toBe(RadialState.Added)
+    expect(ui.callsNamed('addRadialEntry')).toHaveLength(1)
     server.answer(RequestKind.QueuePage, FORBIDDEN)
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
     await settle()

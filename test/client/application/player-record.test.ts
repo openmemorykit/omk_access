@@ -99,12 +99,16 @@ describe('the player record', () => {
     expect(notificationTitles(ui)).toEqual(['Added to the whitelist'])
   })
 
-  it('rebuilds the cycle with the levels of a record answer (no cache)', async () => {
+  it.each([
+    { kind: RequestKind.AddEntry, itemId: WhitelistItem.Allowed, value: true },
+    { kind: RequestKind.RemoveEntry, itemId: WhitelistItem.Allowed, value: false },
+    { kind: RequestKind.SetPriority, itemId: PriorityItem.Level, value: 'priority.level.staff' },
+  ] as const)('rebuilds the cycle with the levels of the $kind answer (no cache)', async ({ kind, itemId, value }) => {
     const { ui, server } = await openRecord()
     expect(cycleOptions(lastPanel(ui, 'pushMenu') as MenuPanel)).toEqual(['None', 'vip', 'staff'])
-    answerEntry(server, RequestKind.AddEntry, PLAYER, levelsOf(3))
+    answerEntry(server, kind, PLAYER, levelsOf(3))
     answerList(server)
-    ui.change(WhitelistPanel.Entry, WhitelistItem.Allowed, true)
+    ui.change(WhitelistPanel.Entry, itemId, value)
     await settle()
     expect(cycleOptions(ui.callsNamed('updatePanel')[0]?.args[0] as MenuPanel)).toEqual(['None', 'level0', 'level1', 'level2'])
   })

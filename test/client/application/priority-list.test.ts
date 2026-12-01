@@ -77,9 +77,14 @@ describe('the priorities list', () => {
     expect(ui.callsNamed('pushMenu')).toHaveLength(0)
   })
 
-  it('forgets the list when the kit stops, without any close handler of its own to run', async () => {
-    const { ui } = await openPriorities()
-    expect(() => ui.closeFromKit(PriorityPanel.List, CloseReason.KitStopped)).not.toThrow()
+  it('forgets the list when the kit stops, so a later forbidden closes nothing', async () => {
+    const { ui, server } = await openPriorities()
+    ui.closeFromKit(PriorityPanel.List, CloseReason.KitStopped)
+    server.answer(RequestKind.PriorityPage, FORBIDDEN)
+    ui.selectRadial(AccessRadial.Main, AccessRadial.Priorities)
+    await settle()
+    expect(ui.callsNamed('closePanel')).toEqual([])
+    expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
   })
 
   it('ignores a row that does not exist', async () => {
@@ -177,5 +182,16 @@ describe('the priority add form', () => {
     expect(await ui.submit(PriorityPanel.Add, VALUES)).toMatchObject({ outcome: FormOutcome.Rejected })
     expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([PriorityPanel.Add])
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+  })
+
+  it('does not reopen the list when the form is closed by the forbidden answer it just got', async () => {
+    const { ui, server } = await openPriorities()
+    ui.select(PriorityPanel.List, PriorityItem.Add)
+    server.answer(RequestKind.SetPriority, FORBIDDEN)
+    await ui.submit(PriorityPanel.Add, VALUES)
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([PriorityPanel.Add])
+    await settle()
+    expect(server.requestsOf(RequestKind.PriorityPage)).toHaveLength(1)
+    expect(ui.callsNamed('openMenu')).toHaveLength(1)
   })
 })
