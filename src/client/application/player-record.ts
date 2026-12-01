@@ -9,7 +9,7 @@ import type { AccessUi, Translate } from './ports'
 
 export interface RecordOrigin {
   readonly parentId: string
-  refresh(): Promise<void>
+  refresh(): Promise<readonly PriorityLevel[] | undefined>
 }
 
 export interface PlayerRecordParts {
@@ -78,10 +78,8 @@ class RecordScreen {
   private async apply(reply: EntryReply, successKey: MessageKey): Promise<void> {
     const { ui, notifier } = this.parts
     if (reply.status === GatewayStatus.Closed) return
-    if (reply.status !== GatewayStatus.Data) {
-      if (reply.status === GatewayStatus.Rejected) this.reportRejection(reply.error)
-      return this.redraw()
-    }
+    if (reply.status === GatewayStatus.Rejected) return this.recoverFrom(reply.error)
+    if (reply.status === GatewayStatus.Failed) return this.redraw()
     notifier.say(NotificationTone.Success, successKey)
     if (reply.data.entry === null) ui.closePanel(WhitelistPanel.Entry)
     else {
@@ -91,8 +89,18 @@ class RecordScreen {
     await this.origin.refresh()
   }
 
-  private reportRejection(error: EntryError): void {
-    this.parts.notifier.say(NotificationTone.Warning, error === EntryError.UnknownLevel ? 'ui.notify.unknownLevel' : EntryErrorKey[error])
+  private async recoverFrom(error: EntryError): Promise<void> {
+    const levelIsGone = error === EntryError.UnknownLevel
+    this.parts.notifier.say(NotificationTone.Warning, levelIsGone ? 'ui.notify.unknownLevel' : EntryErrorKey[error])
+    this.redraw()
+    if (levelIsGone) await this.redrawWithLevelsOfRefreshedList()
+  }
+
+  private async redrawWithLevelsOfRefreshedList(): Promise<void> {
+    const levels = await this.origin.refresh()
+    if (levels === undefined) return
+    this.view = { ...this.view, levels }
+    this.redraw()
   }
 
   private confirmation(): ConfirmRequest {

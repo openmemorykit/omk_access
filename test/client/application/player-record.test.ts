@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AccessRadial, EntryError, PriorityItem, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { answerEntry, answerList, answerPriorities, lastPanel, notificationTitles, settle, startAdmin } from '../../support/access-harness'
 import { entryNumber } from '../../support/client-fixtures'
-import { FORBIDDEN, rejected } from '../../support/fake-server'
+import { FORBIDDEN, TIMEOUT, rejected } from '../../support/fake-server'
 import { LEVELS, levelsOf } from '../../support/shared-fixtures'
 import { translateEnglish } from '../../support/translate'
 
@@ -66,6 +66,50 @@ describe('the player record', () => {
     await settle()
     expect(notificationTitles(ui)).toEqual(['This level no longer exists.'])
     expect((lastPanel(ui, 'updatePanel') as MenuPanel).id).toBe(WhitelistPanel.Entry)
+  })
+
+  it('refreshes the list on unknownLevel, and rebuilds the record with the levels it answered', async () => {
+    const { ui, server } = await openRecord()
+    server.answer(RequestKind.SetPriority, rejected(EntryError.UnknownLevel))
+    answerList(server, { entries: [PLAYER], total: 1 }, levelsOf(2))
+    ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.staff')
+    await settle()
+    expect(server.requestsOf(RequestKind.ListPage)).toHaveLength(2)
+    const updated = ui.callsNamed('updatePanel').map((call) => call.args[0] as MenuPanel)
+    expect(updated.map((panel) => panel.id)).toEqual([WhitelistPanel.Entry, WhitelistPanel.List, WhitelistPanel.Entry])
+    expect(cycleOptions(updated[2] as MenuPanel)).toEqual(['None', 'level0', 'level1'])
+  })
+
+  it('takes the levels of the refreshed priorities on unknownLevel, when opened from the priorities', async () => {
+    const harness = await startAdmin()
+    answerPriorities(harness.server, { entries: [PLAYER], total: 1 })
+    harness.ui.selectRadial(AccessRadial.Main, AccessRadial.Priorities)
+    await settle()
+    harness.ui.select('priority.list', 'priority.entry-0')
+    harness.server.answer(RequestKind.SetPriority, rejected(EntryError.UnknownLevel))
+    answerPriorities(harness.server, { entries: [PLAYER], total: 1 }, levelsOf(1))
+    harness.ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.staff')
+    await settle()
+    expect(cycleOptions(lastPanel(harness.ui, 'updatePanel') as MenuPanel)).toEqual(['None', 'level0'])
+  })
+
+  it('sends no update to the closed record when the refresh after unknownLevel is forbidden', async () => {
+    const { ui, server } = await openRecord()
+    server.answer(RequestKind.SetPriority, rejected(EntryError.UnknownLevel))
+    server.answer(RequestKind.ListPage, FORBIDDEN)
+    ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.staff')
+    await settle()
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.List])
+    expect(ui.callsNamed('updatePanel').map((call) => (call.args[0] as MenuPanel).id)).toEqual([WhitelistPanel.Entry])
+  })
+
+  it('keeps the levels it had on unknownLevel when the list does not come again', async () => {
+    const { ui, server } = await openRecord()
+    server.answer(RequestKind.SetPriority, rejected(EntryError.UnknownLevel))
+    server.answer(RequestKind.ListPage, TIMEOUT)
+    ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.staff')
+    await settle()
+    expect(cycleOptions(lastPanel(ui, 'updatePanel') as MenuPanel)).toEqual(['None', 'vip', 'staff'])
   })
 
   it('removes the player from the whitelist with removeEntry, and keeps the record when it still has a level', async () => {
