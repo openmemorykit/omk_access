@@ -2,6 +2,7 @@ import type { ValueOf } from '@openmemorykit/core/shared'
 import type { AcceptedKind } from '../../shared/accepted-kinds'
 import type { PriorityLevel } from '../../shared/access-types'
 import type { MessageKey } from '../../shared/message-key'
+import type { Result } from '../../shared/result'
 import type { AdmissionDecision } from '../domain/admission-decision'
 import type { AccessSettings, PlayerRecord } from '../domain/player-record'
 
@@ -96,4 +97,32 @@ export interface AccessPorts {
   readonly queueSwitch: QueueSwitch
   readonly log: AccessLog
   readonly clock: Clock
+}
+
+export type SqlValue = string | number | boolean | null
+
+export interface SqlStatement {
+  readonly sql: string
+  readonly parameters: readonly SqlValue[]
+}
+
+export interface SqlClient {
+  ready(): boolean
+  query(statement: SqlStatement): Promise<readonly Record<string, unknown>[]>
+  execute(statement: SqlStatement): Promise<number>
+  transaction(statements: readonly SqlStatement[]): Promise<boolean>
+}
+
+export type SqlLateOutcome = Result<unknown, unknown>
+
+export const SQL_CALL_TIMEOUT_MESSAGE = 'the database call timed out, its outcome is not known yet'
+
+export class SqlCallTimeout extends Error {
+  constructor(readonly lateOutcome: Promise<SqlLateOutcome>) {
+    super(SQL_CALL_TIMEOUT_MESSAGE)
+  }
+}
+
+export interface Timer {
+  after(milliseconds: number, task: () => void): () => void
 }

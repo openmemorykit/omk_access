@@ -2,6 +2,7 @@ import type { ConvarSource, ServerEventTransport } from '@openmemorykit/core/sha
 import type { KvpStore } from '@openmemorykit/core/shared'
 import { createAccessService, type AccessService } from '../application/access-service'
 import type { Clock } from '../application/ports'
+import type { SqlClient, Timer } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
 import { createAccessControl } from './access-control'
@@ -22,8 +23,10 @@ import { createRefusalText, createTranslate } from './translate'
 export interface ServerAdapters {
   readonly convars: ConvarSource
   readonly store: KvpStore
+  readonly sql: SqlClient
   readonly transport: ServerEventTransport
   readonly ticker: Ticker
+  readonly timer: Timer
   readonly clock: Clock
 }
 

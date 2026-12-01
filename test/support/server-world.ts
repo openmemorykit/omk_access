@@ -5,6 +5,8 @@ import { composeServer } from '../../src/server/infrastructure/compose-server'
 import { AccessAce } from '../../src/server/infrastructure/access-control'
 import { AccessEvent, type AccessResponse } from '../../src/shared'
 import { FakeFivemDeferrals, installFivemEvents, nextTurn, setEventSource, type FivemEvents } from './fake-fivem-connection'
+import { createFakeSqlClient, type FakeSqlClient } from './fake-sql-client'
+import { createFakeTimer, type FakeTimer } from './fake-timer'
 
 export const SV_MAX_CLIENTS = 48
 const MAX_CLIENTS_CONVAR = 'sv_maxclients'
@@ -27,6 +29,8 @@ export interface ServerWorld {
   readonly kvp: KvpFake
   readonly convars: Map<string, string>
   readonly clock: ManualClock
+  readonly sql: FakeSqlClient
+  readonly timer: FakeTimer
   readonly printed: string[]
   readonly consoleLines: string[]
   readonly responses: Map<number, AccessResponse[]>
@@ -64,6 +68,8 @@ export function createServerWorld(): ServerWorld {
   const kvp = createKvpFake()
   const convars = new Map<string, string>()
   const clock = createManualClock(1_764_000_000_000)
+  const sql = createFakeSqlClient()
+  const timer = createFakeTimer()
   const players = new Map<number, Player>()
   const tasks: (() => void)[] = []
   const printed: string[] = []
@@ -89,7 +95,7 @@ export function createServerWorld(): ServerWorld {
   })
 
   return Object.assign(world, {
-    bus, events, kvp, convars, clock, printed, consoleLines, responses,
+    bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses,
     gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
     compose: () => composeServer({
       print: (line: string) => void printed.push(line),
@@ -99,8 +105,10 @@ export function createServerWorld(): ServerWorld {
         return {
           convars: { read: (name: string) => convars.get(name) ?? null },
           store: createFivemKvpStore(),
+          sql,
           transport: bus.server(),
           ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
+          timer,
           clock,
         }
       },
