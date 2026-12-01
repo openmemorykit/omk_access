@@ -12,7 +12,7 @@ describe('loading the state', () => {
     ports.identity.identifiers.set(PLAYER_SOURCE, [LICENSE_IDENTIFIER])
     expect(service.checkConnection(PLAYER_SOURCE, 'Sam')).toEqual({ kind: AdmissionKind.Open })
     expect(ports.queueSwitch.applied).toEqual([false])
-    expect(service.status()).toMatchObject({ whitelistEnabled: false, queueEnabled: false, storage: 'ready' })
+    expect(service.status()).toMatchObject({ whitelistEnabled: false, storage: 'ready' })
   })
 
   it('applies the stored queue switch once loaded', () => {
@@ -87,9 +87,21 @@ describe('setQueueEnabled', () => {
     const { service, ports } = serviceWith([], null)
     expect(service.setQueueEnabled(ADMIN, true)).toEqual({ ok: true, value: undefined })
     expect(ports.repository.calls).toEqual([{ kind: RepositoryCallKind.SaveSettings, settings: { whitelistEnabled: false, queueEnabled: true } }])
-    expect(service.status().queueEnabled).toBe(true)
     expect(ports.log.changes()).toEqual([{ actor: ADMIN, change: { kind: ChangeKind.QueueEnabled, enabled: true } }])
     expect(ports.queueSwitch.applied).toEqual([false, true])
+  })
+
+  it('leaves the queue as the only source of « queue enabled » (M13)', () => {
+    const { service } = serviceWith([], null)
+    expect(service.status()).not.toHaveProperty('queueEnabled')
+  })
+
+  it('has written and logged the switch when applying it throws, and lets the error out (M13)', () => {
+    const { service, ports } = serviceWith([], null)
+    ports.queueSwitch.apply = () => { throw new Error('queue broken') }
+    expect(() => service.setQueueEnabled(ADMIN, true)).toThrow('queue broken')
+    expect(ports.repository.calls).toEqual([{ kind: RepositoryCallKind.SaveSettings, settings: { whitelistEnabled: false, queueEnabled: true } }])
+    expect(ports.log.changes()).toEqual([{ actor: ADMIN, change: { kind: ChangeKind.QueueEnabled, enabled: true } }])
   })
 
   it('never applies the switch when the write throws, and keeps memory intact', () => {
@@ -97,6 +109,8 @@ describe('setQueueEnabled', () => {
     ports.repository.failWrites = true
     expect(service.setQueueEnabled(CONSOLE, true)).toEqual({ ok: false, error: EntryError.Unavailable })
     expect(ports.queueSwitch.applied).toEqual([false])
-    expect(service.status().queueEnabled).toBe(false)
+    ports.repository.failWrites = false
+    service.setWhitelistEnabled(CONSOLE, true)
+    expect(ports.repository.calls.at(-1)).toEqual({ kind: RepositoryCallKind.SaveSettings, settings: { whitelistEnabled: true, queueEnabled: false } })
   })
 })

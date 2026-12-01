@@ -80,7 +80,6 @@ export type StorageStatus = ValueOf<typeof StorageStatus>
 
 export interface StatusView {
   readonly whitelistEnabled: boolean
-  readonly queueEnabled: boolean
   readonly total: number
   readonly prioritized: number
   readonly acceptedKinds: readonly AcceptedKind[]

@@ -162,4 +162,8 @@ describe('QueueViewSchema', () => {
     const line = { position: 1, playerName: 'x'.repeat(25), levelName: null, waitedMs: 0 }
     expect(acceptsView({ ...QUEUE_VIEW, waiting: [line] })).toBe(false)
   })
+
+  it.each([-1, 1.5, Number.NaN])('refuses a waitedMs of %s (M14)', (waitedMs) => {
+    expect(acceptsView({ ...QUEUE_VIEW, waiting: [{ position: 1, playerName: 'Sam', levelName: null, waitedMs }] })).toBe(false)
+  })
 })

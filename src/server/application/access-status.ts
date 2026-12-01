@@ -11,7 +11,6 @@ export function accessStatus(context: AccessContext): StatusView {
   const settings = state?.settings ?? DEFAULT_SETTINGS
   return {
     whitelistEnabled: settings.whitelistEnabled,
-    queueEnabled: settings.queueEnabled,
     total: records.filter((record) => record.allowed).length,
     prioritized: records.filter(hasLevel).length,
     acceptedKinds: config.acceptedKinds(),

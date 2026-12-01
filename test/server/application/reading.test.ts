@@ -71,7 +71,6 @@ describe('status', () => {
     service.checkConnection(PLAYER_SOURCE, 'Sam')
     expect(service.status()).toEqual({
       whitelistEnabled: true,
-      queueEnabled: true,
       total: 2,
       prioritized: 2,
       acceptedKinds: [AcceptedKind.License],
@@ -83,6 +82,6 @@ describe('status', () => {
 
   it('says the storage is unavailable, with both switches off and no record', () => {
     const { service } = unavailableService()
-    expect(service.status()).toMatchObject({ whitelistEnabled: false, queueEnabled: false, total: 0, prioritized: 0, storage: 'unavailable' })
+    expect(service.status()).toMatchObject({ whitelistEnabled: false, total: 0, prioritized: 0, storage: 'unavailable' })
   })
 })
