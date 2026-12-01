@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   AccessResponseSchema,
   EntryError,
+  MAX_RECORDS,
   Outcome,
+  PAGE_MAX,
   PAGE_SIZE,
   PRIORITY_LEVELS_MAX,
   PRIORITY_WEIGHT_MAX,
@@ -55,6 +57,22 @@ describe('AccessResponseSchema', () => {
   it.each(LEVELED_DATA)('refuses a $kind response with nine levels', (data) => {
     expect(accepts(done({ ...data, levels: levelsOf(PRIORITY_LEVELS_MAX + 1) }))).toBe(false)
     expect(accepts(done({ ...data, levels: levelsOf(PRIORITY_LEVELS_MAX) }))).toBe(true)
+  })
+
+  it.each([
+    { kind: RequestKind.ListPage, page: { ...PAGE, whitelistEnabled: true } },
+    { kind: RequestKind.PriorityPage, page: PAGE },
+  ])('bounds total and pageCount of a $kind page (t1 M10)', (data) => {
+    const withPage = (fields: object): unknown => done({ ...data, page: { ...data.page, ...fields }, levels: [] } as never)
+    expect(accepts(withPage({ total: MAX_RECORDS }))).toBe(true)
+    expect(accepts(withPage({ total: MAX_RECORDS + 1 }))).toBe(false)
+    expect(accepts(withPage({ page: PAGE_MAX, pageCount: PAGE_MAX }))).toBe(true)
+    expect(accepts(withPage({ pageCount: 0 }))).toBe(false)
+    expect(accepts(withPage({ pageCount: PAGE_MAX + 1 }))).toBe(false)
+  })
+
+  it('refuses a reserved key deep inside the data, not only at its root (t1 M10)', () => {
+    expect(accepts(parsedJson(`{"requestId":${REQUEST_ID},"outcome":"done","data":{"kind":"queuePage","view":{"waiting":[{"__proto__":1}]}}}`))).toBe(false)
   })
 
   it.each(PLAIN_DATA)('accepts a $kind response', (data) => {

@@ -53,7 +53,7 @@ const LevelNameSchema = v.pipe(v.string(), v.regex(PRIORITY_NAME_PATTERN))
 const NullableLevelNameSchema = v.nullable(LevelNameSchema)
 const PageSchema = integerBetween(FIRST, PAGE_MAX)
 const QueuePageSchema = integerBetween(FIRST, QUEUE_PAGE_MAX)
-const InstantSchema = integerBetween(NONE, Number.MAX_SAFE_INTEGER)
+const NonNegativeIntegerSchema = integerBetween(NONE, Number.MAX_SAFE_INTEGER)
 
 export const PriorityLevelSchema: v.GenericSchema<PriorityLevel> = v.strictObject({
   name: LevelNameSchema,
@@ -65,7 +65,7 @@ const LevelsSchema = readonlyList(PriorityLevelSchema, PRIORITY_LEVELS_MAX)
 export const EntryViewSchema: v.GenericSchema<EntryView> = v.strictObject({
   identifier: IdentifierSchema,
   label: LabelSchema,
-  addedAt: InstantSchema,
+  addedAt: NonNegativeIntegerSchema,
   online: v.boolean(),
   allowed: v.boolean(),
   priority: NullableLevelNameSchema,
@@ -76,7 +76,7 @@ const EntriesSchema = readonlyList(EntryViewSchema, PAGE_SIZE)
 export const RefusalViewSchema: v.GenericSchema<RefusalView> = v.strictObject({
   identifier: IdentifierSchema,
   playerName: PlayerNameSchema,
-  refusedAt: InstantSchema,
+  refusedAt: NonNegativeIntegerSchema,
 })
 
 export const ListPageDataSchema: v.GenericSchema<ListPageData> = v.strictObject({
@@ -98,13 +98,13 @@ const WaitingViewSchema: v.GenericSchema<WaitingView> = v.strictObject({
   position: integerBetween(FIRST, QUEUE_MAX),
   playerName: PlayerNameSchema,
   levelName: NullableLevelNameSchema,
-  waitedMs: InstantSchema,
+  waitedMs: NonNegativeIntegerSchema,
 })
 
 export const QueueViewSchema: v.GenericSchema<QueueView> = v.strictObject({
   enabled: v.boolean(),
-  capacity: InstantSchema,
-  occupied: InstantSchema,
+  capacity: NonNegativeIntegerSchema,
+  occupied: NonNegativeIntegerSchema,
   page: QueuePageSchema,
   pageCount: QueuePageSchema,
   total: integerBetween(NONE, QUEUE_MAX),
@@ -128,7 +128,7 @@ function dataOf<Kind extends string, Fields extends v.ObjectEntries>(kind: Kind,
   return tagged('kind', kind, fields)
 }
 
-function responseOf<Outcome extends string, Fields extends v.ObjectEntries>(outcome: Outcome, fields: Fields): Tagged<'outcome', Outcome, { readonly requestId: typeof RequestIdSchema } & Fields> {
+function responseOf<OutcomeTag extends string, Fields extends v.ObjectEntries>(outcome: OutcomeTag, fields: Fields): Tagged<'outcome', OutcomeTag, { readonly requestId: typeof RequestIdSchema } & Fields> {
   return tagged('outcome', outcome, { requestId: RequestIdSchema, ...fields })
 }
 
