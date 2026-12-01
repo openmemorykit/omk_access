@@ -439,6 +439,23 @@ describe('connection gate: defer that throws, cancelled in the same turn', () =>
     expect(cancels()).toBe(1)
     expect(lines.map((line) => decodeText(line).params['error'])).toEqual(['Error: deferral unavailable', 'Error: no defer', 'Error: kick reason closed'])
   })
+
+  it('lets nothing escape, with one line more, when CancelEvent throws on a connection that cannot be opened', async () => {
+    events.restore()
+    events = installFivemEvents({ CancelEvent: () => { throw new Error('cancel closed') } })
+    createConnectionGate(() => services, (line) => lines.push(line))
+    brokenFactories.deferral = true
+    let deferrals: FakeFivemDeferrals | undefined
+    expect(() => { deferrals = connectWithoutDefer() }).not.toThrow()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    await nextTurn()
+    expect(deferrals?.dones()).toEqual([])
+    expect(lines.map((line) => decodeText(line))).toEqual([
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: no defer' } },
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: cancel closed' } },
+    ])
+  })
 })
 
 describe('connection gate before the composition', () => {
