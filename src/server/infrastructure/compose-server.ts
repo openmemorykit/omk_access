@@ -32,7 +32,7 @@ export const COMPOSITION_FAILED_LINE = 'server composition failed, connections a
 const ERROR_MAX_LENGTH = 200
 const NOT_COMPOSED = 'the access service is not composed yet'
 
-function buildServices({ convars, store, transport, ticker, clock }: ServerAdapters, print: Print): GateServices {
+function buildServicesAndRegisterAdministration({ convars, store, transport, ticker, clock }: ServerAdapters, print: Print): GateServices {
   const locale = readLocale(convars, createConfigWarnings(print, createTranslate(Locale.English)))
   const translate = createTranslate(locale)
   const config = createConfig(convars, createConfigWarnings(print, translate))
@@ -72,7 +72,7 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   let composed: GateServices | null = null
   createConnectionGate(() => composed, print)
   try {
-    composed = buildServices(createAdapters(), print)
+    composed = buildServicesAndRegisterAdministration(createAdapters(), print)
   } catch (error) {
     print(`${COMPOSITION_FAILED_LINE}: ${printable(String(error), ERROR_MAX_LENGTH)}`)
   }
