@@ -1,4 +1,4 @@
-import { printable, type ConvarSource, type ServerEventTransport } from '@openmemorykit/core/shared'
+import type { ConvarSource, ServerEventTransport } from '@openmemorykit/core/shared'
 import type { KvpStore } from '@openmemorykit/core/shared'
 import { createAccessService, type AccessService } from '../application/access-service'
 import type { Clock } from '../application/ports'
@@ -7,11 +7,13 @@ import type { QueueService, Ticker } from '../application/queue/ports'
 import { createAccessControl } from './access-control'
 import { createConfig, readLocale, Locale } from './config'
 import { createConnectionGate, type GateServices } from './connection-gate'
+import { errorText } from './error-text'
 import { registerAccessCommand } from './console-command'
 import { createAccessLog, createConfigWarnings, createQueueLog, type Print } from './console-log'
 import { createKvpAccessRepository } from './kvp-repository'
 import { createPlayerIdentity } from './player-identity'
 import { createRequestChannel } from './request-channel'
+import { printableText } from './safe-printable'
 import { createServerCapacity } from './server-capacity'
 import { createRefusalText, createTranslate } from './translate'
 
@@ -40,7 +42,7 @@ function buildServicesAndRegisterAdministration({ convars, store, transport, tic
   const identity = createPlayerIdentity()
   const control = createAccessControl()
   let composedAccess: AccessService | null = null
-  const access = (): AccessService => {
+  const accessOnceComposed = (): AccessService => {
     if (composedAccess === null) throw new Error(NOT_COMPOSED)
     return composedAccess
   }
@@ -49,10 +51,10 @@ function buildServicesAndRegisterAdministration({ convars, store, transport, tic
     clock,
     ticker,
     config,
-    recheck: { recheck: (source) => access().checkConnection(source, identity.nameOf(source)), refusalText },
+    recheck: { recheck: (source) => accessOnceComposed().checkConnection(source, identity.nameOf(source)), refusalText },
     log: createQueueLog(print, translate),
     translate,
-    priorities: { prioritiesOf: (source) => access().queueProfile(source).priorities },
+    priorities: { prioritiesOf: (source) => accessOnceComposed().queueProfile(source).priorities },
   })
   composedAccess = createAccessService({
     repository: createKvpAccessRepository(store),
@@ -74,6 +76,6 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   try {
     composed = buildServicesAndRegisterAdministration(createAdapters(), print)
   } catch (error) {
-    print(`${COMPOSITION_FAILED_LINE}: ${printable(String(error), ERROR_MAX_LENGTH)}`)
+    print(`${COMPOSITION_FAILED_LINE}: ${printableText(errorText(error), ERROR_MAX_LENGTH)}`)
   }
 }

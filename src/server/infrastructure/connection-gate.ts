@@ -8,6 +8,7 @@ import { QueueJoinKind } from '../domain/queue/join'
 import { createAccessControl } from './access-control'
 import { Locale } from './config'
 import { createOneShotDeferral, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
+import { errorText } from './error-text'
 import { displayablePlayerName } from './player-identity'
 import { createTranslate, UNAVAILABLE_FALLBACK, type RefusalText } from './translate'
 
@@ -27,8 +28,6 @@ export const GateEvent = {
 
 type LineParams = Record<string, string | number>
 type SetKickReason = (reason: string) => void
-
-export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
 
 interface Gate {
   readonly services: () => GateServices | null
@@ -90,7 +89,7 @@ function refuseUnopenedConnection(gate: Gate, setKickReason: SetKickReason, defe
   }
   setImmediate(() => {
     try {
-      deferrals.done(unavailableText(current))
+      deferrals.done(unavailableText(gate, current))
     } catch (refusalError) {
       reportEventFailure(gate, current, GateEvent.PlayerConnecting, refusalError)
     }
@@ -99,7 +98,7 @@ function refuseUnopenedConnection(gate: Gate, setKickReason: SetKickReason, defe
 
 function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateServices | null, setKickReason: SetKickReason): void {
   try {
-    setKickReason(unavailableText(current))
+    setKickReason(unavailableText(gate, current))
   } catch (error) {
     reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
@@ -134,7 +133,7 @@ function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connec
 
 function serveBeforeComposition(gate: Gate, connection: Connection): void {
   if (gate.control.canBypass(connection.source)) connection.deferral.done()
-  else connection.deferral.done(unavailableText(null))
+  else connection.deferral.done(UNAVAILABLE_FALLBACK)
 }
 
 function joinQueue(gate: Gate, current: GateServices, connection: Connection): void {
@@ -161,7 +160,7 @@ function failInQueue(gate: Gate, current: GateServices, connection: Connection, 
 
 function refuseIfOpen(gate: Gate, current: GateServices | null, connection: Connection): void {
   if (connection.deferral.settled()) return
-  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(current)))
+  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(gate, current)))
 }
 
 function attempt(gate: Gate, current: GateServices | null, connection: Connection, action: () => void): void {
@@ -221,20 +220,18 @@ function reportEventFailure(gate: Gate, current: GateServices | null, event: str
   report(gate, current, 'gate.eventFailed', { event, error: errorText(error) })
 }
 
-function errorText(error: unknown): string {
-  try {
-    return String(error)
-  } catch {
-    return UNREADABLE_ERROR
-  }
-}
-
 function textOf(current: GateServices | null, key: MessageKey, params?: LineParams): string {
   return (current?.translate ?? ENGLISH_BEFORE_COMPOSITION)(key, params)
 }
 
-function unavailableText(current: GateServices | null): string {
-  return current === null ? UNAVAILABLE_FALLBACK : current.refusalText(UNAVAILABLE)
+function unavailableText(gate: Gate, current: GateServices | null): string {
+  if (current === null) return UNAVAILABLE_FALLBACK
+  try {
+    return current.refusalText(UNAVAILABLE)
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
+    return UNAVAILABLE_FALLBACK
+  }
 }
 
 function report(gate: Gate, current: GateServices | null, key: MessageKey, params: LineParams): void {

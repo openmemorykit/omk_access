@@ -3,7 +3,9 @@ import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
 import { AccessAce } from '../../../src/server/infrastructure/access-control'
-import { createConnectionGate, GateEvent, UNREADABLE_ERROR, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { createConnectionGate, GateEvent, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { UNREADABLE_ERROR } from '../../../src/server/infrastructure/error-text'
+import { UNAVAILABLE_FALLBACK } from '../../../src/server/infrastructure/translate'
 import { PLAYER_NAME_MAX_LENGTH } from '../../../src/shared'
 import {
   decodeText,
@@ -167,6 +169,34 @@ describe('connection gate: whitelist decision', () => {
     expect(queue.withdrawn).toEqual([])
     expect(lines).toHaveLength(1)
     expect(decodeText(lines[0])).toEqual({ key: 'gate.failed', params: { playerName: 'Alex', error: 'Error: ^ 1broken\nstate' } })
+  })
+})
+
+describe('connection gate: a refusal text that throws', () => {
+  beforeEach(() => {
+    services = { access, queue, refusalText: () => { throw new Error('texts broken') }, translate: echoTranslate }
+  })
+
+  it('refuses with the fixed English text, with a line for each failure', async () => {
+    access.decide = () => UNAVAILABLE
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [UNAVAILABLE_FALLBACK] }])
+    expect(lines.map((line) => decodeText(line).params['error'])).toEqual(['Error: texts broken', 'Error: texts broken'])
+  })
+
+  it('refuses a connection that cannot be opened with the fixed English text', async () => {
+    brokenFactories.deferral = true
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [UNAVAILABLE_FALLBACK] }])
+  })
+})
+
+describe('connection gate: a connection that cannot be opened ignores the bypass (ruling of milestone 5)', () => {
+  it('refuses a player with omk_access.bypass on the next turn', async () => {
+    brokenFactories.playerName = true
+    events.aces.set(CONNECTING_SOURCE, new Set([AccessAce.Bypass]))
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
   })
 })
 
