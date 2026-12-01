@@ -214,6 +214,13 @@ const subcommandActions: Readonly<Record<Subcommand, Action>> = {
   [Subcommand.Priority]: handlePriority,
 }
 
+export const CONSOLE_SUBCOMMANDS: Readonly<Record<Subcommand, readonly string[]>> = {
+  [Subcommand.Status]: [],
+  [Subcommand.Whitelist]: Object.keys(whitelistActions),
+  [Subcommand.Queue]: Object.keys(queueActions),
+  [Subcommand.Priority]: Object.values(PriorityAction),
+}
+
 export function registerAccessCommand(dependencies: CommandDependencies): void {
   const run = (action: Action) => (invocation: CommandInvocation): void => { action(sessionOf(dependencies, invocation)) }
   registerAdminCommand<Subcommand>({
