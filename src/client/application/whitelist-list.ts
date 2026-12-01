@@ -1,4 +1,4 @@
-import { NotificationTone, type FieldValue } from '@openmemorykit/ui/contract'
+import { NotificationTone, type FieldValue, type MenuPanel } from '@openmemorykit/ui/contract'
 import { buildListPanel } from '../domain/list-panel'
 import { EntryErrorKey } from '../domain/entry-errors'
 import { RowPrefix, indexOfRow } from '../domain/row-ids'
@@ -41,7 +41,7 @@ export class WhitelistList {
     })
   }
 
-  private panel(): ReturnType<typeof buildListPanel> {
+  private panel(): MenuPanel {
     return buildListPanel(this.view, this.parts.translate)
   }
 

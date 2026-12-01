@@ -33,9 +33,15 @@ export function createAccessClient({ ui, server, translate, log }: AccessClientP
     form: new WhitelistAdd({ session, gateway, notifier, translate }),
     refused: new WhitelistRefused({ ui, gateway, translate }),
   })
-  const priorities = new PriorityList({ ui, session, gateway, translate, record, form: new PriorityAdd({ session, gateway, notifier, translate }) })
+  const priorities = new PriorityList({
+    ui, session, gateway, translate, record,
+    form: new PriorityAdd({ session, gateway, notifier, translate }),
+  })
   const queue = new QueueScreen({ ui, session, gateway, notifier, translate })
-  const radial = new AccessRadialEntry({ ui, translate, log, destinations: { whitelist: () => whitelist.open(), priorities: () => priorities.open(), queue: () => queue.open() } })
+  const radial = new AccessRadialEntry({
+    ui, translate, log,
+    destinations: { whitelist: () => whitelist.open(), priorities: () => priorities.open(), queue: () => queue.open() },
+  })
   gateway.onForbidden(() => {
     session.closeEverything()
     radial.remove()
