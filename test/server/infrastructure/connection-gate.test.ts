@@ -3,7 +3,7 @@ import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
 import { AccessAce } from '../../../src/server/infrastructure/access-control'
-import { createConnectionGate, GateEvent, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { createConnectionGate, GateEvent, UNREADABLE_ERROR, type GateServices } from '../../../src/server/infrastructure/connection-gate'
 import { PLAYER_NAME_MAX_LENGTH } from '../../../src/shared'
 import {
   decodeText,
@@ -167,6 +167,23 @@ describe('connection gate: whitelist decision', () => {
     expect(queue.withdrawn).toEqual([])
     expect(lines).toHaveLength(1)
     expect(decodeText(lines[0])).toEqual({ key: 'gate.failed', params: { playerName: 'Alex', error: 'Error: ^ 1broken\nstate' } })
+  })
+})
+
+describe('connection gate: an error that cannot be turned into text', () => {
+  const unprintable = (): unknown => Object.create(null)
+
+  it('still refuses, with one line, when the decision throws it', async () => {
+    access.decide = () => { throw unprintable() }
+    const deferrals = await connectAndWait()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.failed', params: { playerName: 'Alex', error: UNREADABLE_ERROR } }])
+  })
+
+  it('writes one line when the queue throws it on a resource stop', () => {
+    queue.stop = () => { throw unprintable() }
+    expect(() => events.emit(GateEvent.ResourceStop, OWN_RESOURCE)).not.toThrow()
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.ResourceStop, error: UNREADABLE_ERROR } }])
   })
 })
 

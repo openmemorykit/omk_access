@@ -27,6 +27,8 @@ export const GateEvent = {
 
 type LineParams = Record<string, string | number>
 
+export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
+
 interface Gate {
   readonly services: () => GateServices | null
   readonly print: (line: string) => void
@@ -155,7 +157,7 @@ function attempt(gate: Gate, current: GateServices | null, connection: Connectio
 }
 
 function reportFailure(gate: Gate, current: GateServices | null, connection: Connection, error: unknown): void {
-  report(gate, current, 'gate.failed', { playerName: connection.playerName, error: String(error) })
+  report(gate, current, 'gate.failed', { playerName: connection.playerName, error: errorText(error) })
 }
 
 function registerQueueEvents(gate: Gate): void {
@@ -200,7 +202,15 @@ function currentServices(gate: Gate, event: string): GateServices | null {
 }
 
 function reportEventFailure(gate: Gate, current: GateServices | null, event: string, error: unknown): void {
-  report(gate, current, 'gate.eventFailed', { event, error: String(error) })
+  report(gate, current, 'gate.eventFailed', { event, error: errorText(error) })
+}
+
+function errorText(error: unknown): string {
+  try {
+    return String(error)
+  } catch {
+    return UNREADABLE_ERROR
+  }
 }
 
 function textOf(current: GateServices | null, key: MessageKey, params?: LineParams): string {
