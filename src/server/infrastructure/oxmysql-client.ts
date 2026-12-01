@@ -65,32 +65,19 @@ function settle<Value>(outcome: Result<Value, Error>, { resolve, reject }: CallS
   else reject(outcome.error)
 }
 
-interface LateOutcome {
-  readonly promise: Promise<SqlLateOutcome>
-  readonly report: (outcome: SqlLateOutcome) => void
-}
-
-function createLateOutcome(): LateOutcome {
-  const reporters: ((outcome: SqlLateOutcome) => void)[] = []
-  const promise = new Promise<SqlLateOutcome>((resolve) => { reporters.push(resolve) })
-  return { promise, report: (outcome) => reporters.forEach((report) => report(outcome)) }
-}
-
 function startCall<Value>(timer: Timer, invoke: Invocation, accepts: (result: unknown) => result is Value, settlers: CallSettlers<Value>): void {
-  const lateOutcome = createLateOutcome()
   let answered = false
-  let timedOut = false
+  let reportLate: ((outcome: SqlLateOutcome) => void) | null = null
   const cancelTimeout = timer.after(MYSQL_CALL_TIMEOUT_MS, () => {
-    timedOut = true
-    settlers.reject(new SqlCallTimeout(lateOutcome.promise))
+    settlers.reject(new SqlCallTimeout(new Promise<SqlLateOutcome>((resolve) => { reportLate = resolve })))
   })
   const onAnswer: OxmysqlCallback = (result, error) => {
     if (answered) return
     answered = true
     cancelTimeout()
     const outcome = answerOutcome(result, error, accepts)
-    if (timedOut) lateOutcome.report(outcome)
-    else settle(outcome, settlers)
+    if (reportLate === null) settle(outcome, settlers)
+    else reportLate(outcome)
   }
   try {
     invoke(oxmysqlExports(), onAnswer)
