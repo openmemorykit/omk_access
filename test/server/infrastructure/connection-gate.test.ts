@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
@@ -21,6 +21,30 @@ import {
 } from '../../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER } from '../../support/fake-ports'
 
+const brokenFactories = vi.hoisted(() => ({ playerName: false, deferral: false }))
+
+vi.mock('../../../src/server/infrastructure/player-identity', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/server/infrastructure/player-identity')>()
+  return {
+    ...original,
+    displayablePlayerName: (raw: unknown) => {
+      if (brokenFactories.playerName) throw new Error('name unreadable')
+      return original.displayablePlayerName(raw)
+    },
+  }
+})
+
+vi.mock('../../../src/server/infrastructure/one-shot-deferral', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/server/infrastructure/one-shot-deferral')>()
+  return {
+    ...original,
+    createOneShotDeferral: (...parts: Parameters<typeof original.createOneShotDeferral>) => {
+      if (brokenFactories.deferral) throw new Error('deferral unavailable')
+      return original.createOneShotDeferral(...parts)
+    },
+  }
+})
+
 const CONNECTING_SOURCE = 65_536
 const OTHER_SOURCE = 65_539
 const PLAYER_SOURCE = 7
@@ -35,6 +59,8 @@ let services: GateServices | null
 let lines: string[]
 
 beforeEach(() => {
+  brokenFactories.playerName = false
+  brokenFactories.deferral = false
   events = installFivemEvents()
   access = new FakeAccess()
   queue = new FakeQueue()
@@ -252,6 +278,40 @@ describe('connection gate: queue answer', () => {
     expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
     await nextTurn()
     expect(access.calls).toEqual([])
+  })
+})
+
+describe('connection gate: failures before defer (D5)', () => {
+  it.each([
+    { factory: 'displayablePlayerName', breakIt: () => void (brokenFactories.playerName = true), error: 'Error: name unreadable' },
+    { factory: 'createOneShotDeferral', breakIt: () => void (brokenFactories.deferral = true), error: 'Error: deferral unavailable' },
+  ])('refuses as unavailable on the next turn, with one line, when $factory throws', async ({ breakIt, error }) => {
+    breakIt()
+    const deferrals = new FakeFivemDeferrals()
+    expect(() => connect(CONNECTING_SOURCE, 'Alex', deferrals)).not.toThrow()
+    expect(deferrals.calls).toEqual([{ kind: FivemCallKind.Defer, args: [] }])
+    await nextTurn()
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
+    expect(access.calls).toEqual([])
+    expect(queue.joined).toEqual([])
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error } }])
+  })
+
+  it('refuses at once when defer throws too', () => {
+    brokenFactories.deferral = true
+    const deferrals = new FakeFivemDeferrals()
+    deferrals.defer = () => { throw new Error('no defer') }
+    connect(CONNECTING_SOURCE, 'Alex', deferrals)
+    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
+  })
+
+  it('lets nothing escape when the refusal throws as well', async () => {
+    brokenFactories.playerName = true
+    const deferrals = new FakeFivemDeferrals()
+    deferrals.done = () => { throw new Error('connection closed') }
+    connect(CONNECTING_SOURCE, 'Alex', deferrals)
+    await nextTurn()
+    expect(lines.map((line) => decodeText(line).key)).toEqual(['gate.eventFailed', 'gate.eventFailed'])
   })
 })
 
