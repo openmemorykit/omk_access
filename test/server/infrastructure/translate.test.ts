@@ -82,8 +82,8 @@ describe('queue texts', () => {
   })
 
   it('renders queue.replaced', () => {
-    expect(translateFrench('queue.replaced')).toBe('connexion remplacée par une nouvelle connexion du même joueur')
-    expect(translateEnglish('queue.replaced')).toBe('connection replaced by a new connection from the same player')
+    expect(translateFrench('queue.replaced')).toBe('Ta place a été reprise par une nouvelle connexion avec le même identifiant.')
+    expect(translateEnglish('queue.replaced')).toBe('Your place was taken by a new connection with the same identifier.')
   })
 })
 

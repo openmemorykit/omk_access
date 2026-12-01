@@ -4,7 +4,7 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Version 0.1.0, a preview. The server and the client are written and tested; checks in game on a development server are under way. Expect changes before 1.0.
+Version 0.1.0, a preview. The server and the client are written and tested. Checked in game on a development server (whitelist, queue, priorities). Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
 - A connection queue, off by default, that only acts when the server is full, with priority levels per player.
@@ -103,7 +103,7 @@ Return after a crash. A player who drops from the server comes back at the head 
 
 Limits of the queue:
 
-- The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again.
+- The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again. FiveM does not show them that message: they see its own generic connection failure instead.
 - Turning the queue off ends the connection wait of the waiting players, without a refusal. They then go to the server, and FiveM itself refuses whoever is above `sv_maxclients`.
 - It holds 200 players at most. The next one is refused with a message saying the queue is full.
 - One place per player: a new connection with the same identifier (the first of an accepted kind) takes the place of the old one, which is ended with a message, and keeps its rank.
@@ -198,7 +198,7 @@ Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open s
 
 ## État
 
-Version 0.1.0, une préversion. Le serveur et le client sont écrits et testés ; les vérifications en jeu, sur un serveur de développement, sont en cours. Attends-toi à des changements avant la 1.0.
+Version 0.1.0, une préversion. Le serveur et le client sont écrits et testés. Vérifiée en jeu sur un serveur de développement (liste blanche, file, priorités). Attends-toi à des changements avant la 1.0.
 
 - Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
 - Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
@@ -297,7 +297,7 @@ Retour après un crash. Un joueur qui sort du serveur revient en tête de file, 
 
 Limites de la file :
 
-- La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter.
+- La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter. FiveM ne leur montre pas ce message : ils voient à la place son propre échec de connexion générique.
 - Couper la file termine l'attente des joueurs en attente, sans refus. Ils vont alors vers le serveur, et FiveM refuse lui-même ceux qui dépassent `sv_maxclients`.
 - Elle contient 200 joueurs au plus. Le suivant est refusé avec un message qui dit que la file est pleine.
 - Une place par joueur : une nouvelle connexion du même identifiant (le premier d'un genre accepté) prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.

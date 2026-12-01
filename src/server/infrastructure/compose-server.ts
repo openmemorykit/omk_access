@@ -15,20 +15,24 @@ import { createRequestChannel } from './request-channel'
 import { createServerCapacity } from './server-capacity'
 import { createRefusalText, createTranslate } from './translate'
 
-export interface ServerCompositionParts {
+export interface ServerAdapters {
   readonly convars: ConvarSource
   readonly store: KvpStore
   readonly transport: ServerEventTransport
   readonly ticker: Ticker
   readonly clock: Clock
+}
+
+export interface ServerCompositionParts {
   readonly print: Print
+  readonly createAdapters: () => ServerAdapters
 }
 
 export const COMPOSITION_FAILED_LINE = 'server composition failed, connections are refused until the resource restarts'
 const ERROR_MAX_LENGTH = 200
 const NOT_COMPOSED = 'the access service is not composed yet'
 
-function buildServices({ convars, store, transport, ticker, clock, print }: ServerCompositionParts): GateServices {
+function buildServicesAndRegisterAdministration({ convars, store, transport, ticker, clock }: ServerAdapters, print: Print): GateServices {
   const locale = readLocale(convars, createConfigWarnings(print, createTranslate(Locale.English)))
   const translate = createTranslate(locale)
   const config = createConfig(convars, createConfigWarnings(print, translate))
@@ -64,12 +68,12 @@ function buildServices({ convars, store, transport, ticker, clock, print }: Serv
   return { access: composedAccess, queue, refusalText, translate }
 }
 
-export function composeServer(parts: ServerCompositionParts): void {
+export function composeServer({ print, createAdapters }: ServerCompositionParts): void {
   let composed: GateServices | null = null
-  createConnectionGate(() => composed, parts.print)
+  createConnectionGate(() => composed, print)
   try {
-    composed = buildServices(parts)
+    composed = buildServicesAndRegisterAdministration(createAdapters(), print)
   } catch (error) {
-    parts.print(`${COMPOSITION_FAILED_LINE}: ${printable(String(error), ERROR_MAX_LENGTH)}`)
+    print(`${COMPOSITION_FAILED_LINE}: ${printable(String(error), ERROR_MAX_LENGTH)}`)
   }
 }

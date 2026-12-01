@@ -3,6 +3,7 @@ import type { UiClient } from '@openmemorykit/ui/sdk/core'
 import { createAccessClient } from '../application/access-client'
 import type { RadialState } from '../application/admin-status'
 import { startAdministration } from '../application/administration-start'
+import { errorText } from '../application/error-text'
 import type { AccessLog } from '../application/ports'
 import type { ACCESS_EVENT_SCHEMAS } from '../../shared'
 import { createAccessServer, type RequestTimer } from './access-server'
@@ -20,8 +21,18 @@ export interface AccessClientStartParts {
 }
 
 const KIT_MISSING_LINE = 'the kit resource is missing: the administration screens are off, use the console commands'
+export const ACCESS_CLIENT_START_FAILED_LINE = 'the access client could not start: the administration screens are off, use the console commands'
 
-export async function startAccessClient({ createUi, events, timer, convars, kit, log }: AccessClientStartParts): Promise<RadialState | null> {
+export async function startAccessClient(parts: AccessClientStartParts): Promise<RadialState | null> {
+  try {
+    return await startAdministrationWithKit(parts)
+  } catch (error) {
+    parts.log.warn(`${ACCESS_CLIENT_START_FAILED_LINE}: ${errorText(error)}`)
+    return null
+  }
+}
+
+async function startAdministrationWithKit({ createUi, events, timer, convars, kit, log }: AccessClientStartParts): Promise<RadialState | null> {
   if (isKitMissing(kit)) {
     log.warn(KIT_MISSING_LINE)
     return null
@@ -32,5 +43,5 @@ export async function startAccessClient({ createUi, events, timer, convars, kit,
     translate: createClientTranslate(convars, log),
     log,
   })
-  return startAdministration(client, createKitReadySource(kit))
+  return startAdministration(client, createKitReadySource(kit), log)
 }

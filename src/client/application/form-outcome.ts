@@ -14,9 +14,9 @@ export function rejectionResult(reply: RejectedReply | FailedReply | ClosedReply
   }
 }
 
-const REASONS_THAT_REOPEN_THE_LIST: ReadonlySet<CloseReason> = new Set([CloseReason.ClosedByOwner])
+const CLOSINGS_BY_THIS_RESOURCE_NOT_BY_THE_PLAYER_LEAVING: ReadonlySet<CloseReason> = new Set([CloseReason.ClosedByOwner])
 
-export const reopensTheListAfter = (reason: CloseReason): boolean => REASONS_THAT_REOPEN_THE_LIST.has(reason)
+export const reopensTheListAfter = (reason: CloseReason): boolean => CLOSINGS_BY_THIS_RESOURCE_NOT_BY_THE_PLAYER_LEAVING.has(reason)
 
 export function textOf(values: Readonly<Record<string, string | boolean>>, fieldId: string): string {
   const value = values[fieldId]

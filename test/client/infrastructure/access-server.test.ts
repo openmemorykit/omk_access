@@ -91,6 +91,18 @@ describe('the access server over the network events', () => {
     expect(await waiting).toEqual({ requestId: 1, outcome: Outcome.Throttled })
   })
 
+  it('rejects with the sending error, and drops its wait and its timer, when the request cannot be sent', async () => {
+    const unsent = new Error('transport closed')
+    const { server, timer } = unsendable(unsent)
+    await expect(server.request({ kind: RequestKind.RecentRefusals })).rejects.toBe(unsent)
+    expect(timer.waits.map((wait) => wait.cancelled)).toEqual([true])
+  })
+
+  it('rejects with an Error carrying the text of a sending failure that is not an Error', async () => {
+    const { server } = unsendable('transport closed')
+    await expect(server.request({ kind: RequestKind.RecentRefusals })).rejects.toThrow(new Error('transport closed'))
+  })
+
   it('starts again at 1 after REQUEST_ID_MAX', () => {
     const counted = createAccessServerAt(REQUEST_ID_MAX - 1)
     for (let count = 0; count < 3; count += 1) void counted.server.request({ kind: RequestKind.RecentRefusals })
@@ -107,4 +119,15 @@ function createAccessServerAt(firstNumber: number): { server: ReturnType<typeof 
     onFromServer: () => () => undefined,
   }, () => undefined)
   return { server: createAccessServer({ events, timer: new ManualTimer(), firstNumber }), sent }
+}
+
+function unsendable(thrown: unknown): { server: ReturnType<typeof createAccessServer>, timer: ManualTimer } {
+  const timer = new ManualTimer()
+  const events = createClientEvents(ACCESS_EVENT_SCHEMAS, {
+    emitLocal: () => undefined,
+    emitToServer: () => { throw thrown },
+    onLocal: () => () => undefined,
+    onFromServer: () => () => undefined,
+  }, () => undefined)
+  return { server: createAccessServer({ events, timer }), timer }
 }

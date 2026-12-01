@@ -1,6 +1,7 @@
 import { CONSOLE_SOURCE, parseCommandLine, type ValueOf } from '@openmemorykit/core/shared'
 import { registerAdminCommand, type CommandInvocation } from '@openmemorykit/core/server'
 import type { EntryError } from '../../shared/access-events'
+import type { EntryView } from '../../shared/access-types'
 import { PLAYER_NAME_MAX_LENGTH } from '../../shared/limits'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
@@ -179,8 +180,13 @@ function definePriority(session: Session): void {
   const label = words.length === 0 ? undefined : labelFrom(words)
   const result = session.access.setPriority(session.actor, identifier, level === NO_LEVEL_NAME ? null : level, label)
   if (!result.ok) return session.sayError(result.error)
-  const entry = result.value
-  if (entry === null || entry.priority === null) return session.say('console.priority.cleared', { identifier: entry?.identifier ?? identifier })
+  sayPriorityOutcome(session, identifier, result.value)
+}
+
+function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: EntryView | null): void {
+  const recordRemovedWithItsLevel = entry === null
+  if (recordRemovedWithItsLevel) return session.say('console.priority.cleared', { identifier: typedIdentifier })
+  if (entry.priority === null) return session.say('console.priority.cleared', { identifier: entry.identifier })
   session.say('console.priority.set', { identifier: entry.identifier, level: entry.priority })
 }
 
@@ -212,6 +218,13 @@ const subcommandActions: Readonly<Record<Subcommand, Action>> = {
   [Subcommand.Whitelist]: (session) => { dispatch(session, whitelistActions) },
   [Subcommand.Queue]: (session) => { dispatch(session, queueActions) },
   [Subcommand.Priority]: handlePriority,
+}
+
+export const CONSOLE_SUBCOMMANDS: Readonly<Record<Subcommand, readonly string[]>> = {
+  [Subcommand.Status]: [],
+  [Subcommand.Whitelist]: Object.keys(whitelistActions),
+  [Subcommand.Queue]: Object.keys(queueActions),
+  [Subcommand.Priority]: Object.values(PriorityAction),
 }
 
 export function registerAccessCommand(dependencies: CommandDependencies): void {

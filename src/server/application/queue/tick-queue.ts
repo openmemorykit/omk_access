@@ -2,7 +2,7 @@ import { refreshLevels } from '../../domain/queue/refresh-levels'
 import type { WaitingPlayer } from '../../domain/queue/queue-state'
 import { strongestLevel, type PlayerLevel } from '../../domain/queue/strongest-level'
 import { tick, type QueueTick } from '../../domain/queue/tick'
-import { finishAdmission, logAdmission, recheckAdmission } from './admit-from-queue'
+import { finishAdmission, logAdmission, recheckAdmission, type Admission } from './admit-from-queue'
 import { currentRoom } from './current-room'
 import { callDeferral } from './deferral-calls'
 import type { QueuePorts } from './ports'
@@ -39,12 +39,16 @@ export function tickQueue(context: QueueContext): void {
   const before = refreshLevels(memory.state, levelReader(ports))
   const stillConnecting = (source: number): boolean => ports.capacity.stillConnecting(source)
   const outcome = tick(before, currentRoom(ports, before, now), stillConnecting, now, ports.config.reconnectGraceMs())
-  const admissions = before.waiting
+  const admissionsRecheckedBeforeTheStateChanges = before.waiting
     .filter((player) => outcome.admit.includes(player.source))
     .map((player) => recheckAdmission(ports.recheck, player))
   memory.replaceState(outcome.state)
   outcome.removed.forEach((source) => memory.takeDeferral(source))
+  finishEveryAdmissionBeforeAnyLine(context, admissionsRecheckedBeforeTheStateChanges, now)
+  updatePositions(context, outcome)
+}
+
+function finishEveryAdmissionBeforeAnyLine({ ports, memory }: QueueContext, admissions: readonly Admission[], now: number): void {
   admissions.forEach((admission) => { finishAdmission(memory, admission) })
   admissions.forEach((admission) => { logAdmission(ports.log, admission, now) })
-  updatePositions(context, outcome)
 }

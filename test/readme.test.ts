@@ -4,15 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { AccessAce } from '../src/server/infrastructure/access-control'
 import { Convar } from '../src/server/infrastructure/config'
-import { ADMIN_PERMISSION, COMMAND_NAME } from '../src/server/infrastructure/console-command'
+import { ADMIN_PERMISSION, COMMAND_NAME, CONSOLE_SUBCOMMANDS } from '../src/server/infrastructure/console-command'
 import { ENTRY_LABEL_MAX_LENGTH, MAX_RECORDS, PRIORITY_LEVELS_MAX, PRIORITY_WEIGHT_MAX, PRIORITY_WEIGHT_MIN, QUEUE_MAX, QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../src/shared/limits'
 import { readSource } from './support/read-source'
 
-const COMMAND_SOURCE = 'src/server/infrastructure/console-command.ts'
 const FRENCH_TITLE = '# omk_access (français)'
 const ENGLISH_TITLE = '# omk_access\n'
 const NAME_PATTERN = /omk_access[._][a-z_]+/g
-const QUOTED_WORD = /'([a-z]+)'/g
 const CODE_BLOCK = /^```(\w*)\n([\s\S]*?)^```$/gm
 const SECOND_LEVEL_HEADING = /^## /gm
 const URL_HOST = /https?:\/\/([^/\s)`'"]+)/g
@@ -40,17 +38,11 @@ function namesInSources(): string[] {
     .flatMap((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8').match(NAME_PATTERN) ?? [])
 }
 
-function valuesOf(source: string, table: string): string[] {
-  const body = new RegExp(`const ${table} = \\{([^}]*)\\}`).exec(source)?.[1] ?? ''
-  return [...body.matchAll(QUOTED_WORD)].map((match) => match[1] ?? '')
-}
-
 function consoleCommands(): string[] {
-  const source = readSource(COMMAND_SOURCE)
-  return valuesOf(source, 'Subcommand').flatMap((name) => {
-    const actions = valuesOf(source, `${name.charAt(0).toUpperCase()}${name.slice(1)}Action`)
-    return [`${COMMAND_NAME} ${name}`, ...actions.map((action) => `${COMMAND_NAME} ${name} ${action}`)]
-  })
+  return Object.entries(CONSOLE_SUBCOMMANDS).flatMap(([subcommand, actions]) => [
+    `${COMMAND_NAME} ${subcommand}`,
+    ...actions.map((action) => `${COMMAND_NAME} ${subcommand} ${action}`),
+  ])
 }
 
 function codeBlocksOf(text: string): string[] {

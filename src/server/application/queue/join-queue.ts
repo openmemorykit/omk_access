@@ -35,21 +35,30 @@ interface Replacement {
   readonly text: string
 }
 
-function keepWaiting(context: QueueContext, waiting: WaitingJoin): QueueJoin {
-  const { ports, memory } = context
-  const { source, deferral, outcome, result, now } = waiting
+interface WaitingTexts {
+  readonly position: string
+  readonly replacement: Replacement | null
+}
+
+function textsAndLinesBeforeTheStateChanges(ports: QueuePorts, waiting: WaitingJoin): WaitingTexts {
+  const { source, outcome, result, now } = waiting
   const entry = waitingEntry(outcome, source)
-  const text = positionText(ports.translate, entry.levelName, { position: result.position, total: result.total, waitedMs: now - entry.joinedAt }, ports.config.extraMessage())
-  const replacement: Replacement | null = outcome.replaced === null ? null : { source: outcome.replaced, text: ports.translate(QueueText.Replaced) }
+  const waited = { position: result.position, total: result.total, waitedMs: now - entry.joinedAt }
+  const position = positionText(ports.translate, entry.levelName, waited, ports.config.extraMessage())
+  const replacement = outcome.replaced === null ? null : { source: outcome.replaced, text: ports.translate(QueueText.Replaced) }
   ports.log.waiting(entry.playerName, result.position, result.total, entry.returning)
   if (replacement !== null) ports.log.replaced(entry.playerName)
+  return { position, replacement }
+}
+
+function keepWaiting(context: QueueContext, waiting: WaitingJoin): QueueJoin {
+  const { ports, memory } = context
+  const { source, deferral, outcome, result } = waiting
+  const texts = textsAndLinesBeforeTheStateChanges(ports, waiting)
   memory.replaceState(outcome.state)
-  if (replacement !== null) finishDeferral(memory.takeDeferral(replacement.source), replacement.text)
-  if (!callDeferral(() => deferral.update(text))) {
-    memory.forgetSource(source)
-    return result
-  }
-  memory.holdDeferral(source, deferral)
+  if (texts.replacement !== null) finishDeferral(memory.takeDeferral(texts.replacement.source), texts.replacement.text)
+  if (callDeferral(() => deferral.update(texts.position))) memory.holdDeferral(source, deferral)
+  else memory.forgetSource(source)
   return result
 }
 

@@ -1,4 +1,5 @@
 import type { ClientEvents } from '@openmemorykit/core/shared'
+import { errorText } from '../application/error-text'
 import { AnswerOutcome, type AccessServer } from '../application/ports'
 import { ACCESS_EVENT_SCHEMAS, AccessEvent, REQUEST_ID_MAX, REQUEST_TIMEOUT_MS, type AccessRequest, type AccessResponse } from '../../shared'
 
@@ -35,7 +36,7 @@ export function createAccessServer({ events, timer, firstNumber = FIRST_REQUEST_
 
   return {
     request: (request) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         const requestId = takeNumber()
         const cancelTimeout = timer.after(REQUEST_TIMEOUT_MS, () => {
           waiting.delete(requestId)
@@ -45,7 +46,13 @@ export function createAccessServer({ events, timer, firstNumber = FIRST_REQUEST_
           cancelTimeout()
           resolve(answer)
         })
-        events.emitToServer(AccessEvent.Request, { ...request, requestId } as AccessRequest)
+        try {
+          events.emitToServer(AccessEvent.Request, { ...request, requestId } as AccessRequest)
+        } catch (error) {
+          waiting.delete(requestId)
+          cancelTimeout()
+          reject(error instanceof Error ? error : new Error(errorText(error)))
+        }
       }),
   }
 }

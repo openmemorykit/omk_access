@@ -27,6 +27,8 @@ export const GateEvent = {
 
 type LineParams = Record<string, string | number>
 
+export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
+
 interface Gate {
   readonly services: () => GateServices | null
   readonly print: (line: string) => void
@@ -51,8 +53,8 @@ export function createConnectionGate(services: () => GateServices | null, print:
 
 function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: unknown, deferrals: ConnectionDeferrals) => void {
   return (name, _setKickReason, deferrals) => {
-    const connectingSource = Number(source)
-    const connection: Connection = { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
+    const connection = openConnection(gate, name, deferrals)
+    if (connection === null) return
     try {
       deferrals.defer()
     } catch (error) {
@@ -61,6 +63,35 @@ function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: unknown,
     }
     setImmediate(() => admitOnNextTurn(gate, connection))
   }
+}
+
+function openConnection(gate: Gate, name: unknown, deferrals: ConnectionDeferrals): Connection | null {
+  try {
+    const connectingSource = Number(source)
+    return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
+  } catch (error) {
+    refuseUnopenedConnection(gate, deferrals, error)
+    return null
+  }
+}
+
+function refuseUnopenedConnection(gate: Gate, deferrals: ConnectionDeferrals, error: unknown): void {
+  const current = currentServices(gate, GateEvent.PlayerConnecting)
+  reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
+  const refuse = (): void => {
+    try {
+      deferrals.done(unavailableText(current))
+    } catch (refusalError) {
+      reportEventFailure(gate, current, GateEvent.PlayerConnecting, refusalError)
+    }
+  }
+  try {
+    deferrals.defer()
+  } catch {
+    refuse()
+    return
+  }
+  setImmediate(refuse)
 }
 
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
@@ -126,7 +157,7 @@ function attempt(gate: Gate, current: GateServices | null, connection: Connectio
 }
 
 function reportFailure(gate: Gate, current: GateServices | null, connection: Connection, error: unknown): void {
-  report(gate, current, 'gate.failed', { playerName: connection.playerName, error: String(error) })
+  report(gate, current, 'gate.failed', { playerName: connection.playerName, error: errorText(error) })
 }
 
 function registerQueueEvents(gate: Gate): void {
@@ -157,7 +188,7 @@ function relayToQueue(gate: Gate, event: string, action: (current: GateServices)
   try {
     action(current)
   } catch (error) {
-    report(gate, current, 'gate.eventFailed', { event, error: String(error) })
+    reportEventFailure(gate, current, event, error)
   }
 }
 
@@ -165,8 +196,20 @@ function currentServices(gate: Gate, event: string): GateServices | null {
   try {
     return gate.services()
   } catch (error) {
-    report(gate, null, 'gate.eventFailed', { event, error: String(error) })
+    reportEventFailure(gate, null, event, error)
     return null
+  }
+}
+
+function reportEventFailure(gate: Gate, current: GateServices | null, event: string, error: unknown): void {
+  report(gate, current, 'gate.eventFailed', { event, error: errorText(error) })
+}
+
+function errorText(error: unknown): string {
+  try {
+    return String(error)
+  } catch {
+    return UNREADABLE_ERROR
   }
 }
 
