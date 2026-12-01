@@ -9,7 +9,7 @@ import { ActorKind, StorageStatus, type Actor, type PlayerIdentity, type Transla
 import { identifierToFind } from '../application/identifier-input'
 import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
-import { createLineWriter, type Values } from './console-log'
+import { createLineWriter, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 

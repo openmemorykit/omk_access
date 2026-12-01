@@ -8,7 +8,7 @@ import { LEVELS, LICENSE_IDENTIFIER, OTHER_LICENSE, THIRD_LICENSE, fakePorts, re
 import { createQueueHarness, joinAs, serverFull, type QueueHarness } from '../../support/fake-queue-ports'
 import { translateEnglish } from '../../support/translate'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 
 type Handler = (source: number, args: string[]) => void
 

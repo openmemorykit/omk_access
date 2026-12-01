@@ -4,28 +4,11 @@ import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
 import { errorText } from './error-text'
+import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 
-export type Print = (line: string) => void
-
-const LINE_MAX_LENGTH = 400
-const SPACE_RUNS = / {2,}/g
-const VALUE_MAX_LENGTH = 100
 const STORAGE_FAILURE_MAX_LENGTH = 200
-
-export type Values = Readonly<Record<string, string | number>>
-
-function isText(value: string | number): value is string {
-  return typeof value === 'string'
-}
-
-export function createLineWriter(print: Print, translate: Translate, valueMaxLength = VALUE_MAX_LENGTH): (key: MessageKey, values?: Values) => void {
-  return (key, values = {}) => {
-    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isText(value) ? printableText(value, valueMaxLength) : value]))
-    print(printableText(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
-  }
-}
 
 function actorText(translate: Translate, actor: Actor): string {
   if (actor.kind === ActorKind.Console) return translate('log.actor.console')

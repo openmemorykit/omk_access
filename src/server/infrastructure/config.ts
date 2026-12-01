@@ -1,10 +1,11 @@
-import { convarChoice, convarInteger, readConvar, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
+import { convarChoice, convarInteger, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
 import type { GenericSchema } from 'valibot'
 import { AcceptedKind, DEFAULT_ACCEPTED_KINDS } from '../../shared/accepted-kinds'
 import { QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../../shared/limits'
 import type { AccessConfig } from '../application/ports'
 import type { QueueConfig } from '../application/queue/ports'
 import { parsePriorityLevels } from '../domain/priority-levels'
+import { Locale } from './locale'
 import { printableText } from './safe-printable'
 
 export const Convar = {
@@ -16,9 +17,6 @@ export const Convar = {
   QueueMessage: 'omk_access_queue_message',
   ReconnectGrace: 'omk_access_reconnect_grace',
 } as const
-
-export const Locale = { English: 'en', French: 'fr' } as const
-export type Locale = ValueOf<typeof Locale>
 
 export interface ConfigWarnings {
   invalidValue(name: string, raw: string): void

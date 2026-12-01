@@ -3,7 +3,7 @@ import french from '../../../locales/fr.json'
 import type { MessageKey } from '../../shared/message-key'
 import type { Translate } from '../application/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
-import { Locale } from './config'
+import { Locale } from './locale'
 import { printableText } from './safe-printable'
 
 type Texts = Readonly<Record<MessageKey, string>>
