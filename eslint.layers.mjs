@@ -37,7 +37,7 @@ const sharedLayer = restrictImports(['src/shared/**/*.ts'], {
   paths: [SDK],
 }, 'Shared reste pur et ne dépend d\'aucune couche.')
 
-const noNativesOutsideInfrastructure = {
+const noBrowserGlobalsOutsideInfrastructure = {
   files: ['src/**/*.ts'],
   ignores: ['src/**/main.ts', 'src/**/infrastructure/**'],
   rules: { 'no-restricted-globals': ['error', ...BROWSER_GLOBALS.map((name) => ({ name, message: `${name} est absent du V8 du jeu côté client.` }))] },
@@ -51,7 +51,7 @@ export const CLOCK_FILE = 'src/server/infrastructure/clock.ts'
 export const layerConfigs = [
   sharedLayer,
   ...SIDES.flatMap(sideConfigs),
-  noNativesOutsideInfrastructure,
+  noBrowserGlobalsOutsideInfrastructure,
   { files: ['**/*.ts'], rules: { 'no-restricted-properties': ['error', DATE_NOW, PERFORMANCE_NOW] } },
   { files: [CLOCK_FILE], rules: { 'no-restricted-properties': ['error', PERFORMANCE_NOW] } },
 ]
