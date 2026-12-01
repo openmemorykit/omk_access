@@ -171,6 +171,7 @@ describe('whitelist', () => {
     ports.repository.loadFailure = new Error('unreadable')
     registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
     expect(run('whitelist on')).toEqual(['Error: Storage unavailable.'])
+    expect(run('whitelist list')).toEqual(['Error: Storage unavailable.'])
   })
 
   it('lists a page with the full identifiers, then the page line', () => {

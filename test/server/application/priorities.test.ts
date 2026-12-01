@@ -62,7 +62,7 @@ describe('setPriority', () => {
   it('keeps an allowed record when its level is cleared', () => {
     const { service } = serviceWith([recordOf(LICENSE_IDENTIFIER, { priority: 'vip' })])
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, null)).toMatchObject({ ok: true, value: { allowed: true, priority: null } })
-    expect(service.listPage(1).total).toBe(1)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 1 } })
   })
 
   it('answers notFound when clearing the level of an absent record', () => {

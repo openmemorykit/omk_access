@@ -149,9 +149,9 @@ export class FakeAccess implements AccessService {
     return succeed(undefined)
   }
 
-  listPage(page: number): ListPageData {
+  listPage(page: number): Result<ListPageData, typeof EntryError.Unavailable> {
     this.record('listPage', page)
-    return { ...EMPTY_LIST, page }
+    return succeed({ ...EMPTY_LIST, page })
   }
 
   setWhitelistEnabled(actor: Actor, enabled: boolean): Result<void, never> {

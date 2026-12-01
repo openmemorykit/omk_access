@@ -131,7 +131,9 @@ function removeFromWhitelist(session: Session): void {
 function listWhitelist(session: Session): void {
   const page = pageFrom(session)
   if (page === null) return session.sayUsage()
-  const view = session.access.listPage(page)
+  const listed = session.access.listPage(page)
+  if (!listed.ok) return session.sayError(listed.error)
+  const view = listed.value
   if (view.total === 0) return session.say('console.whitelist.empty')
   view.entries.forEach(({ identifier, label }) => { session.say('console.whitelist.line', { identifier, label }) })
   session.say('console.whitelist.page', { page: view.page, pageCount: view.pageCount, total: view.total })

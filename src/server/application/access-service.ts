@@ -23,7 +23,7 @@ export interface AccessService {
   addEntry(actor: Actor, identifier: string, label: string): Result<EntryView, EntryError>
   removeEntry(actor: Actor, identifier: string): Result<EntryView | null, RemoveEntryError>
   removeRecord(actor: Actor, identifier: string): Result<void, RemoveRecordError>
-  listPage(page: number): ListPageData
+  listPage(page: number): Result<ListPageData, typeof EntryError.Unavailable>
   setWhitelistEnabled(actor: Actor, enabled: boolean): Result<void, SetWhitelistEnabledError>
   recentRefusals(): readonly RefusalView[]
   priorityPage(page: number): PriorityPageData

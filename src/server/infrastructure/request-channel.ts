@@ -58,7 +58,7 @@ function answerOf<Value>(result: Result<Value, EntryError>, dataOf: (value: Valu
 
 function createRoutes({ access, queue }: ChannelDependencies): Routes {
   return {
-    [RequestKind.ListPage]: (request) => done({ kind: RequestKind.ListPage, page: access.listPage(request.page), levels: access.levels() }),
+    [RequestKind.ListPage]: (request) => answerOf(access.listPage(request.page), (page) => ({ kind: RequestKind.ListPage, page, levels: access.levels() })),
     [RequestKind.AddEntry]: (request, actor) => answerOf(access.addEntry(actor, request.identifier, printable(request.label)), (entry) => ({ kind: RequestKind.AddEntry, entry, levels: access.levels() })),
     [RequestKind.RemoveEntry]: (request, actor) => answerOf(access.removeEntry(actor, request.identifier), (entry) => ({ kind: RequestKind.RemoveEntry, entry, levels: access.levels() })),
     [RequestKind.SetWhitelistEnabled]: (request, actor) => answerOf(access.setWhitelistEnabled(actor, request.enabled), () => ({ kind: RequestKind.SetWhitelistEnabled, enabled: request.enabled })),

@@ -26,7 +26,7 @@ describe('addEntry', () => {
       record: { identifier: LICENSE_IDENTIFIER, label: 'Sam', allowed: true, priority: null, addedBy: 'Admin', addedAt: START },
     }])
     expect(ports.log.changes()).toEqual([{ actor: ADMIN, change: { kind: ChangeKind.Added, identifier: LICENSE_IDENTIFIER } }])
-    expect(service.listPage(1).total).toBe(1)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 1 } })
   })
 
   it('names the console as author of a record it adds', () => {
@@ -81,7 +81,7 @@ describe('addEntry', () => {
     const { service, ports } = serviceWith([])
     ports.repository.failWrites = true
     expect(service.addEntry(ADMIN, LICENSE_IDENTIFIER, '')).toEqual({ ok: false, error: EntryError.Unavailable })
-    expect(service.listPage(1).total).toBe(0)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 0 } })
     expect(ports.log.lines.map((line) => line.kind)).toEqual([LogLineKind.StorageFailure])
   })
 
@@ -103,7 +103,7 @@ describe('removeEntry', () => {
     const result = service.removeEntry(ADMIN, LICENSE_IDENTIFIER)
     expect(result).toEqual({ ok: true, value: { identifier: LICENSE_IDENTIFIER, label: 'Alex', addedAt: START, online: false, allowed: false, priority: 'vip' } })
     expect(ports.repository.calls).toEqual([{ kind: RepositoryCallKind.SaveRecord, record: recordOf(LICENSE_IDENTIFIER, { priority: 'vip', allowed: false }) }])
-    expect(service.listPage(1).total).toBe(0)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 0 } })
     expect(service.priorityPage(1).total).toBe(1)
     expect(ports.log.changes()).toEqual([{ actor: ADMIN, change: { kind: ChangeKind.Removed, identifier: LICENSE_IDENTIFIER } }])
   })
@@ -130,7 +130,7 @@ describe('removeEntry', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER)])
     ports.repository.failWrites = true
     expect(service.removeEntry(ADMIN, LICENSE_IDENTIFIER)).toEqual({ ok: false, error: EntryError.Unavailable })
-    expect(service.listPage(1).total).toBe(1)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 1 } })
     expect(unavailableService().service.removeEntry(ADMIN, LICENSE_IDENTIFIER)).toEqual({ ok: false, error: EntryError.Unavailable })
   })
 })
