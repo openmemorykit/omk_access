@@ -141,14 +141,14 @@ describe('tools/export-build: links', () => {
   })
 
   it('refuses a destination that is a link, even to a harmless folder', () => {
-    expect(() => exportBuild(project(), linkTo(destination()))).toThrow('lien symbolique')
+    expect(() => exportBuild(project(), linkTo(destination()))).toThrow('is a symbolic link')
   })
 
   it('refuses a destination whose resource folder is a link, and does not write through it', () => {
     const target = destination()
     const elsewhere = destination()
     symlinkSync(elsewhere, join(target, FOLDER))
-    expect(() => exportBuild(project(), target)).toThrow('lien symbolique')
+    expect(() => exportBuild(project(), target)).toThrow('is a symbolic link')
     expect(readdirSync(elsewhere)).toEqual([])
   })
 
