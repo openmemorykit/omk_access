@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Convar, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
 import { Locale } from '../../../src/server/infrastructure/locale'
+import { StorageKind } from '../../../src/server/infrastructure/storage-kind'
 import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
 import { RecordingWarnings, createFakeConvars, type FakeConvars } from '../../support/fake-fivem-config'
 
@@ -170,5 +171,26 @@ describe('readLocale', () => {
     const warnings = new RecordingWarnings()
     expect(readLocale(createFakeConvars({ [Convar.Locale]: 'de' }).source, warnings)).toBe(Locale.English)
     expect(warnings.lines).toEqual([`invalid ${Convar.Locale} de`])
+  })
+})
+
+describe('config: storage kind', () => {
+  it.each([
+    ['absent', {}],
+    ['kvp', { [Convar.Storage]: 'kvp' }],
+  ])('uses the KVP when the convar is %s, without a line', (_case, convars) => {
+    const { config, warnings } = configOf(convars)
+    expect(config.storageKind()).toBe(StorageKind.Kvp)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('uses MySQL when the convar says mysql', () => {
+    expect(configOf({ [Convar.Storage]: 'mysql' }).config.storageKind()).toBe(StorageKind.Mysql)
+  })
+
+  it('falls back to the KVP with one line for an unknown value', () => {
+    const { config, warnings } = configOf({ [Convar.Storage]: 'MySQL8' })
+    expect(config.storageKind()).toBe(StorageKind.Kvp)
+    expect(warnings.lines).toEqual(['storage MySQL8'])
   })
 })

@@ -81,6 +81,7 @@ describe('status', () => {
       levels: LEVELS,
       storage: 'ready',
       lastDecisions: [{ kind: AdmissionKind.Admitted, matched: OTHER_LICENSE }],
+      pendingWrites: 0,
     })
   })
 

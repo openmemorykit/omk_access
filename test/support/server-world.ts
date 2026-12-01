@@ -38,7 +38,7 @@ export interface ServerWorld {
   failAdapters: boolean
   adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
-  compose(): void
+  compose(): Promise<void>
   connect(source: number, identifiers: readonly string[], name?: string): Promise<FakeFivemDeferrals>
   join(temporarySource: number, source: number): void
   leave(source: number): void
@@ -97,22 +97,25 @@ export function createServerWorld(): ServerWorld {
   return Object.assign(world, {
     bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses,
     gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
-    compose: () => composeServer({
-      print: (line: string) => void printed.push(line),
-      createAdapters: () => {
-        gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
-        if (world.failAdapters) throw world.adapterFailure
-        return {
-          convars: { read: (name: string) => convars.get(name) ?? null },
-          store: createFivemKvpStore(),
-          sql,
-          transport: bus.server(),
-          ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
-          timer,
-          clock,
-        }
-      },
-    }),
+    async compose(): Promise<void> {
+      composeServer({
+        print: (line: string) => void printed.push(line),
+        createAdapters: () => {
+          gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
+          if (world.failAdapters) throw world.adapterFailure
+          return {
+            convars: { read: (name: string) => convars.get(name) ?? null },
+            store: createFivemKvpStore(),
+            sql,
+            transport: bus.server(),
+            ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
+            timer,
+            clock,
+          }
+        },
+      })
+      await nextTurn()
+    },
     async connect(source: number, identifiers: readonly string[], name = `Player ${source}`): Promise<FakeFivemDeferrals> {
       players.set(source, { name, identifiers, connecting: true })
       const deferrals = new FakeFivemDeferrals()

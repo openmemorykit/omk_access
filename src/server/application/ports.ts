@@ -74,6 +74,12 @@ export interface AccessLog {
   repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
+  storageWait(): void
+  storageRetry(error: unknown, delayMs: number): void
+  storageSlow(): void
+  storageCopyNeeded(): void
+  storagePendingAtStop(count: number): void
+  storageFrozen(): void
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const
@@ -87,6 +93,7 @@ export interface StatusView {
   readonly levels: readonly PriorityLevel[]
   readonly storage: StorageStatus
   readonly lastDecisions: readonly AdmissionDecision[]
+  readonly pendingWrites: number
 }
 
 export interface AccessPorts {
@@ -97,6 +104,7 @@ export interface AccessPorts {
   readonly queueSwitch: QueueSwitch
   readonly log: AccessLog
   readonly clock: Clock
+  readonly writeBacklog: WriteBacklog
 }
 
 export type SqlValue = string | number | boolean | null
@@ -123,6 +131,10 @@ export class SqlCallTimeout extends Error {
   constructor(readonly lateOutcome: Promise<SqlLateOutcome>) {
     super(SQL_CALL_TIMEOUT_MESSAGE)
   }
+}
+
+export interface WriteBacklog {
+  pendingWrites(): number
 }
 
 export interface Timer {

@@ -7,6 +7,7 @@ import type { QueueConfig } from '../application/queue/ports'
 import { parsePriorityLevels } from '../domain/priority-levels'
 import { Locale } from './locale'
 import { printableText } from './safe-printable'
+import { StorageKind } from './storage-kind'
 
 export const Convar = {
   Identifiers: 'omk_access_identifiers',
@@ -16,15 +17,21 @@ export const Convar = {
   QueueSlots: 'omk_access_queue_slots',
   QueueMessage: 'omk_access_queue_message',
   ReconnectGrace: 'omk_access_reconnect_grace',
+  Storage: 'omk_access_storage',
 } as const
 
 export interface ConfigWarnings {
   invalidValue(name: string, raw: string): void
   priorityRejected(pair: string): void
   kindRejected(kind: string): void
+  unknownStorageKind(raw: string): void
 }
 
-export type Config = AccessConfig & QueueConfig
+export interface StorageConfig {
+  storageKind(): StorageKind
+}
+
+export type Config = AccessConfig & QueueConfig & StorageConfig
 
 const KIND_SEPARATOR = /[\s,]+/
 const MILLISECONDS_PER_SECOND = 1000
@@ -56,6 +63,12 @@ function isAcceptedKind(kind: string): kind is AcceptedKind {
 export function readLocale(source: ConvarSource, warnings: ConfigWarnings): Locale {
   const { value, warning } = readConvar<Locale>(source, Convar.Locale, convarChoice(Locale), Locale.English)
   if (warning !== null) warnings.invalidValue(warning.name, warning.raw)
+  return value
+}
+
+function readStorageKind(source: ConvarSource, warnings: ConfigWarnings): StorageKind {
+  const { value, warning } = readConvar<StorageKind>(source, Convar.Storage, convarChoice(StorageKind), StorageKind.Kvp)
+  if (warning !== null) warnings.unknownStorageKind(warning.raw)
   return value
 }
 
@@ -95,5 +108,6 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
     slots: () => readNumber<number | null>(Convar.QueueSlots, convarInteger(1, QUEUE_SLOTS_MAX), null),
     extraMessage: () => printableText(source.read(Convar.QueueMessage) ?? '').trim(),
     reconnectGraceMs: () => readNumber(Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
+    storageKind: () => readStorageKind(source, warnings),
   }
 }
