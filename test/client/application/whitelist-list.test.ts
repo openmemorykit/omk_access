@@ -4,7 +4,7 @@ import { AccessRadial, EntryError, PAGE_SIZE, RequestKind, WhitelistItem, Whitel
 import { entriesOf, entryNumber } from '../../support/client-fixtures'
 import { answerList, createHarness, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
-import { TIMEOUT, rejected } from '../../support/fake-server'
+import { FORBIDDEN, TIMEOUT, rejected } from '../../support/fake-server'
 
 async function started(options: Parameters<typeof answerList>[1] = {}): Promise<ReturnType<typeof createHarness>> {
   const harness = createHarness()
@@ -88,6 +88,15 @@ describe('the whitelist list', () => {
     ui.change(WhitelistPanel.List, WhitelistItem.Enabled, true)
     await settle()
     expect(notificationTitles(ui)).toEqual(['Storage unavailable.'])
+  })
+
+  it('closes everything on a forbidden toggle, and sends no update to the closed list', async () => {
+    const { ui, server } = await started()
+    server.answer(RequestKind.SetWhitelistEnabled, FORBIDDEN)
+    ui.change(WhitelistPanel.List, WhitelistItem.Enabled, false)
+    await settle()
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.List])
+    expect(ui.callsNamed('updatePanel')).toEqual([])
   })
 
   it('ignores a change on an item that is not the toggle', async () => {

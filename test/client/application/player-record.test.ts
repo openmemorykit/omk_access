@@ -148,6 +148,7 @@ describe('the player record', () => {
     await settle()
     expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.List])
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+    expect(ui.callsNamed('updatePanel')).toEqual([])
   })
 })
 

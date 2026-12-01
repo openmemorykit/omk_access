@@ -73,10 +73,11 @@ export class WhitelistList {
     if (itemId !== WhitelistItem.Enabled || typeof value !== 'boolean') return
     const { gateway, notifier, ui } = this.parts
     const reply = await gateway.callReportingFailures<typeof RequestKind.SetWhitelistEnabled>({ kind: RequestKind.SetWhitelistEnabled, enabled: value })
-    if (reply?.status === GatewayStatus.Data) {
+    if (reply.status === GatewayStatus.Closed) return
+    if (reply.status === GatewayStatus.Data) {
       this.view = { ...this.view, whitelistEnabled: reply.data.enabled }
       notifier.say(NotificationTone.Success, reply.data.enabled ? 'ui.notify.whitelistOn' : 'ui.notify.whitelistOff')
-    } else if (reply?.status === GatewayStatus.Rejected) {
+    } else if (reply.status === GatewayStatus.Rejected) {
       notifier.say(NotificationTone.Warning, reply.error === EntryError.Empty ? 'ui.notify.emptyWhitelist' : EntryErrorKey[reply.error])
     }
     ui.updatePanel(this.panel())

@@ -3,7 +3,7 @@ import { buildEntryPanel } from '../domain/entry-panel'
 import { EntryErrorKey } from '../domain/entry-errors'
 import { priorityOfOption } from '../domain/priority-options'
 import { EntryError, PriorityItem, RequestKind, WhitelistItem, WhitelistPanel, type EntryView, type MessageKey, type PriorityLevel } from '../../shared'
-import { GatewayStatus, type AccessGateway, type DataReply, type RejectedReply } from './access-gateway'
+import { GatewayStatus, type AccessGateway, type GatewayReply } from './access-gateway'
 import type { Notifier } from './notifier'
 import type { AccessUi, Translate } from './ports'
 
@@ -25,7 +25,7 @@ interface RecordView {
 }
 
 type EntryKinds = typeof RequestKind.AddEntry | typeof RequestKind.RemoveEntry | typeof RequestKind.SetPriority
-type EntryReply = DataReply<EntryKinds> | RejectedReply | undefined
+type EntryReply = GatewayReply<EntryKinds>
 
 export class PlayerRecord {
   constructor(private readonly parts: PlayerRecordParts) {}
@@ -77,8 +77,9 @@ class RecordScreen {
 
   private async apply(reply: EntryReply, successKey: MessageKey): Promise<void> {
     const { ui, notifier } = this.parts
-    if (reply?.status !== GatewayStatus.Data) {
-      if (reply !== undefined) this.reportRejection(reply.error)
+    if (reply.status === GatewayStatus.Closed) return
+    if (reply.status !== GatewayStatus.Data) {
+      if (reply.status === GatewayStatus.Rejected) this.reportRejection(reply.error)
       return this.redraw()
     }
     notifier.say(NotificationTone.Success, successKey)
@@ -111,8 +112,8 @@ class RecordScreen {
     const { ui, gateway, notifier } = this.parts
     if (!(await ui.confirm(this.confirmation()))) return
     const reply = await gateway.callReportingFailures<typeof RequestKind.RemoveRecord>({ kind: RequestKind.RemoveRecord, identifier: this.view.entry.identifier })
-    if (reply?.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
-    if (reply?.status !== GatewayStatus.Data) return
+    if (reply.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
+    if (reply.status !== GatewayStatus.Data) return
     ui.closePanel(WhitelistPanel.Entry)
     notifier.say(NotificationTone.Success, 'ui.notify.recordRemoved')
     await this.origin.refresh()
