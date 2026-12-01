@@ -134,6 +134,7 @@
   "log.queue.waitingReturning": "{player} waits in the queue, back at the front after a connection loss: {position} of {total}.",
   "log.queue.admitted": "{player} admitted from the queue after {wait}.",
   "log.queue.full": "{player} refused: the queue is full.",
+  "log.queue.fullRepeated": "Queue full again ×{count} in the last minute.",
   "log.queue.restarted": "Queue stopped: {count} waiting players sent back.",
   "log.queue.replaced": "{player} replaced an older connection of the same player.",
   "log.queue.refusedAtAdmission": "{player} refused at admission by the whitelist.",

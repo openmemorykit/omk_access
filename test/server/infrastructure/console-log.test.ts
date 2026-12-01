@@ -106,6 +106,7 @@ describe('queue log (I6)', () => {
     log.waiting('Alex', 3, 12, false)
     log.admitted('Alex', 260_000)
     log.full('Alex')
+    log.repeatedFull(7)
     log.restarted(4)
     log.replaced('Alex')
     log.refusedAtAdmission('Alex')
@@ -113,6 +114,7 @@ describe('queue log (I6)', () => {
       'Alex waits in the queue: 3 of 12.',
       'Alex admitted from the queue after 4 min 20 s.',
       'Alex refused: the queue is full.',
+      'Queue full again ×7 in the last minute.',
       'Queue stopped: 4 waiting players sent back.',
       'Alex replaced an older connection of the same player.',
       'Alex refused at admission by the whitelist.',

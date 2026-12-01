@@ -101,6 +101,7 @@ export function createQueueLog(print: Print, translate: Translate): QueueLog {
       write('log.queue.admitted', { player: playerName, wait: formatDuration(translate, waitedMs) })
     },
     full: (playerName) => { write('log.queue.full', { player: playerName }) },
+    repeatedFull: (count) => { write('log.queue.fullRepeated', { count }) },
     restarted: (count) => { write('log.queue.restarted', { count }) },
     replaced: (playerName) => { write('log.queue.replaced', { player: playerName }) },
     refusedAtAdmission: (playerName) => { write('log.queue.refusedAtAdmission', { player: playerName }) },

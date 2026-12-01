@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AdmissionKind, type AdmissionDecision } from '../../../../src/server/domain/admission-decision'
 import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
-import { createQueueHarness, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, createQueueHarness, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 
@@ -26,7 +26,7 @@ describe('whitelist checked again at admission (I3)', () => {
     harness.clock.advance(12_000)
     openOnePlace()
     harness.ticker.fire()
-    expect(waiting.deferral.dones()).toEqual([{ kind: 'done', text: undefined, argumentCount: 0 }])
+    expect(waiting.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: undefined, argumentCount: 0 }])
     expect(harness.log.lines).toContainEqual(['admitted', 'Alex', 12_000])
     expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 1 })
   })
@@ -40,7 +40,7 @@ describe('whitelist checked again at admission (I3)', () => {
     harness.recheck.decisions.set(1, decision)
     openOnePlace()
     harness.ticker.fire()
-    expect(refused.deferral.dones()).toEqual([{ kind: 'done', text: `refusal:${decision.kind}`, argumentCount: 1 }])
+    expect(refused.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: `refusal:${decision.kind}`, argumentCount: 1 }])
     expect(harness.log.lines).toContainEqual(['refusedAtAdmission', 'Alex'])
     expect(harness.service.status()).toMatchObject({ waiting: 1, admitting: 0 })
     expect(next.deferral.dones()).toEqual([])
@@ -53,7 +53,7 @@ describe('whitelist checked again at admission (I3)', () => {
     harness.recheck.failing = true
     openOnePlace()
     harness.ticker.fire()
-    expect(waiting.deferral.dones()).toEqual([{ kind: 'done', text: `refusal:${AdmissionKind.Unavailable}`, argumentCount: 1 }])
+    expect(waiting.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: `refusal:${AdmissionKind.Unavailable}`, argumentCount: 1 }])
     expect(harness.service.status().admitting).toBe(0)
   })
 
@@ -67,7 +67,7 @@ describe('whitelist checked again at admission (I3)', () => {
     expect(harness.service.status()).toMatchObject({ waiting: 1, admitting: 0 })
     harness.recheck.refusalFailing = false
     harness.ticker.fire()
-    expect(waiting.deferral.dones()).toEqual([{ kind: 'done', text: `refusal:${AdmissionKind.Unavailable}`, argumentCount: 1 }])
+    expect(waiting.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: `refusal:${AdmissionKind.Unavailable}`, argumentCount: 1 }])
   })
 
   it('ends every admitted connection before writing the log lines', () => {

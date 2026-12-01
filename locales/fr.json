@@ -134,6 +134,7 @@
   "log.queue.waitingReturning": "{player} attend dans la file, revenu en tête après une perte de connexion : {position} sur {total}.",
   "log.queue.admitted": "{player} admis depuis la file après {wait}.",
   "log.queue.full": "{player} refusé : la file est pleine.",
+  "log.queue.fullRepeated": "File pleine encore ×{count} dans la dernière minute.",
   "log.queue.restarted": "File arrêtée : {count} joueurs en attente renvoyés.",
   "log.queue.replaced": "{player} remplace une ancienne connexion du même joueur.",
   "log.queue.refusedAtAdmission": "{player} refusé à l'admission par la liste blanche.",
