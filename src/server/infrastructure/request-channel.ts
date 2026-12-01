@@ -89,9 +89,9 @@ function createRequestLimiter(clock: Clock): { allows(source: number): boolean, 
   }
 }
 
-function printSafely(print: (line: string) => void, line: string): void {
+function printSafely(print: (line: string) => void, lineOf: () => string): void {
   try {
-    print(printable(line))
+    print(printable(lineOf()))
   } catch {
     return
   }
@@ -120,11 +120,11 @@ export function createRequestChannel(dependencies: ChannelDependencies): void {
   const allowsThrottleLine = createOperationLimiter(clock)
   const events = createServerEvents(ACCESS_EVENT_SCHEMAS, transport, createRejectionLog(print, clock))
   const reportFailure = (request: AccessRequest, source: number, error: unknown): void => {
-    printSafely(print, translate('channel.failed', { kind: request.kind, source, error: String(error) }))
+    printSafely(print, () => translate('channel.failed', { kind: request.kind, source, error: String(error) }))
   }
   const answer = (request: AccessRequest, source: number): AccessResponse => {
     if (!limiter.allows(source)) {
-      if (allowsThrottleLine(String(source))) printSafely(print, translate('channel.throttled', { source }))
+      if (allowsThrottleLine(String(source))) printSafely(print, () => translate('channel.throttled', { source }))
       return { requestId: request.requestId, outcome: Outcome.Throttled }
     }
     try {
