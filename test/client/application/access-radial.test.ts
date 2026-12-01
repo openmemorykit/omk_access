@@ -87,7 +87,6 @@ describe('the radial entry and the admin status', () => {
     ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
     server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: true, levels: LEVELS })
     await client.start()
-    server.answerDone(RequestKind.QueuePage, { kind: RequestKind.QueuePage, view: { enabled: false, capacity: 1, occupied: 0, page: 1, pageCount: 1, total: 0, waiting: [] } })
     server.answer(RequestKind.QueuePage, FORBIDDEN)
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
     await settle()

@@ -19,8 +19,9 @@ function priorityCycle(entry: EntryView, levels: readonly PriorityLevel[], trans
 }
 
 function unknownLevelRows(entry: EntryView, levels: readonly PriorityLevel[], translate: Translate): Item[] {
-  const unknown = entry.priority !== null && !levels.some((level) => level.name === entry.priority)
-  return unknown ? [sectionRow(SectionId.PriorityUnknownLevel, translate('ui.entry.unknownLevel', { level: entry.priority ?? '' }))] : []
+  const { priority } = entry
+  if (priority === null || levels.some((level) => level.name === priority)) return []
+  return [sectionRow(SectionId.PriorityUnknownLevel, translate('ui.entry.unknownLevel', { level: priority }))]
 }
 
 export function buildEntryPanel(entry: EntryView, levels: readonly PriorityLevel[], translate: Translate): MenuPanel {

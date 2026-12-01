@@ -1,6 +1,6 @@
 import { RequestKind } from '../../shared'
 import type { AccessRadialEntry } from './access-radial'
-import { AnswerOutcome, type AccessLog, type AccessServer } from './ports'
+import { AnswerOutcome, type ClientLog, type AccessServer } from './ports'
 
 export const RadialState = { Added: 'added', Refused: 'refused', NotAdmin: 'notAdmin', Unanswered: 'unanswered' } as const
 export type RadialState = (typeof RadialState)[keyof typeof RadialState]
@@ -8,7 +8,7 @@ export type RadialState = (typeof RadialState)[keyof typeof RadialState]
 export interface AdminStatusParts {
   readonly server: AccessServer
   readonly radial: Pick<AccessRadialEntry, 'add'>
-  readonly log: AccessLog
+  readonly log: ClientLog
 }
 
 export class AdminStatus {

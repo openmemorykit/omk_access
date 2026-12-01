@@ -48,7 +48,7 @@ describe('the priorities list', () => {
     expect(lastPanel(ui, 'pushMenu').id).toBe(WhitelistPanel.Entry)
   })
 
-  it('opens nothing when the server does not answer, and does not open the record after the form closes', async () => {
+  it('opens nothing when the server does not answer', async () => {
     const harness = await startAdmin()
     harness.server.answer(RequestKind.PriorityPage, TIMEOUT)
     harness.ui.selectRadial(AccessRadial.Main, AccessRadial.Priorities)

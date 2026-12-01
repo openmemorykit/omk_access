@@ -1,18 +1,20 @@
 import type { PriorityLevel } from '../../shared'
 import type { Translate } from './translate'
 
-export const PriorityOption = { None: 'priority.none', LevelPrefix: 'priority.level.' } as const
+export const PriorityOption = { None: 'priority.none' } as const
+
+const LEVEL_OPTION_PREFIX = 'priority.level.'
 
 export interface CycleOption {
   readonly id: string
   readonly label: string
 }
 
-export const optionIdOf = (levelName: string): string => `${PriorityOption.LevelPrefix}${levelName}`
+export const optionIdOf = (levelName: string): string => `${LEVEL_OPTION_PREFIX}${levelName}`
 
 export function priorityOfOption(optionId: string): string | null | undefined {
   if (optionId === PriorityOption.None) return null
-  const name = optionId.startsWith(PriorityOption.LevelPrefix) ? optionId.slice(PriorityOption.LevelPrefix.length) : ''
+  const name = optionId.startsWith(LEVEL_OPTION_PREFIX) ? optionId.slice(LEVEL_OPTION_PREFIX.length) : ''
   return name.length === 0 ? undefined : name
 }
 
