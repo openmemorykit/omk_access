@@ -32,6 +32,7 @@ export interface ServerWorld {
   readonly responses: Map<number, AccessResponse[]>
   failCommandRegistration: boolean
   failAdapters: boolean
+  adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
   compose(): void
   connect(source: number, identifiers: readonly string[], name?: string): Promise<FakeFivemDeferrals>
@@ -69,7 +70,11 @@ export function createServerWorld(): ServerWorld {
   const consoleLines: string[] = []
   const responses = new Map<number, AccessResponse[]>()
   let command: CommandHandler | null = null
-  const world = { failCommandRegistration: false, failAdapters: false }
+  const world: { failCommandRegistration: boolean, failAdapters: boolean, adapterFailure: unknown } = {
+    failCommandRegistration: false,
+    failAdapters: false,
+    adapterFailure: new Error('adapters unavailable'),
+  }
   let gateRegisteredWhenAdaptersBuilt: boolean | null = null
   const playerNatives = installPlayerNatives(players)
   const logSpy = vi.spyOn(console, 'log').mockImplementation((line: string) => void consoleLines.push(line))
@@ -90,7 +95,7 @@ export function createServerWorld(): ServerWorld {
       print: (line: string) => void printed.push(line),
       createAdapters: () => {
         gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
-        if (world.failAdapters) throw new Error('adapters unavailable')
+        if (world.failAdapters) throw world.adapterFailure
         return {
           convars: { read: (name: string) => convars.get(name) ?? null },
           store: createFivemKvpStore(),

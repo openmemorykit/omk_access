@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
+import { UNREADABLE_ERROR } from '../../src/server/infrastructure/error-text'
+import { UNAVAILABLE_FALLBACK } from '../../src/server/infrastructure/translate'
 import { FivemCallKind, type FakeFivemDeferrals } from '../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createServerWorld, type ServerWorld } from '../support/server-world'
@@ -15,6 +18,8 @@ afterEach(() => world.restore())
 
 const ADMIN_SOURCE = 9
 const SEATED = `license:${'11aa'.repeat(10)}`
+
+const whitelistRefusalOf = (identifier: string): string => english['refusal.whitelist'].replace('{identifier}', identifier)
 
 function doneOf(deferrals: FakeFivemDeferrals): readonly (string | undefined)[] | null {
   const done = deferrals.dones()[0]
@@ -50,17 +55,23 @@ describe('server composition: the barrier first', () => {
     expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: adapters unavailable`])
     const refused = await world.connect(1, [LICENSE_IDENTIFIER])
     expect(refused.dones()).toHaveLength(1)
-    expect(doneOf(refused)?.[0]).toContain('unavailable')
+    expect(doneOf(refused)).toEqual([UNAVAILABLE_FALLBACK])
+  })
+
+  it('still writes its line when the adapter failure cannot be turned into text', () => {
+    world.failAdapters = true
+    world.adapterFailure = Object.create(null)
+    expect(() => world.compose()).not.toThrow()
+    expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: ${UNREADABLE_ERROR}`])
   })
 
   it('refuses a connection, with one line, when the composition throws, unless the player has the bypass right', async () => {
     world.failCommandRegistration = true
     world.compose()
-    expect(world.printed).toHaveLength(1)
-    expect(world.printed[0]).toContain(COMPOSITION_FAILED_LINE)
+    expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: RegisterCommand is unavailable`])
     const refused = await world.connect(1, [LICENSE_IDENTIFIER])
     expect(refused.dones()).toHaveLength(1)
-    expect(doneOf(refused)?.[0]).toContain('unavailable')
+    expect(doneOf(refused)).toEqual([UNAVAILABLE_FALLBACK])
     world.events.aces.set(2, new Set(['omk_access.bypass']))
     const bypassing = await world.connect(2, [OTHER_LICENSE])
     expect(doneOf(bypassing)).toEqual([])
@@ -124,7 +135,7 @@ describe('server composition: the queue', () => {
     world.leave(1001)
     world.tick()
     world.tick()
-    expect(doneOf(removed)?.[0]).toContain('whitelist')
+    expect(doneOf(removed)).toEqual([whitelistRefusalOf(LICENSE_IDENTIFIER)])
     expect(doneOf(next)).toEqual([])
   })
 
@@ -136,7 +147,7 @@ describe('server composition: the queue', () => {
     world.console('whitelist on')
     world.leave(1001)
     world.tick()
-    expect(doneOf(waiting)?.[0]).toContain('whitelist')
+    expect(doneOf(waiting)).toEqual([whitelistRefusalOf(LICENSE_IDENTIFIER)])
   })
 
   it('lets a waiting player who got a level from the console pass first at the next tick (D26)', async () => {

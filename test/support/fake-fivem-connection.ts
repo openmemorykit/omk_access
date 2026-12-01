@@ -8,7 +8,7 @@ import { AdmissionKind, type AdmissionDecision } from '../../src/server/domain/a
 import { QueueJoinKind, type QueueJoin } from '../../src/server/domain/queue/join'
 import { fail, succeed, type Result } from '../../src/server/domain/results'
 import type { ConnectionDeferrals } from '../../src/server/infrastructure/one-shot-deferral'
-import type { EntryError, EntryView, ListPageData, MessageKey, PriorityLevel, PriorityPageData, QueueView, RefusalView } from '../../src/shared'
+import type { EntryError, RecordView, ListPageData, MessageKey, PriorityLevel, PriorityPageData, QueueView, RefusalView } from '../../src/shared'
 
 export interface TranslatedText {
   readonly key: MessageKey
@@ -118,7 +118,7 @@ export interface AccessCall {
 const EMPTY_LIST: ListPageData = { whitelistEnabled: true, page: 1, pageCount: 1, total: 0, entries: [] }
 const EMPTY_PRIORITIES: PriorityPageData = { page: 1, pageCount: 1, total: 0, entries: [] }
 
-export function anEntry(identifier: string): EntryView {
+export function anEntry(identifier: string): RecordView {
   return { identifier, label: 'Alex', addedAt: 1_764_000_000_000, online: false, allowed: true, priority: null }
 }
 
@@ -134,12 +134,12 @@ export class FakeAccess implements AccessService {
     return this.decide(source)
   }
 
-  addEntry(actor: Actor, identifier: string, label: string): Result<EntryView, EntryError> {
+  addEntry(actor: Actor, identifier: string, label: string): Result<RecordView, EntryError> {
     this.record('addEntry', actor, identifier, label)
     return this.failure === null ? succeed(anEntry(identifier)) : fail(this.failure)
   }
 
-  removeEntry(actor: Actor, identifier: string): Result<EntryView | null, never> {
+  removeEntry(actor: Actor, identifier: string): Result<RecordView | null, never> {
     this.record('removeEntry', actor, identifier)
     return succeed(null)
   }
@@ -149,9 +149,9 @@ export class FakeAccess implements AccessService {
     return succeed(undefined)
   }
 
-  listPage(page: number): ListPageData {
+  listPage(page: number): Result<ListPageData, typeof EntryError.Unavailable> {
     this.record('listPage', page)
-    return { ...EMPTY_LIST, page }
+    return succeed({ ...EMPTY_LIST, page })
   }
 
   setWhitelistEnabled(actor: Actor, enabled: boolean): Result<void, never> {
@@ -169,7 +169,7 @@ export class FakeAccess implements AccessService {
     return { ...EMPTY_PRIORITIES, page }
   }
 
-  setPriority(actor: Actor, identifier: string, priority: string | null, label?: string): Result<EntryView | null, EntryError> {
+  setPriority(actor: Actor, identifier: string, priority: string | null, label?: string): Result<RecordView | null, EntryError> {
     this.record('setPriority', actor, identifier, priority, label)
     return succeed({ ...anEntry(identifier), priority })
   }
@@ -214,7 +214,9 @@ export interface FivemEvents {
 
 export const OWN_RESOURCE = 'omk_access'
 
-export function installFivemEvents(): FivemEvents {
+export type NativeOverrides = Readonly<Record<string, (...args: never[]) => unknown>>
+
+export function installFivemEvents(overrides: NativeOverrides = {}): FivemEvents {
   const handlers = new Map<string, Handler[]>()
   const aces = new Map<number, Set<string>>()
   let invoker: unknown = null
@@ -223,6 +225,8 @@ export function installFivemEvents(): FivemEvents {
     GetCurrentResourceName: () => OWN_RESOURCE,
     GetInvokingResource: () => invoker,
     IsPlayerAceAllowed: (target: string, ace: string) => aces.get(Number(target))?.has(ace) ?? false,
+    CancelEvent: () => undefined,
+    ...overrides,
   })
   return {
     natives,

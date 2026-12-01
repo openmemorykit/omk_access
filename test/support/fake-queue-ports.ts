@@ -52,9 +52,11 @@ export interface DeferralCall {
 export class FakeDeferral implements WaitingDeferral {
   readonly calls: DeferralCall[] = []
   failing = false
+  failingUpdates = false
 
   update(text: string): void {
     this.record({ kind: DeferralCallKind.Update, text, argumentCount: 1 })
+    if (this.failingUpdates) throw new Error('update refused')
   }
 
   done(...refusal: [string?]): void {
@@ -156,6 +158,10 @@ export class FakeQueueLog implements QueueLog {
     this.lines.push(['full', playerName])
   }
 
+  repeatedFull(count: number): void {
+    this.lines.push(['repeatedFull', count])
+  }
+
   restarted(count: number): void {
     this.lines.push(['restarted', count])
   }
@@ -206,6 +212,7 @@ export interface QueueHarness {
   readonly log: FakeQueueLog
   readonly recheck: FakeAdmissionRecheck
   readonly priorities: FakeWaitingPriorities
+  readonly failingTexts: Set<MessageKey>
 }
 
 export function createQueueHarness(): QueueHarness {
@@ -216,8 +223,13 @@ export function createQueueHarness(): QueueHarness {
   const log = new FakeQueueLog()
   const recheck = new FakeAdmissionRecheck()
   const priorities = new FakeWaitingPriorities()
-  const service = createQueueService({ capacity, clock, ticker, config, recheck, log, translate: echoTranslate, priorities })
-  return { service, clock, capacity, config, ticker, log, recheck, priorities }
+  const failingTexts = new Set<MessageKey>()
+  const translate: Translate = (key, params) => {
+    if (failingTexts.has(key)) throw new Error(`text ${key} missing`)
+    return echoTranslate(key, params)
+  }
+  const service = createQueueService({ capacity, clock, ticker, config, recheck, log, translate, priorities })
+  return { service, clock, capacity, config, ticker, log, recheck, priorities, failingTexts }
 }
 
 export interface JoinedPlayer {

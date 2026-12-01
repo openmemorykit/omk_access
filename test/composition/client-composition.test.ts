@@ -5,7 +5,7 @@ import french from '../../locales/fr.json'
 import { ACCESS_CLIENT_START_FAILED_LINE, startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
 import type { KitNatives } from '../../src/client/infrastructure/kit-link'
 import { RadialState } from '../../src/client/application/admin-status'
-import { ACCESS_EVENT_SCHEMAS, AccessRadial, PriorityItem, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
+import { ACCESS_EVENT_SCHEMAS, AccessRadial, RecordItem, RecordPanel, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
 import { settle } from '../support/access-harness'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createFakeUiClient, type FakeUiClient } from '../support/fake-ui-client'
@@ -129,7 +129,7 @@ describe('the client composition: administrator', () => {
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
-    handle.ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.vip')
+    handle.ui.change(RecordPanel.Main, RecordItem.Level, 'priority.level.vip')
     await handle.settle()
     expect(storedRecord(handle, LICENSE_IDENTIFIER)).toMatchObject({ priority: 'vip', allowed: true })
   })
@@ -139,10 +139,10 @@ describe('the client composition: administrator', () => {
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
-    const optionsOf = (): string[] => (lastMenu(handle, WhitelistPanel.Entry).items.find((item) => item.id === PriorityItem.Level) as unknown as { options: { id: string }[] }).options.map((option) => option.id)
+    const optionsOf = (): string[] => (lastMenu(handle, RecordPanel.Main).items.find((item) => item.id === RecordItem.Level) as unknown as { options: { id: string }[] }).options.map((option) => option.id)
     expect(optionsOf()).toEqual(['priority.none', 'priority.level.vip', 'priority.level.staff'])
     handle.server.convars.set('omk_access_priorities', 'vip:50 guest:5')
-    handle.ui.change(WhitelistPanel.Entry, PriorityItem.Level, 'priority.level.guest')
+    handle.ui.change(RecordPanel.Main, RecordItem.Level, 'priority.level.guest')
     await handle.settle()
     expect(optionsOf()).toEqual(['priority.none', 'priority.level.guest', 'priority.level.vip'])
   })
@@ -152,7 +152,7 @@ describe('the client composition: administrator', () => {
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
-    handle.ui.select(WhitelistPanel.Entry, WhitelistItem.Remove)
+    handle.ui.select(RecordPanel.Main, RecordItem.Remove)
     await handle.settle()
     expect(handle.server.kvp.getString(`player:${LICENSE_IDENTIFIER}`)).toBeNull()
   })

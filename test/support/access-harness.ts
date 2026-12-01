@@ -2,8 +2,8 @@ import type { Notification, Panel } from '@openmemorykit/ui/contract'
 import type { UiClient } from '@openmemorykit/ui/sdk/core'
 import { RadialState } from '../../src/client/application/admin-status'
 import { createAccessClient, type AccessClient } from '../../src/client/application/access-client'
-import type { AccessLog } from '../../src/client/application/ports'
-import { RequestKind, type EntryView, type ListPageData, type PriorityLevel, type PriorityPageData, type ResponseData } from '../../src/shared'
+import type { ClientLog } from '../../src/client/application/ports'
+import { RequestKind, type RecordView, type ListPageData, type PriorityLevel, type PriorityPageData, type ResponseData } from '../../src/shared'
 import { listPage, priorityPage } from './client-fixtures'
 import { createFakeServer, type FakeServer } from './fake-server'
 import { createFakeUiClient, type FakeUiClient } from './fake-ui-client'
@@ -22,7 +22,7 @@ export function createHarness(): Harness {
   const ui = createFakeUiClient()
   const server = createFakeServer()
   const logs: string[] = []
-  const log: AccessLog = { warn: (line) => void logs.push(line) }
+  const log: ClientLog = { warn: (line) => void logs.push(line) }
   return { ui, server, logs, client: createAccessClient({ ui, server, translate: translateEnglish, log }) }
 }
 
@@ -50,7 +50,7 @@ export function answerPriorities(server: FakeServer, page: Partial<PriorityPageD
   server.answerDone(RequestKind.PriorityPage, { kind: RequestKind.PriorityPage, page: priorityPage(page), levels })
 }
 
-export function answerEntry(server: FakeServer, kind: 'addEntry' | 'removeEntry' | 'setPriority', entry: EntryView | null, levels: readonly PriorityLevel[] = LEVELS): void {
+export function answerEntry(server: FakeServer, kind: 'addEntry' | 'removeEntry' | 'setPriority', entry: RecordView | null, levels: readonly PriorityLevel[] = LEVELS): void {
   server.answerDone(kind, { kind, entry, levels } as ResponseData)
 }
 

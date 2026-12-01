@@ -20,7 +20,7 @@ describe('the session of the administration screens', () => {
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
   })
 
-  it('opens a fresh page 1 after the kit restarted, not the page it was on', async () => {
+  it('always opens on page 1, even when the list was on page 2 before the kit stopped', async () => {
     const { ui, server } = await startAdmin()
     server.answerDone(RequestKind.QueuePage, { kind: RequestKind.QueuePage, view: queueView({ page: 2, pageCount: 3 }) })
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)

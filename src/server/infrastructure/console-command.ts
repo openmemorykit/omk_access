@@ -1,14 +1,15 @@
 import { CONSOLE_SOURCE, parseCommandLine, type ValueOf } from '@openmemorykit/core/shared'
 import { registerAdminCommand, type CommandInvocation } from '@openmemorykit/core/server'
 import type { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { PLAYER_NAME_MAX_LENGTH } from '../../shared/limits'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
 import { ActorKind, StorageStatus, type Actor, type PlayerIdentity, type Translate } from '../application/ports'
+import { identifierToFind } from '../application/identifier-input'
 import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
-import { createLineWriter, type Values } from './console-log'
+import { createLineWriter, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 
@@ -123,13 +124,16 @@ function removeFromWhitelist(session: Session): void {
   if (identifier === undefined) return session.sayUsage()
   const result = session.access.removeEntry(session.actor, identifier)
   if (!result.ok) return session.sayError(result.error)
-  session.say('console.whitelist.removed', { identifier })
+  const normalized = identifierToFind(identifier)
+  session.say('console.whitelist.removed', { identifier: normalized.ok ? normalized.value : identifier })
 }
 
 function listWhitelist(session: Session): void {
   const page = pageFrom(session)
   if (page === null) return session.sayUsage()
-  const view = session.access.listPage(page)
+  const listed = session.access.listPage(page)
+  if (!listed.ok) return session.sayError(listed.error)
+  const view = listed.value
   if (view.total === 0) return session.say('console.whitelist.empty')
   view.entries.forEach(({ identifier, label }) => { session.say('console.whitelist.line', { identifier, label }) })
   session.say('console.whitelist.page', { page: view.page, pageCount: view.pageCount, total: view.total })
@@ -183,7 +187,7 @@ function definePriority(session: Session): void {
   sayPriorityOutcome(session, identifier, result.value)
 }
 
-function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: EntryView | null): void {
+function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: RecordView | null): void {
   const recordRemovedWithItsLevel = entry === null
   if (recordRemovedWithItsLevel) return session.say('console.priority.cleared', { identifier: typedIdentifier })
   if (entry.priority === null) return session.say('console.priority.cleared', { identifier: entry.identifier })

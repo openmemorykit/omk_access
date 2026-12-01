@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { QueueJoinKind } from '../../../../src/server/domain/queue/join'
-import { createQueueHarness, decodeText, joinAs, serverFull, type JoinedPlayer, type QueueHarness } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, createQueueHarness, decodeText, joinAs, serverFull, type JoinedPlayer, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 let players: readonly JoinedPlayer[]
@@ -16,7 +16,7 @@ describe('switching the queue off', () => {
   it('lets every waiting player in with done() and no refusal, then empties the state', () => {
     harness.service.setEnabled(false)
     players.forEach(({ deferral }) => {
-      expect(deferral.dones()).toEqual([{ kind: 'done', text: undefined, argumentCount: 0 }])
+      expect(deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: undefined, argumentCount: 0 }])
     })
     expect(harness.service.status()).toMatchObject({ enabled: false, waiting: 0, admitting: 0 })
     harness.ticker.fire()
@@ -32,7 +32,7 @@ describe('switching the queue off', () => {
     expect(harness.service.status()).toMatchObject({ admitting: 0, occupied: 1 })
   })
 
-  it('keeps the waiting players when switched on again', () => {
+  it('ignores switching on a running queue', () => {
     harness.service.setEnabled(true)
     expect(harness.service.status().waiting).toBe(3)
   })

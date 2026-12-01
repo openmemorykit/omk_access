@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { RequestKind } from '../../../src/shared'
 import { ADMINISTRATION_RETRY_FAILED_LINE, startAdministration, type KitReadySource } from '../../../src/client/application/administration-start'
 import { RadialState } from '../../../src/client/application/admin-status'
-import type { AccessLog } from '../../../src/client/application/ports'
+import type { ClientLog } from '../../../src/client/application/ports'
 import { createHarness, settle, type Harness } from '../../support/access-harness'
 import { TIMEOUT } from '../../support/fake-server'
 import { LEVELS } from '../../support/shared-fixtures'
@@ -18,7 +18,7 @@ function readyStub(): ReadyStub {
   return { onReady: (listener) => void listeners.push(listener), announce: () => listeners.forEach((listener) => listener()), subscribed: () => listeners.length }
 }
 
-function logInto(harness: Harness): AccessLog {
+function logInto(harness: Harness): ClientLog {
   return { warn: (line) => void harness.logs.push(line) }
 }
 
@@ -58,6 +58,18 @@ describe('starting the administration around the kit readiness', () => {
     expect(await startAdministration(harness.client, ready, logInto(harness))).toBe(RadialState.Unanswered)
     adminAnswer(harness, true)
     ready.announce()
+    await settle()
+    expect(harness.ui.callsNamed('addRadialEntry')).toHaveLength(1)
+  })
+
+  it('asks again once the first request ends unanswered, when the kit became ready while it was waiting (t11 M1)', async () => {
+    const harness = createHarness()
+    const ready = readyStub()
+    harness.server.answer(RequestKind.AdminStatus, TIMEOUT)
+    const started = startAdministration(harness.client, ready, logInto(harness))
+    ready.announce()
+    adminAnswer(harness, true)
+    expect(await started).toBe(RadialState.Unanswered)
     await settle()
     expect(harness.ui.callsNamed('addRadialEntry')).toHaveLength(1)
   })

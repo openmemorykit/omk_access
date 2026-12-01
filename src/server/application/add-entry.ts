@@ -1,11 +1,11 @@
 import { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { MAX_RECORDS } from '../../shared/limits'
-import { entryViewOf, labelFits, labelOrKept, type LoadedState, type PlayerRecord } from '../domain/player-record'
+import { normalizeIdentifier } from '../domain/identifier-format'
+import { recordViewOf, labelFits, labelOrKept, type LoadedState, type PlayerRecord } from '../domain/player-record'
 import { fail, succeed, type Result } from '../domain/results'
 import type { AccessContext } from './access-memory'
 import { authorOf } from './actor-name'
-import { identifierToCreate } from './identifier-input'
 import { ChangeKind, type Actor } from './ports'
 import { storeRecord } from './storage-writes'
 
@@ -18,8 +18,8 @@ function allowedRecord(context: AccessContext, state: LoadedState, actor: Actor,
   return succeed({ identifier, label, allowed: true, priority: null, addedBy: authorOf(actor), addedAt })
 }
 
-export function addEntry(context: AccessContext, actor: Actor, rawIdentifier: string, label: string): Result<EntryView, EntryError> {
-  const identifier = identifierToCreate(rawIdentifier, context.ports.config.acceptedKinds())
+export function addEntry(context: AccessContext, actor: Actor, rawIdentifier: string, label: string): Result<RecordView, EntryError> {
+  const identifier = normalizeIdentifier(rawIdentifier, context.ports.config.acceptedKinds())
   if (!identifier.ok) return identifier
   if (!labelFits(label)) return fail(EntryError.LabelTooLong)
   const state = context.memory.loaded()
@@ -28,5 +28,5 @@ export function addEntry(context: AccessContext, actor: Actor, rawIdentifier: st
   if (!record.ok) return record
   if (!storeRecord(context, state, record.value)) return fail(EntryError.Unavailable)
   context.ports.log.change(actor, { kind: ChangeKind.Added, identifier: identifier.value })
-  return succeed(entryViewOf(record.value, context.ports.identity.connectedIdentifiers()))
+  return succeed(recordViewOf(record.value, context.ports.identity.connectedIdentifiers()))
 }

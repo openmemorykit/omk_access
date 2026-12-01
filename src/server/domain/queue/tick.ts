@@ -31,8 +31,8 @@ export function tick(state: QueueState, room: Room, stillConnecting: (source: nu
   const freePlaces = Math.max(0, room.capacity - room.occupied)
   const admitted = present.slice(0, freePlaces)
   const remaining = present.slice(freePlaces)
-  const admitting = new Map(keepEntries(state.admitting, (admittedAt) => isAdmissionHeld(admittedAt, now)))
-  admitted.forEach((player) => admitting.set(player.source, now))
+  const stillHeld = keepEntries(state.admitting, (admittedAt) => isAdmissionHeld(admittedAt, now))
+  const admitting: ReadonlyMap<number, number> = new Map([...stillHeld, ...admitted.map((player) => [player.source, now] as const)])
   const recentlyLeft = keepEntries(state.recentlyLeft, (leftAt) => isWithinReconnectGrace(leftAt, now, reconnectGraceMs))
   return {
     state: { waiting: remaining, admitting, recentlyLeft },

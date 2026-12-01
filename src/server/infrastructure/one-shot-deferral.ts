@@ -19,15 +19,14 @@ export function createOneShotDeferral(deferrals: ConnectionDeferrals, print: (li
     update(text) {
       if (!finished) deferrals.update(text)
     },
-    done(...refusal: [string?]) {
+    done(refusal?: string) {
       if (finished) {
         print(SECOND_DONE_LINE)
         return
       }
       finished = true
-      const [text] = refusal
-      if (text === undefined) deferrals.done()
-      else deferrals.done(text)
+      if (refusal === undefined) deferrals.done()
+      else deferrals.done(refusal)
     },
     settled: () => finished,
   }

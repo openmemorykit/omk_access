@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ADMITTING_HOLD_MS, QUEUE_UPDATE_MS } from '../../../../src/shared'
 import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
-import { createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 
@@ -76,18 +76,29 @@ describe('departed sources (D23)', () => {
     expect(harness.service.view(1).waiting.map((entry) => entry.playerName)).toEqual(['Player1', 'Player3'])
   })
 
-  it('takes out a player whose update throws and still updates the others', () => {
+  it('refuses as unavailable a player whose update throws, once, and still updates the others', () => {
     const first = joinAs(harness, 1)
     const broken = joinAs(harness, 2)
     const last = joinAs(harness, 3)
-    broken.deferral.failing = true
+    broken.deferral.failingUpdates = true
     harness.ticker.fire()
-    expect(first.deferral.updates()).toHaveLength(2)
-    expect(last.deferral.updates()).toHaveLength(2)
     harness.ticker.fire()
-    expect(broken.deferral.calls).toHaveLength(2)
+    expect(broken.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: 'refusal:unavailable', argumentCount: 1 }])
+    expect(broken.deferral.updates()).toHaveLength(2)
+    expect(first.deferral.updates()).toHaveLength(3)
     expect(decodeText(last.deferral.updates()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
   })
+
+  it('gives back the place of an admitted player whose done throws', () => {
+    serverFull(harness)
+    const failing = joinAs(harness, 1)
+    failing.deferral.failing = true
+    harness.capacity.presentPlayersValue = 0
+    harness.ticker.fire()
+    expect(failing.deferral.dones()).toHaveLength(1)
+    expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 0 })
+  })
+
 })
 
 describe('capacity', () => {

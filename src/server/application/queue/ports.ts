@@ -34,6 +34,7 @@ export interface QueueLog {
   waiting(playerName: string, position: number, total: number, returning: boolean): void
   admitted(playerName: string, waitedMs: number): void
   full(playerName: string): void
+  repeatedFull(count: number): void
   restarted(count: number): void
   replaced(playerName: string): void
   refusedAtAdmission(playerName: string): void

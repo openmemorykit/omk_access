@@ -29,7 +29,7 @@ const PAGE_LINKS = { previous: WhitelistItem.PreviousPage, next: WhitelistItem.N
 export class WhitelistList {
   private view: ListPageData = EMPTY_VIEW
   private levels: readonly PriorityLevel[] = []
-  private readonly origin: RecordOrigin = { parentId: WhitelistPanel.List, refresh: () => this.loadPage(this.view.page) }
+  private readonly origin: RecordOrigin = { parentId: WhitelistPanel.List, refresh: () => this.levelsOfReloadedPage() }
 
   constructor(private readonly parts: WhitelistListParts) {}
 
@@ -53,8 +53,14 @@ export class WhitelistList {
     return true
   }
 
-  private async loadPage(page: number): Promise<void> {
-    if (await this.fetch(page)) this.parts.ui.updatePanel(this.panel())
+  private async loadPage(page: number): Promise<boolean> {
+    const fetched = await this.fetch(page)
+    if (fetched) this.parts.ui.updatePanel(this.panel())
+    return fetched
+  }
+
+  private async levelsOfReloadedPage(): Promise<readonly PriorityLevel[] | undefined> {
+    return (await this.loadPage(this.view.page)) ? this.levels : undefined
   }
 
   private async select(itemId: string): Promise<void> {
@@ -73,10 +79,11 @@ export class WhitelistList {
     if (itemId !== WhitelistItem.Enabled || typeof value !== 'boolean') return
     const { gateway, notifier, ui } = this.parts
     const reply = await gateway.callReportingFailures<typeof RequestKind.SetWhitelistEnabled>({ kind: RequestKind.SetWhitelistEnabled, enabled: value })
-    if (reply?.status === GatewayStatus.Data) {
+    if (reply.status === GatewayStatus.Closed) return
+    if (reply.status === GatewayStatus.Data) {
       this.view = { ...this.view, whitelistEnabled: reply.data.enabled }
       notifier.say(NotificationTone.Success, reply.data.enabled ? 'ui.notify.whitelistOn' : 'ui.notify.whitelistOff')
-    } else if (reply?.status === GatewayStatus.Rejected) {
+    } else if (reply.status === GatewayStatus.Rejected) {
       notifier.say(NotificationTone.Warning, reply.error === EntryError.Empty ? 'ui.notify.emptyWhitelist' : EntryErrorKey[reply.error])
     }
     ui.updatePanel(this.panel())

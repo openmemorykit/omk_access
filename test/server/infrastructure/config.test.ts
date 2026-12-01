@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Convar, Locale, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
+import { Convar, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
 import { RecordingWarnings, createFakeConvars, type FakeConvars } from '../../support/fake-fivem-config'
 

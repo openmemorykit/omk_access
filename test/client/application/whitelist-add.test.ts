@@ -1,5 +1,6 @@
 import { CloseReason, FormOutcome, type FormPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
+import { RadialState } from '../../../src/client/application/admin-status'
 import { AccessRadial, EntryError, RequestKind, WhitelistField, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { answerEntry, answerList, createHarness, lastPanel, notificationTitles, settle } from '../../support/access-harness'
 import { entryNumber } from '../../support/client-fixtures'
@@ -90,5 +91,21 @@ describe('the whitelist add form', () => {
     await settle()
     expect(server.requestsOf(RequestKind.ListPage)).toHaveLength(1)
     expect(ui.callsNamed('openMenu')).toHaveLength(1)
+  })
+
+  it('reopens the list after an accepted form again, once the screens are opened anew after a forbidden', async () => {
+    const { ui, server, client } = await openForm()
+    server.answer(RequestKind.AddEntry, FORBIDDEN)
+    await ui.submit(WhitelistPanel.Add, VALUES)
+    expect(await client.start()).toBe(RadialState.Added)
+    ui.selectRadial(AccessRadial.Main, AccessRadial.Whitelist)
+    await settle()
+    ui.select(WhitelistPanel.List, WhitelistItem.Add)
+    answerEntry(server, RequestKind.AddEntry, entryNumber(1))
+    await ui.submit(WhitelistPanel.Add, VALUES)
+    ui.closeFromKit(WhitelistPanel.Add, CloseReason.ClosedByOwner)
+    await settle()
+    expect(server.requestsOf(RequestKind.ListPage)).toHaveLength(3)
+    expect(ui.callsNamed('openMenu')).toHaveLength(3)
   })
 })

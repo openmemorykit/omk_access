@@ -70,6 +70,7 @@ export type EntryChange =
 export interface AccessLog {
   decision(decision: AdmissionDecision, playerName: string): void
   repeatedRefusals(shownIdentifier: string | null, count: number): void
+  repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
 }
@@ -79,7 +80,6 @@ export type StorageStatus = ValueOf<typeof StorageStatus>
 
 export interface StatusView {
   readonly whitelistEnabled: boolean
-  readonly queueEnabled: boolean
   readonly total: number
   readonly prioritized: number
   readonly acceptedKinds: readonly AcceptedKind[]

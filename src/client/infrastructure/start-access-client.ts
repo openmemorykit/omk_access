@@ -4,7 +4,7 @@ import { createAccessClient } from '../application/access-client'
 import type { RadialState } from '../application/admin-status'
 import { startAdministration } from '../application/administration-start'
 import { errorText } from '../application/error-text'
-import type { AccessLog } from '../application/ports'
+import type { ClientLog } from '../application/ports'
 import type { ACCESS_EVENT_SCHEMAS } from '../../shared'
 import { createAccessServer, type RequestTimer } from './access-server'
 import { createAccessUi } from './access-ui'
@@ -17,7 +17,7 @@ export interface AccessClientStartParts {
   readonly timer: RequestTimer
   readonly convars: ConvarSource
   readonly kit: KitNatives
-  readonly log: AccessLog
+  readonly log: ClientLog
 }
 
 const KIT_MISSING_LINE = 'the kit resource is missing: the administration screens are off, use the console commands'

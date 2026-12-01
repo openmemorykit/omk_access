@@ -6,8 +6,9 @@ import type { QueueService } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import { QueueJoinKind } from '../domain/queue/join'
 import { createAccessControl } from './access-control'
-import { Locale } from './config'
+import { Locale } from './locale'
 import { createOneShotDeferral, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
+import { errorText } from './error-text'
 import { displayablePlayerName } from './player-identity'
 import { createTranslate, UNAVAILABLE_FALLBACK, type RefusalText } from './translate'
 
@@ -26,8 +27,7 @@ export const GateEvent = {
 } as const
 
 type LineParams = Record<string, string | number>
-
-export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
+type SetKickReason = (reason: string) => void
 
 interface Gate {
   readonly services: () => GateServices | null
@@ -51,47 +51,62 @@ export function createConnectionGate(services: () => GateServices | null, print:
   registerQueueEvents(gate)
 }
 
-function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: unknown, deferrals: ConnectionDeferrals) => void {
-  return (name, _setKickReason, deferrals) => {
-    const connection = openConnection(gate, name, deferrals)
+function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals) => void {
+  return (name, setKickReason, deferrals) => {
+    const connection = openConnection(gate, name, setKickReason, deferrals)
     if (connection === null) return
     try {
       deferrals.defer()
     } catch (error) {
-      failBeforeQueue(gate, currentServices(gate, GateEvent.PlayerConnecting), connection, error)
+      const current = currentServices(gate, GateEvent.PlayerConnecting)
+      reportFailure(gate, current, connection, error)
+      cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
       return
     }
     setImmediate(() => admitOnNextTurn(gate, connection))
   }
 }
 
-function openConnection(gate: Gate, name: unknown, deferrals: ConnectionDeferrals): Connection | null {
+function openConnection(gate: Gate, name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals): Connection | null {
   try {
     const connectingSource = Number(source)
     return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
   } catch (error) {
-    refuseUnopenedConnection(gate, deferrals, error)
+    refuseUnopenedConnection(gate, setKickReason, deferrals, error)
     return null
   }
 }
 
-function refuseUnopenedConnection(gate: Gate, deferrals: ConnectionDeferrals, error: unknown): void {
+function refuseUnopenedConnection(gate: Gate, setKickReason: SetKickReason, deferrals: ConnectionDeferrals, error: unknown): void {
   const current = currentServices(gate, GateEvent.PlayerConnecting)
   reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
-  const refuse = (): void => {
+  try {
+    deferrals.defer()
+  } catch (deferError) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, deferError)
+    cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
+    return
+  }
+  setImmediate(() => {
     try {
-      deferrals.done(unavailableText(current))
+      deferrals.done(unavailableText(gate, current))
     } catch (refusalError) {
       reportEventFailure(gate, current, GateEvent.PlayerConnecting, refusalError)
     }
+  })
+}
+
+function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateServices | null, setKickReason: SetKickReason): void {
+  try {
+    setKickReason(unavailableText(gate, current))
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
   try {
-    deferrals.defer()
-  } catch {
-    refuse()
-    return
+    CancelEvent()
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
-  setImmediate(refuse)
 }
 
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
@@ -118,7 +133,7 @@ function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connec
 
 function serveBeforeComposition(gate: Gate, connection: Connection): void {
   if (gate.control.canBypass(connection.source)) connection.deferral.done()
-  else connection.deferral.done(unavailableText(null))
+  else connection.deferral.done(UNAVAILABLE_FALLBACK)
 }
 
 function joinQueue(gate: Gate, current: GateServices, connection: Connection): void {
@@ -145,7 +160,7 @@ function failInQueue(gate: Gate, current: GateServices, connection: Connection, 
 
 function refuseIfOpen(gate: Gate, current: GateServices | null, connection: Connection): void {
   if (connection.deferral.settled()) return
-  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(current)))
+  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(gate, current)))
 }
 
 function attempt(gate: Gate, current: GateServices | null, connection: Connection, action: () => void): void {
@@ -205,20 +220,18 @@ function reportEventFailure(gate: Gate, current: GateServices | null, event: str
   report(gate, current, 'gate.eventFailed', { event, error: errorText(error) })
 }
 
-function errorText(error: unknown): string {
-  try {
-    return String(error)
-  } catch {
-    return UNREADABLE_ERROR
-  }
-}
-
 function textOf(current: GateServices | null, key: MessageKey, params?: LineParams): string {
   return (current?.translate ?? ENGLISH_BEFORE_COMPOSITION)(key, params)
 }
 
-function unavailableText(current: GateServices | null): string {
-  return current === null ? UNAVAILABLE_FALLBACK : current.refusalText(UNAVAILABLE)
+function unavailableText(gate: Gate, current: GateServices | null): string {
+  if (current === null) return UNAVAILABLE_FALLBACK
+  try {
+    return current.refusalText(UNAVAILABLE)
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
+    return UNAVAILABLE_FALLBACK
+  }
 }
 
 function report(gate: Gate, current: GateServices | null, key: MessageKey, params: LineParams): void {

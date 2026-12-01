@@ -1,7 +1,7 @@
 import { CallStatus } from '@openmemorykit/ui/contract'
 import { buildAccessRadial } from '../domain/access-radial'
 import { AccessRadial } from '../../shared'
-import type { AccessLog, AccessUi, Translate } from './ports'
+import type { ClientLog, AccessUi, Translate } from './ports'
 
 export interface RadialDestinations {
   readonly whitelist: () => Promise<unknown>
@@ -12,7 +12,7 @@ export interface RadialDestinations {
 export interface AccessRadialParts {
   readonly ui: Pick<AccessUi, 'addRadialEntry' | 'removeRadialEntry'>
   readonly translate: Translate
-  readonly log: AccessLog
+  readonly log: ClientLog
   readonly destinations: RadialDestinations
 }
 

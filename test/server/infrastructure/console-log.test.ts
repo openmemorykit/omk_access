@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { UNREADABLE_ERROR } from '../../../src/server/infrastructure/error-text'
 import { ActorKind, ChangeKind, type Actor } from '../../../src/server/application/ports'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 import { createAccessLog, createConfigWarnings, createQueueLog } from '../../../src/server/infrastructure/console-log'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../../support/fake-ports'
@@ -55,6 +56,12 @@ describe('access log: decisions (I6)', () => {
       'no accepted identifier refused again ×2 in the last minute.',
     ])
   })
+
+  it('counts repeated unavailable refusals with the times sign', () => {
+    const { log, lines } = accessLogging()
+    log.repeatedUnavailable(49)
+    expect(lines).toEqual(['Refused again ×49 in the last minute: access control unavailable.'])
+  })
 })
 
 describe('access log: changes (I6)', () => {
@@ -92,6 +99,14 @@ describe('access log: changes (I6)', () => {
     log.storageFailure('boom^1\n')
     expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1'])
   })
+
+  it('keeps the whole key of a storage failure, even for an identifier of the longest kind', () => {
+    const { log, lines } = accessLogging()
+    const key = `player:discord:${'1'.repeat(66)}`
+    log.storageFailure(new Error(`Unreadable value in the KVP, key ${key}`))
+    log.storageFailure(Object.create(null))
+    expect(lines).toEqual([`Storage failure: Unreadable value in the KVP, key ${key}`, `Storage failure: ${UNREADABLE_ERROR}`])
+  })
 })
 
 describe('queue log (I6)', () => {
@@ -100,6 +115,7 @@ describe('queue log (I6)', () => {
     log.waiting('Alex', 3, 12, false)
     log.admitted('Alex', 260_000)
     log.full('Alex')
+    log.repeatedFull(7)
     log.restarted(4)
     log.replaced('Alex')
     log.refusedAtAdmission('Alex')
@@ -107,6 +123,7 @@ describe('queue log (I6)', () => {
       'Alex waits in the queue: 3 of 12.',
       'Alex admitted from the queue after 4 min 20 s.',
       'Alex refused: the queue is full.',
+      'Queue full again ×7 in the last minute.',
       'Queue stopped: 4 waiting players sent back.',
       'Alex replaced an older connection of the same player.',
       'Alex refused at admission by the whitelist.',

@@ -32,7 +32,7 @@ export type GatewayReply<Kind extends RequestKind> = DataReply<Kind> | RejectedR
 
 export interface AccessGateway {
   call<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<GatewayReply<Kind>>
-  callReportingFailures<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<DataReply<Kind> | RejectedReply | undefined>
+  callReportingFailures<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<GatewayReply<Kind>>
   callForData<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<DataOf<Kind> | undefined>
   onForbidden(listener: () => void): void
 }
@@ -63,16 +63,16 @@ export function createAccessGateway(server: AccessServer, notifier: Notifier): A
     return reply
   }
 
-  async function callReportingFailures<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<DataReply<Kind> | RejectedReply | undefined> {
+  async function callReportingFailures<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<GatewayReply<Kind>> {
     const reply = await call<Kind>(request)
     if (reply.status === GatewayStatus.Failed) notifier.say(NotificationTone.Warning, reply.notice)
-    return reply.status === GatewayStatus.Data || reply.status === GatewayStatus.Rejected ? reply : undefined
+    return reply
   }
 
   async function callForData<Kind extends RequestKind>(request: RequestBody<Kind>): Promise<DataOf<Kind> | undefined> {
     const reply = await callReportingFailures<Kind>(request)
-    if (reply?.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
-    return reply?.status === GatewayStatus.Data ? reply.data : undefined
+    if (reply.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
+    return reply.status === GatewayStatus.Data ? reply.data : undefined
   }
 
   return { call, callReportingFailures, callForData, onForbidden: (listener) => void forbiddenListeners.push(listener) }

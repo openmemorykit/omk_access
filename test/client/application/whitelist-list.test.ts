@@ -1,10 +1,10 @@
 import { CloseReason, ItemKind, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
-import { AccessRadial, EntryError, PAGE_SIZE, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
+import { AccessRadial, EntryError, PAGE_SIZE, RecordPanel, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { entriesOf, entryNumber } from '../../support/client-fixtures'
 import { answerList, createHarness, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
-import { TIMEOUT, rejected } from '../../support/fake-server'
+import { FORBIDDEN, TIMEOUT, rejected } from '../../support/fake-server'
 
 async function started(options: Parameters<typeof answerList>[1] = {}): Promise<ReturnType<typeof createHarness>> {
   const harness = createHarness()
@@ -90,6 +90,15 @@ describe('the whitelist list', () => {
     expect(notificationTitles(ui)).toEqual(['Storage unavailable.'])
   })
 
+  it('closes everything on a forbidden toggle, and sends no update to the closed list', async () => {
+    const { ui, server } = await started()
+    server.answer(RequestKind.SetWhitelistEnabled, FORBIDDEN)
+    ui.change(WhitelistPanel.List, WhitelistItem.Enabled, false)
+    await settle()
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.List])
+    expect(ui.callsNamed('updatePanel')).toEqual([])
+  })
+
   it('ignores a change on an item that is not the toggle', async () => {
     const { ui, server } = await started()
     const before = server.requests.length
@@ -122,7 +131,7 @@ describe('the whitelist list', () => {
     const { ui } = await started({ entries, total: 2 })
     ui.select(WhitelistPanel.List, 'whitelist.entry-1')
     const [pushed] = ui.callsNamed('pushMenu')
-    expect((pushed?.args[0] as MenuPanel).id).toBe(WhitelistPanel.Entry)
+    expect((pushed?.args[0] as MenuPanel).id).toBe(RecordPanel.Main)
     expect(pushed?.args[1]).toBe(WhitelistPanel.List)
     expect((pushed?.args[0] as MenuPanel).subtitle).toBe('Player 2')
   })

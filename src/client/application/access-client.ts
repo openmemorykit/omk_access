@@ -4,7 +4,7 @@ import { createAccessSession } from './access-session'
 import { AdminStatus, type RadialState } from './admin-status'
 import { createNotifier } from './notifier'
 import { PlayerRecord } from './player-record'
-import type { AccessLog, AccessServer, AccessUi, Translate } from './ports'
+import type { ClientLog, AccessServer, AccessUi, Translate } from './ports'
 import { PriorityAdd } from './priority-add'
 import { PriorityList } from './priority-list'
 import { QueueScreen } from './queue-view'
@@ -16,7 +16,7 @@ export interface AccessClientParts {
   readonly ui: AccessUi
   readonly server: AccessServer
   readonly translate: Translate
-  readonly log: AccessLog
+  readonly log: ClientLog
 }
 
 export interface AccessClient {

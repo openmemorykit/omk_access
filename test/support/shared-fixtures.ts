@@ -1,4 +1,4 @@
-import type { AccessResponse, EntryView, PriorityLevel, QueueView } from '../../src/shared'
+import type { AccessResponse, RecordView, PriorityLevel, QueueView } from '../../src/shared'
 
 export const LICENSE_IDENTIFIER = `license:${'ab12'.repeat(10)}`
 export const OTHER_IDENTIFIER = `license:${'cd34'.repeat(10)}`
@@ -13,7 +13,7 @@ export function levelsOf(count: number): PriorityLevel[] {
   return Array.from({ length: count }, (_, index) => ({ name: `level${index}`, weight: index + 1 }))
 }
 
-export const ENTRY: EntryView = {
+export const ENTRY: RecordView = {
   identifier: LICENSE_IDENTIFIER,
   label: 'Alex',
   addedAt: 1_764_000_000_000,

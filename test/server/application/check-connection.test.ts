@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { REFUSAL_LINE_WINDOW_MS } from '../../../src/server/domain/refusal-lines'
+import { LINE_WINDOW_MS } from '../../../src/server/domain/repeated-lines'
 import { AcceptedKind, PLAYER_NAME_MAX_LENGTH } from '../../../src/shared'
 import { DISCORD_IDENTIFIER, LICENSE_IDENTIFIER, LogLineKind, OTHER_LICENSE, PLAYER_SOURCE, START, recordOf } from '../../support/fake-ports'
 import { serviceWith, unavailableService } from './service-fixture'
@@ -70,7 +70,7 @@ describe('checkConnection', () => {
       ports.clock.advance(1000)
     }
     expect(ports.log.lines).toHaveLength(1)
-    ports.clock.advance(REFUSAL_LINE_WINDOW_MS)
+    ports.clock.advance(LINE_WINDOW_MS)
     service.checkConnection(PLAYER_SOURCE, 'Sam')
     expect(ports.log.lines.slice(1)).toEqual([
       { kind: LogLineKind.RepeatedRefusals, shownIdentifier: LICENSE_IDENTIFIER, count: 49 },
@@ -96,5 +96,52 @@ describe('checkConnection', () => {
     expect(lastDecisions).toHaveLength(5)
     expect(lastDecisions[0]).toEqual({ kind: AdmissionKind.Admitted, matched: LICENSE_IDENTIFIER })
     expect(lastDecisions[1]).toEqual({ kind: AdmissionKind.Refused, shownIdentifier: null })
+  })
+})
+
+describe('checkConnection: repeated lines', () => {
+  const REFUSED_SAM = { kind: LogLineKind.Decision, decision: { kind: AdmissionKind.Refused, shownIdentifier: LICENSE_IDENTIFIER }, playerName: 'Sam' }
+
+  function refuseFiftyTimes(): ReturnType<typeof serviceWith> {
+    const fixture = serviceWith([recordOf(OTHER_LICENSE)])
+    fixture.ports.identity.identifiers.set(PLAYER_SOURCE, [LICENSE_IDENTIFIER])
+    for (let attempt = 0; attempt < 50; attempt += 1) fixture.service.checkConnection(PLAYER_SOURCE, 'Sam')
+    fixture.ports.clock.advance(LINE_WINDOW_MS)
+    return fixture
+  }
+
+  it('writes the ×49 of a closed minute at the next admission, before its line', () => {
+    const { service, ports } = refuseFiftyTimes()
+    ports.identity.identifiers.set(OTHER_SOURCE, [OTHER_LICENSE])
+    service.checkConnection(OTHER_SOURCE, 'Kim')
+    expect(ports.log.lines).toEqual([
+      REFUSED_SAM,
+      { kind: LogLineKind.RepeatedRefusals, shownIdentifier: LICENSE_IDENTIFIER, count: 49 },
+      { kind: LogLineKind.Decision, decision: { kind: AdmissionKind.Admitted, matched: OTHER_LICENSE }, playerName: 'Kim' },
+    ])
+  })
+
+  it('writes the ×49 of a closed minute when the status is read', () => {
+    const { service, ports } = refuseFiftyTimes()
+    service.status()
+    expect(ports.log.lines).toEqual([REFUSED_SAM, { kind: LogLineKind.RepeatedRefusals, shownIdentifier: LICENSE_IDENTIFIER, count: 49 }])
+  })
+
+  it('groups the unavailable refusals of a minute, then writes ×49', () => {
+    const { service, ports } = unavailableService()
+    for (let attempt = 0; attempt < 50; attempt += 1) service.checkConnection(PLAYER_SOURCE, 'Sam')
+    ports.clock.advance(LINE_WINDOW_MS)
+    service.status()
+    expect(ports.log.lines.filter((line) => line.kind !== LogLineKind.StorageFailure)).toEqual([
+      { kind: LogLineKind.Decision, decision: { kind: AdmissionKind.Unavailable }, playerName: 'Sam' },
+      { kind: LogLineKind.RepeatedUnavailable, count: 49 },
+    ])
+  })
+
+  it('remembers no decision whose line could not be written', () => {
+    const { service, ports } = serviceWith([])
+    ports.log.decision = () => { throw new Error('console closed') }
+    expect(() => service.checkConnection(PLAYER_SOURCE, 'Sam')).toThrow('console closed')
+    expect(service.status().lastDecisions).toEqual([])
   })
 })

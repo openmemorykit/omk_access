@@ -1,6 +1,6 @@
 import { AdmissionKind, type AdmissionDecision } from '../../domain/admission-decision'
 import type { WaitingPlayer } from '../../domain/queue/queue-state'
-import { finishDeferral } from './deferral-calls'
+import { callDeferral, finishDeferral } from './deferral-calls'
 import type { AdmissionRecheck, QueueLog } from './ports'
 import type { QueueMemory } from './queue-memory'
 
@@ -28,7 +28,7 @@ export function recheckAdmission(recheck: AdmissionRecheck, player: WaitingPlaye
 export function finishAdmission(memory: QueueMemory, { player, refusal }: Admission): void {
   const deferral = memory.takeDeferral(player.source)
   if (refusal === null) {
-    finishDeferral(deferral)
+    if (deferral !== undefined && !callDeferral(() => deferral.done())) memory.forgetSource(player.source)
     return
   }
   memory.forgetSource(player.source)

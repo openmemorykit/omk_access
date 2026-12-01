@@ -44,6 +44,13 @@ describe('setPriority', () => {
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, 'vip', 'Sam')).toMatchObject({ ok: true, value: { label: 'Sam' } })
   })
 
+  it('neither writes nor logs a level that does not change', () => {
+    const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { priority: 'vip' })])
+    expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, 'vip')).toMatchObject({ ok: true, value: { priority: 'vip', label: 'Alex' } })
+    expect(ports.repository.calls).toEqual([])
+    expect(ports.log.changes()).toEqual([])
+  })
+
   it('deletes a record not allowed when its level is cleared, and returns null', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { allowed: false, priority: 'vip' })])
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, null)).toEqual({ ok: true, value: null })
@@ -55,7 +62,7 @@ describe('setPriority', () => {
   it('keeps an allowed record when its level is cleared', () => {
     const { service } = serviceWith([recordOf(LICENSE_IDENTIFIER, { priority: 'vip' })])
     expect(service.setPriority(ADMIN, LICENSE_IDENTIFIER, null)).toMatchObject({ ok: true, value: { allowed: true, priority: null } })
-    expect(service.listPage(1).total).toBe(1)
+    expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 1 } })
   })
 
   it('answers notFound when clearing the level of an absent record', () => {

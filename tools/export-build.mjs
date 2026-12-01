@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { isMainModule } from './main-module.mjs'
 import { ACCESS, collectDeliveredEntries } from './release.mjs'
 
-const USAGE = 'usage : node tools/export-build.mjs <destination>'
+const USAGE = 'usage: node tools/export-build.mjs <destination>'
 const PARENT = '..'
 const PREVIOUS_SUFFIX = '.previous'
 
@@ -30,9 +30,9 @@ function checkDestination(root, destination, folders) {
   const target = resolve(destination)
   const realTarget = realPathOf(destination)
   const overlaps = isInside(realTarget, realPathOf(root)) || folders.some((folder) => isInside(realPathOf(join(root, folder)), realTarget))
-  if (overlaps) throw new Error(`destination ${target} : elle ne peut pas contenir ni se trouver dans le projet livré`)
+  if (overlaps) throw new Error(`destination ${target}: it can neither contain nor sit inside the delivered project`)
   for (const linked of [target, ...folders.map((folder) => join(target, folder))]) {
-    if (isSymbolicLink(linked)) throw new Error(`destination ${target} : ${linked} est un lien symbolique, refusé`)
+    if (isSymbolicLink(linked)) throw new Error(`destination ${target}: ${linked} is a symbolic link, refused`)
   }
 }
 
@@ -62,7 +62,6 @@ function replaceFolder(exported, staging) {
   rmSync(previous, { recursive: true, force: true })
 }
 
-// Copies the delivered resource folders to <destination>/<folder>.
 // Nothing is written when the build is incomplete or the destination overlaps the source; every copy is
 // written next to its final place and renamed, so a failure leaves the previous export whole.
 export function exportBuild(root, destination) {
@@ -86,12 +85,12 @@ export function exportBuild(root, destination) {
 function main() {
   const destination = process.argv[2]
   if (destination === undefined || process.argv.length > 3) {
-    console.error(`destination absente. ${USAGE}`)
+    console.error(`missing destination. ${USAGE}`)
     process.exit(1)
   }
   try {
     const files = exportBuild('.', destination)
-    console.log(`${files.length} fichiers exportés dans ${resolve(destination)}`)
+    console.log(`${files.length} files exported to ${resolve(destination)}`)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)

@@ -8,7 +8,7 @@ import { LEVELS, LICENSE_IDENTIFIER, OTHER_LICENSE, THIRD_LICENSE, fakePorts, re
 import { createQueueHarness, joinAs, serverFull, type QueueHarness } from '../../support/fake-queue-ports'
 import { translateEnglish } from '../../support/translate'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 
 type Handler = (source: number, args: string[]) => void
 
@@ -153,7 +153,7 @@ describe('whitelist', () => {
 
   it('removes an identifier, and says when it is not found', () => {
     run(`whitelist add ${LICENSE_IDENTIFIER}`)
-    expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
+    expect(run(`whitelist remove ${LICENSE_IDENTIFIER.toUpperCase()}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
     expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual(['Error: Record not found.'])
   })
 
@@ -171,6 +171,7 @@ describe('whitelist', () => {
     ports.repository.loadFailure = new Error('unreadable')
     registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
     expect(run('whitelist on')).toEqual(['Error: Storage unavailable.'])
+    expect(run('whitelist list')).toEqual(['Error: Storage unavailable.'])
   })
 
   it('lists a page with the full identifiers, then the page line', () => {
@@ -198,7 +199,6 @@ describe('whitelist', () => {
     expect(run('whitelist refused')).toEqual(['No refused attempt.'])
     setup([], { whitelistEnabled: true, queueEnabled: false })
     ports.identity.identifiers.set(PLAYER, [LICENSE_IDENTIFIER])
-    createAccessService(ports)
     const service = createAccessService(ports)
     service.checkConnection(PLAYER, '^1Evil\nname')
     registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish })

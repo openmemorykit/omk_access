@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import english from '../../../locales/en.json'
 import french from '../../../locales/fr.json'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 import { UNAVAILABLE_FALLBACK, createRefusalText, createTranslate, formatDuration, ordinal } from '../../../src/server/infrastructure/translate'
 import { LICENSE_IDENTIFIER } from '../../support/fake-ports'
 import type { MessageKey } from '../../../src/shared'
@@ -70,8 +70,10 @@ describe('queue.position (I5, I9)', () => {
     expect(translateEnglish('queue.position', { ...position, extra: 'Join our chat.' }).endsWith('Wait: 4 min 20 s. Join our chat.')).toBe(true)
   })
 
-  it('does not break on missing parameters', () => {
-    expect(() => translateEnglish('queue.position')).not.toThrow()
+  it('renders missing numbers of queue.position as 0, never as NaN', () => {
+    const text = translateEnglish('queue.position')
+    expect(text).not.toContain('NaN')
+    expect(text).toContain('0 s')
   })
 })
 
