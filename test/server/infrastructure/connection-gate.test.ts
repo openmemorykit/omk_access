@@ -71,9 +71,9 @@ beforeEach(() => {
 
 afterEach(() => events.restore())
 
-function connect(source = CONNECTING_SOURCE, name: unknown = 'Alex', deferrals = new FakeFivemDeferrals()): FakeFivemDeferrals {
+function connect(source = CONNECTING_SOURCE, name: unknown = 'Alex', deferrals = new FakeFivemDeferrals(), setKickReason: (reason: string) => void = () => undefined): FakeFivemDeferrals {
   setEventSource(source)
-  events.emit(GateEvent.PlayerConnecting, name, () => undefined, deferrals)
+  events.emit(GateEvent.PlayerConnecting, name, setKickReason, deferrals)
   return deferrals
 }
 
@@ -287,15 +287,6 @@ describe('connection gate: queue answer', () => {
     const deferrals = await connectAndWait()
     expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
   })
-
-  it('refuses as unavailable when defer itself throws', async () => {
-    const deferrals = new FakeFivemDeferrals()
-    deferrals.defer = () => { throw new Error('no defer') }
-    connect(CONNECTING_SOURCE, 'Alex', deferrals)
-    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
-    await nextTurn()
-    expect(access.calls).toEqual([])
-  })
 })
 
 describe('connection gate: failures before defer (D5)', () => {
@@ -314,14 +305,6 @@ describe('connection gate: failures before defer (D5)', () => {
     expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error } }])
   })
 
-  it('refuses at once when defer throws too', () => {
-    brokenFactories.deferral = true
-    const deferrals = new FakeFivemDeferrals()
-    deferrals.defer = () => { throw new Error('no defer') }
-    connect(CONNECTING_SOURCE, 'Alex', deferrals)
-    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
-  })
-
   it('lets nothing escape when the refusal throws as well', async () => {
     brokenFactories.playerName = true
     const deferrals = new FakeFivemDeferrals()
@@ -329,6 +312,102 @@ describe('connection gate: failures before defer (D5)', () => {
     connect(CONNECTING_SOURCE, 'Alex', deferrals)
     await nextTurn()
     expect(lines.map((line) => decodeText(line).key)).toEqual(['gate.eventFailed', 'gate.eventFailed'])
+  })
+})
+
+describe('connection gate: defer that throws, cancelled in the same turn', () => {
+  interface Kick {
+    readonly reason: string
+    readonly cancelsBefore: number
+  }
+
+  let kicks: Kick[]
+  const cancels = (): number => events.natives.callsOf('CancelEvent').length
+  const recordKick = (reason: string): void => void kicks.push({ reason, cancelsBefore: cancels() })
+
+  function connectWithoutDefer(source = CONNECTING_SOURCE, setKickReason: (reason: string) => void = recordKick): FakeFivemDeferrals {
+    const deferrals = new FakeFivemDeferrals()
+    deferrals.defer = () => { throw new Error('no defer') }
+    const scheduled = vi.spyOn(globalThis, 'setImmediate')
+    try {
+      connect(source, 'Alex', deferrals, setKickReason)
+      expect(scheduled).not.toHaveBeenCalled()
+    } finally {
+      scheduled.mockRestore()
+    }
+    return deferrals
+  }
+
+  beforeEach(() => {
+    kicks = []
+  })
+
+  it('sets the unavailable kick reason, then cancels once, without done', async () => {
+    const deferrals = connectWithoutDefer()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    expect(cancels()).toBe(1)
+    await nextTurn()
+    expect(deferrals.dones()).toEqual([])
+    expect(access.calls).toEqual([])
+    expect(queue.joined).toEqual([])
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.failed', params: { playerName: 'Alex', error: 'Error: no defer' } }])
+  })
+
+  it('refuses a player with omk_access.bypass the same way', async () => {
+    events.aces.set(CONNECTING_SOURCE, new Set([AccessAce.Bypass]))
+    const deferrals = connectWithoutDefer()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    expect(cancels()).toBe(1)
+    await nextTurn()
+    expect(deferrals.dones()).toEqual([])
+  })
+
+  it('still cancels, with one line more, when setKickReason throws', () => {
+    const deferrals = connectWithoutDefer(CONNECTING_SOURCE, () => { throw new Error('kick reason closed') })
+    expect(cancels()).toBe(1)
+    expect(deferrals.dones()).toEqual([])
+    expect(lines.map((line) => decodeText(line))).toEqual([
+      { key: 'gate.failed', params: { playerName: 'Alex', error: 'Error: no defer' } },
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: kick reason closed' } },
+    ])
+  })
+
+  it('lets nothing escape, with one line more, when CancelEvent throws', () => {
+    events.restore()
+    events = installFivemEvents({ CancelEvent: () => { throw new Error('cancel closed') } })
+    createConnectionGate(() => services, (line) => lines.push(line))
+    expect(() => connectWithoutDefer()).not.toThrow()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    expect(lines.map((line) => decodeText(line).params['error'])).toEqual(['Error: no defer', 'Error: cancel closed'])
+  })
+
+  it('cancels the same way when the connection cannot be opened either', async () => {
+    brokenFactories.deferral = true
+    const deferrals = connectWithoutDefer()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    expect(cancels()).toBe(1)
+    await nextTurn()
+    expect(deferrals.dones()).toEqual([])
+    expect(lines.map((line) => decodeText(line))).toEqual([
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
+      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: no defer' } },
+    ])
+  })
+
+  it('cancels a player with omk_access.bypass too when the connection cannot be opened', () => {
+    brokenFactories.playerName = true
+    events.aces.set(CONNECTING_SOURCE, new Set([AccessAce.Bypass]))
+    const deferrals = connectWithoutDefer()
+    expect(kicks).toEqual([{ reason: refusalTextOf(UNAVAILABLE), cancelsBefore: 0 }])
+    expect(cancels()).toBe(1)
+    expect(deferrals.dones()).toEqual([])
+  })
+
+  it('still cancels, with one line more, when setKickReason throws on a connection that cannot be opened', () => {
+    brokenFactories.deferral = true
+    connectWithoutDefer(CONNECTING_SOURCE, () => { throw new Error('kick reason closed') })
+    expect(cancels()).toBe(1)
+    expect(lines.map((line) => decodeText(line).params['error'])).toEqual(['Error: deferral unavailable', 'Error: no defer', 'Error: kick reason closed'])
   })
 })
 
@@ -393,11 +472,14 @@ describe('connection gate when reading the services throws', () => {
     expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [] }])
   })
 
-  it('refuses when defer throws too', () => {
+  it('cancels in English, with the fixed text, when defer throws too', () => {
+    const reasons: string[] = []
     const deferrals = new FakeFivemDeferrals()
     deferrals.defer = () => { throw new Error('no defer') }
-    connect(CONNECTING_SOURCE, 'Alex', deferrals)
-    expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [english['refusal.unavailable']] }])
+    connect(CONNECTING_SOURCE, 'Alex', deferrals, (reason) => reasons.push(reason))
+    expect(reasons).toEqual([english['refusal.unavailable']])
+    expect(events.natives.callsOf('CancelEvent')).toHaveLength(1)
+    expect(deferrals.dones()).toEqual([])
   })
 
   it('lets nothing escape from the queue events, with one line each', () => {

@@ -214,7 +214,9 @@ export interface FivemEvents {
 
 export const OWN_RESOURCE = 'omk_access'
 
-export function installFivemEvents(): FivemEvents {
+export type NativeOverrides = Readonly<Record<string, (...args: never[]) => unknown>>
+
+export function installFivemEvents(overrides: NativeOverrides = {}): FivemEvents {
   const handlers = new Map<string, Handler[]>()
   const aces = new Map<number, Set<string>>()
   let invoker: unknown = null
@@ -223,6 +225,8 @@ export function installFivemEvents(): FivemEvents {
     GetCurrentResourceName: () => OWN_RESOURCE,
     GetInvokingResource: () => invoker,
     IsPlayerAceAllowed: (target: string, ace: string) => aces.get(Number(target))?.has(ace) ?? false,
+    CancelEvent: () => undefined,
+    ...overrides,
   })
   return {
     natives,

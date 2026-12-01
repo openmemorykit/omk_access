@@ -26,6 +26,7 @@ export const GateEvent = {
 } as const
 
 type LineParams = Record<string, string | number>
+type SetKickReason = (reason: string) => void
 
 export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
 
@@ -51,47 +52,62 @@ export function createConnectionGate(services: () => GateServices | null, print:
   registerQueueEvents(gate)
 }
 
-function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: unknown, deferrals: ConnectionDeferrals) => void {
-  return (name, _setKickReason, deferrals) => {
-    const connection = openConnection(gate, name, deferrals)
+function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals) => void {
+  return (name, setKickReason, deferrals) => {
+    const connection = openConnection(gate, name, setKickReason, deferrals)
     if (connection === null) return
     try {
       deferrals.defer()
     } catch (error) {
-      failBeforeQueue(gate, currentServices(gate, GateEvent.PlayerConnecting), connection, error)
+      const current = currentServices(gate, GateEvent.PlayerConnecting)
+      reportFailure(gate, current, connection, error)
+      cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
       return
     }
     setImmediate(() => admitOnNextTurn(gate, connection))
   }
 }
 
-function openConnection(gate: Gate, name: unknown, deferrals: ConnectionDeferrals): Connection | null {
+function openConnection(gate: Gate, name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals): Connection | null {
   try {
     const connectingSource = Number(source)
     return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
   } catch (error) {
-    refuseUnopenedConnection(gate, deferrals, error)
+    refuseUnopenedConnection(gate, setKickReason, deferrals, error)
     return null
   }
 }
 
-function refuseUnopenedConnection(gate: Gate, deferrals: ConnectionDeferrals, error: unknown): void {
+function refuseUnopenedConnection(gate: Gate, setKickReason: SetKickReason, deferrals: ConnectionDeferrals, error: unknown): void {
   const current = currentServices(gate, GateEvent.PlayerConnecting)
   reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
-  const refuse = (): void => {
+  try {
+    deferrals.defer()
+  } catch (deferError) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, deferError)
+    cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
+    return
+  }
+  setImmediate(() => {
     try {
       deferrals.done(unavailableText(current))
     } catch (refusalError) {
       reportEventFailure(gate, current, GateEvent.PlayerConnecting, refusalError)
     }
+  })
+}
+
+function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateServices | null, setKickReason: SetKickReason): void {
+  try {
+    setKickReason(unavailableText(current))
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
   try {
-    deferrals.defer()
-  } catch {
-    refuse()
-    return
+    CancelEvent()
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
-  setImmediate(refuse)
 }
 
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
