@@ -7,6 +7,10 @@ import { errorText } from './error-text'
 import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
+import { createOperationLimiter } from '@openmemorykit/core/shared'
+import type { Clock } from '../application/ports'
+import type { FrameworkLookupLog } from './esx-bridge'
+import type { FrameworkWarnings } from './framework-config'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
 
@@ -104,5 +108,22 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
     kindRejected: (kind) => { write('log.config.kindRejected', { kind }) },
+  }
+}
+
+const FRAMEWORK_LOOKUP_OPERATION = 'frameworkLookup'
+
+export function createFrameworkLog(print: Print, translate: Translate, clock: Clock): FrameworkWarnings & FrameworkLookupLog {
+  const write = createLineWriter(print, translate)
+  const allowsLookupLine = createOperationLimiter(clock)
+  return {
+    unknownFramework: (raw) => { write('framework.unknown', { value: raw }) },
+    invalidGroup: (convar, entry) => { write('framework.invalidGroup', { convar, entry }) },
+    unknownLevel: (pair) => { write('framework.unknownLevel', { pair }) },
+    invalidIdentifierForm: (raw) => { write('framework.invalidIdentifierForm', { value: raw }) },
+    invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
+    lookupFailed(error) {
+      if (allowsLookupLine(FRAMEWORK_LOOKUP_OPERATION)) write('framework.lookupFailed', { error: describeFailure(error) })
+    },
   }
 }

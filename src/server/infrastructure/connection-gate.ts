@@ -1,6 +1,7 @@
 import { isPlayerSource, printable } from '@openmemorykit/core/shared'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
+import type { ConnectingGroupLookup } from '../application/connecting-group-lookup'
 import type { AccessControl, Translate } from '../application/ports'
 import type { QueueService } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
@@ -17,6 +18,7 @@ export interface GateServices {
   readonly queue: QueueService
   readonly refusalText: RefusalText
   readonly translate: Translate
+  readonly groups: ConnectingGroupLookup
 }
 
 export const GateEvent = {
@@ -112,7 +114,7 @@ function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateSe
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
   const current = currentServices(gate, GateEvent.PlayerConnecting)
   const queueServices = servicesAfterWhitelist(gate, current, connection)
-  if (queueServices !== null) joinQueue(gate, queueServices, connection)
+  if (queueServices !== null) joinAfterGroupLookup(gate, queueServices, connection)
 }
 
 function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connection: Connection): GateServices | null {
@@ -136,11 +138,31 @@ function serveBeforeComposition(gate: Gate, connection: Connection): void {
   else connection.deferral.done(UNAVAILABLE_FALLBACK)
 }
 
+function joinAfterGroupLookup(gate: Gate, current: GateServices, connection: Connection): void {
+  const lookup = startGroupLookup(gate, current, connection)
+  const join = (): void => { joinQueue(gate, current, connection) }
+  if (lookup === null) join()
+  else void lookup.then(join, (error: unknown) => {
+    reportFailure(gate, current, connection, error)
+    join()
+  })
+}
+
+function startGroupLookup(gate: Gate, current: GateServices, connection: Connection): Promise<void> | null {
+  try {
+    return current.groups.wanted() ? current.groups.lookUp(connection.source) : null
+  } catch (error) {
+    reportFailure(gate, current, connection, error)
+    return null
+  }
+}
+
 function joinQueue(gate: Gate, current: GateServices, connection: Connection): void {
   try {
     const entrant = { ...current.access.queueProfile(connection.source), playerName: connection.playerName }
     const joined = current.queue.join(connection.source, entrant, connection.deferral)
     if (joined.kind === QueueJoinKind.Ignored) report(gate, current, 'gate.ignored', { playerName: connection.playerName })
+    if (joined.kind === QueueJoinKind.Full) current.groups.forget(connection.source)
   } catch (error) {
     failInQueue(gate, current, connection, error)
   }
@@ -155,6 +177,7 @@ function failInQueue(gate: Gate, current: GateServices, connection: Connection, 
   reportFailure(gate, current, connection, error)
   if (connection.deferral.settled()) return
   attempt(gate, current, connection, () => current.queue.withdraw(connection.source))
+  attempt(gate, current, connection, () => current.groups.forget(connection.source))
   refuseIfOpen(gate, current, connection)
 }
 
@@ -183,12 +206,18 @@ function registerQueueEvents(gate: Gate): void {
   on(GateEvent.PlayerJoining, (temporarySourceOfPlayerConnecting: unknown) => {
     const temporarySource = Number(temporarySourceOfPlayerConnecting)
     if (!isPlayerSource(temporarySource)) return
-    relayToQueue(gate, GateEvent.PlayerJoining, (current) => current.queue.playerJoined(temporarySource))
+    relayToQueue(gate, GateEvent.PlayerJoining, (current) => {
+      current.groups.forget(temporarySource)
+      current.queue.playerJoined(temporarySource)
+    })
   })
   on(GateEvent.PlayerDropped, () => {
     const droppedSource = Number(source)
     if (!isPlayerSource(droppedSource)) return
-    relayToQueue(gate, GateEvent.PlayerDropped, (current) => current.queue.playerLeft(current.access.queueProfile(droppedSource).identifier))
+    relayToQueue(gate, GateEvent.PlayerDropped, (current) => {
+      current.groups.forget(droppedSource)
+      current.queue.playerLeft(current.access.queueProfile(droppedSource).identifier)
+    })
   })
 }
 

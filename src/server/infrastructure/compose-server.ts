@@ -5,7 +5,6 @@ import type { Clock } from '../application/ports'
 import type { SqlClient, Timer } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
-import { createAccessControl } from './access-control'
 import { createConfig, readLocale } from './config'
 import { createConnectionGate, type GateServices } from './connection-gate'
 import { errorText } from './error-text'
@@ -19,6 +18,7 @@ import { createRequestChannel } from './request-channel'
 import { printableText } from './safe-printable'
 import { createServerCapacity } from './server-capacity'
 import { createRefusalText, createTranslate } from './translate'
+import { composeFramework } from './compose-framework'
 
 export interface ServerAdapters {
   readonly convars: ConvarSource
@@ -39,13 +39,15 @@ export const COMPOSITION_FAILED_LINE = 'server composition failed, connections a
 const ERROR_MAX_LENGTH = 200
 const NOT_COMPOSED = 'the access service is not composed yet'
 
-function buildServicesAndRegisterAdministration({ convars, store, transport, ticker, clock }: ServerAdapters, print: Print): GateServices {
+function buildServicesAndRegisterAdministration(adapters: ServerAdapters, print: Print): GateServices {
+  const { convars, store, transport, ticker, clock } = adapters
   const locale = readLocale(convars, createConfigWarnings(print, createTranslate(Locale.English)))
   const translate = createTranslate(locale)
   const config = createConfig(convars, createConfigWarnings(print, translate))
   const refusalText = createRefusalText(translate, () => config.contactLine())
   const identity = createPlayerIdentity()
-  const control = createAccessControl()
+  const framework = composeFramework(adapters, { print, translate, levels: () => config.priorityLevels() })
+  const { control } = framework
   let composedAccess: AccessService | null = null
   const accessOnceComposed = (): AccessService => {
     if (composedAccess === null) throw new Error(NOT_COMPOSED)
@@ -69,10 +71,11 @@ function buildServicesAndRegisterAdministration({ convars, store, transport, tic
     queueSwitch: { apply: (enabled) => { queue.setEnabled(enabled) } },
     log: createAccessLog(print, translate),
     clock,
+    groupLevels: framework.groups,
   })
   registerAccessCommand({ access: composedAccess, queue, identity, translate })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
-  return { access: composedAccess, queue, refusalText, translate }
+  return { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
 }
 
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {

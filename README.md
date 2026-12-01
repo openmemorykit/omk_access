@@ -66,6 +66,40 @@ add_ace group.admin omk_access.bypass allow
 add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
 ```
 
+## ESX bridge
+
+Optional. With `omk_access_framework esx`, the groups of ESX give two things: the right to administer in game, and a queue level. Without it (`none`, the default), nothing changes: rights come from the ACE only, levels from the records only. The bridge is never turned on by itself, even when ESX is running. `omk_access_framework` is read once, when the resource starts: restart `omk_access` to change it. An unknown value means `none`, with a line.
+
+```
+set omk_access_framework esx
+set omk_access_admin_groups "admin owner"
+set omk_access_group_levels "vip:vip mod:staff"
+set omk_access_esx_identifier char
+set omk_access_esx_characters 4
+```
+
+| Convar | Meaning | Default |
+|---|---|---|
+| `omk_access_framework` | `none` or `esx`. Read once at start. | `none` |
+| `omk_access_admin_groups` | ESX groups that hold `omk_access.admin` in game, separated by spaces. A name is 1 to 32 characters among `a-z`, `0-9` and `_`; another name is ignored with a line. | `admin owner` |
+| `omk_access_group_levels` | `group:level` pairs separated by spaces. The level must be a name of `omk_access_priorities`; another pair is ignored with a line. | none |
+| `omk_access_esx_identifier` | How ESX writes `users.identifier`: `license` (the licence without `license:`) or `char` (multicharacter: `char1:<licence>`, `char2:<licence>`…). | `license` |
+| `omk_access_esx_characters` | Number of characters read in the `char` form, 1 to 8. | 4 |
+
+Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` console command keeps the ACE only, so in game a group gives the screens but not the command.
+
+Levels. When the queue is on and `omk_access_group_levels` is not empty, the connection waits for the group after the whitelist check, while the screen still reads "Checking your access". The group is read in the ESX table `users` (columns `identifier` and `group`), with one prepared query: `identifier = ?` in the `license` form, `identifier IN (?, …)` over every character in the `char` form, where the strongest group is kept. The level of the group counts like a level of the record: the player takes the strongest of both. A player refused by the whitelist, or a connection while the queue is off, sends no query.
+
+Failures. If ESX does not answer, the player is no administrator through a group. If the database fails or takes longer than 2 seconds, the player is placed in the queue without a group level, and one line is written (one per minute at most). A missing row, or a group `NULL`, gives no level. The level found is kept in memory for the connection only, 15 minutes at most: a player who waits longer loses the level of their group.
+
+Without the bridge. ESX also gives each player the ACE principal `group.<group>`, but only once they have chosen their character. This line is then enough for the rights in game, with `omk_access_framework none`:
+
+```
+add_ace group.admin omk_access.admin allow
+```
+
+It gives no level at connection: the principal does not exist yet then.
+
 ## First start without locking yourself out
 
 The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
@@ -259,6 +293,40 @@ add_ace group.admin omk_access.admin allow
 add_ace group.admin omk_access.bypass allow
 add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
 ```
+
+## Pont ESX
+
+Facultatif. Avec `omk_access_framework esx`, les groupes d'ESX donnent deux choses : le droit d'administrer en jeu, et un niveau dans la file. Sans lui (`none`, le défaut), rien ne change : les droits viennent des ACE seules, les niveaux des fiches seules. Le pont ne s'allume jamais tout seul, même quand ESX tourne. `omk_access_framework` est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Une valeur inconnue vaut `none`, avec une ligne.
+
+```
+set omk_access_framework esx
+set omk_access_admin_groups "admin owner"
+set omk_access_group_levels "vip:vip mod:staff"
+set omk_access_esx_identifier char
+set omk_access_esx_characters 4
+```
+
+| Convar | Sens | Défaut |
+|---|---|---|
+| `omk_access_framework` | `none` ou `esx`. Lue une fois au démarrage. | `none` |
+| `omk_access_admin_groups` | Groupes ESX qui ont `omk_access.admin` en jeu, séparés par des espaces. Un nom fait 1 à 32 caractères parmi `a-z`, `0-9` et `_` ; un autre nom est ignoré avec une ligne. | `admin owner` |
+| `omk_access_group_levels` | Paires `groupe:niveau` séparées par des espaces. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. | aucune |
+| `omk_access_esx_identifier` | Comment ESX écrit `users.identifier` : `license` (la licence sans `license:`) ou `char` (multipersonnage : `char1:<licence>`, `char2:<licence>`…). | `license` |
+| `omk_access_esx_characters` | Nombre de personnages lus dans la forme `char`, de 1 à 8. | 4 |
+
+Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande de console `omk_access` garde les ACE seules : en jeu, un groupe donne les écrans, pas la commande.
+
+Niveaux. Quand la file est active et que `omk_access_group_levels` n'est pas vide, la connexion attend le groupe après la vérification de la liste blanche, l'écran affichant toujours « Vérification de ton accès ». Le groupe est lu dans la table `users` d'ESX (colonnes `identifier` et `group`), par une seule requête préparée : `identifier = ?` dans la forme `license`, `identifier IN (?, …)` sur tous les personnages dans la forme `char`, où le groupe le plus fort est gardé. Le niveau du groupe compte comme un niveau de fiche : le joueur prend le plus fort des deux. Un joueur refusé par la liste blanche, ou une connexion pendant que la file est coupée, n'envoie aucune requête.
+
+Pannes. Si ESX ne répond pas, le joueur n'est pas administrateur par un groupe. Si la base échoue ou met plus de 2 secondes, le joueur est placé dans la file sans niveau de groupe, et une ligne est écrite (une par minute au plus). Une ligne absente, ou un groupe `NULL`, ne donne aucun niveau. Le niveau trouvé est gardé en mémoire pour la connexion seulement, 15 minutes au plus : un joueur qui attend plus longtemps perd le niveau de son groupe.
+
+Sans le pont. ESX donne aussi à chaque joueur le principal ACE `group.<groupe>`, mais seulement une fois son personnage choisi. Cette ligne suffit alors pour les droits en jeu, avec `omk_access_framework none` :
+
+```
+add_ace group.admin omk_access.admin allow
+```
+
+Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment.
 
 ## Première mise en route sans te fermer la porte
 

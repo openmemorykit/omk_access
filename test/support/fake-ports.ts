@@ -7,6 +7,7 @@ import {
   type AccessRepository,
   type Actor,
   type Clock,
+  type ConnectingGroupLevels,
   type EntryChange,
   type PlayerIdentity,
   type QueueSwitch,
@@ -125,6 +126,13 @@ export class FakeQueueSwitch implements QueueSwitch {
   }
 }
 
+export class FakeGroupLevels implements ConnectingGroupLevels {
+  readonly levels = new Map<number, string>()
+  levelOf(source: number): string | null {
+    return this.levels.get(source) ?? null
+  }
+}
+
 export const LogLineKind = {
   Decision: 'decision',
   RepeatedRefusals: 'repeatedRefusals',
@@ -170,6 +178,7 @@ export interface FakePorts extends AccessPorts {
   readonly queueSwitch: FakeQueueSwitch
   readonly log: FakeLog
   readonly clock: ManualClock
+  readonly groupLevels: FakeGroupLevels
 }
 
 export function fakePorts(stored: StoredRecords = { records: [], settings: null }): FakePorts {
@@ -181,5 +190,6 @@ export function fakePorts(stored: StoredRecords = { records: [], settings: null 
     queueSwitch: new FakeQueueSwitch(),
     log: new FakeLog(),
     clock: new ManualClock(),
+    groupLevels: new FakeGroupLevels(),
   }
 }

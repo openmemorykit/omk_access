@@ -97,6 +97,7 @@ export interface AccessPorts {
   readonly queueSwitch: QueueSwitch
   readonly log: AccessLog
   readonly clock: Clock
+  readonly groupLevels: ConnectingGroupLevels
 }
 
 export type SqlValue = string | number | boolean | null
@@ -125,4 +126,13 @@ export class SqlCallTimeout extends Error {
 
 export interface Timer {
   after(milliseconds: number, task: () => void): () => void
+}
+
+export interface FrameworkBridge {
+  groupOf(source: number): string | null
+  groupOfConnecting(identifiers: readonly string[]): Promise<string | null>
+}
+
+export interface ConnectingGroupLevels {
+  levelOf(source: number): string | null
 }

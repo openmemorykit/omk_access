@@ -32,12 +32,12 @@ const SECONDS_MAX = RECONNECT_GRACE_MAX_MS / MILLISECONDS_PER_SECOND
 const SECONDS_DEFAULT = RECONNECT_GRACE_DEFAULT_MS / MILLISECONDS_PER_SECOND
 const ACCEPTED_KINDS: readonly string[] = Object.values(AcceptedKind)
 
-interface PolledWarningMemory {
+export interface PolledWarningMemory {
   reportOncePerValue(name: string, raw: string, report: () => void): void
   forget(name: string): void
 }
 
-function createPolledWarningMemory(): PolledWarningMemory {
+export function createPolledWarningMemory(): PolledWarningMemory {
   const reported = new Map<string, string>()
   return {
     reportOncePerValue(name, raw, report) {

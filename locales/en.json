@@ -1,4 +1,9 @@
 {
+  "framework.unknown": "The convar omk_access_framework has an unknown value: {value}. No framework bridge is used (none).",
+  "framework.lookupFailed": "Could not read the framework group of a connecting player: {error}. The player gets no group level.",
+  "framework.invalidGroup": "The convar {convar} holds an invalid group, ignored: {entry}",
+  "framework.unknownLevel": "The pair {pair} of omk_access_group_levels names a level missing from omk_access_priorities, ignored.",
+  "framework.invalidIdentifierForm": "The convar omk_access_esx_identifier has an unknown value: {value}. The form license is used.",
   "gate.checking": "Checking your access...",
   "refusal.whitelist": "This server is on a whitelist. Your identifier: {identifier}. Give it to an administrator.",
   "refusal.noIdentifier": "This server is on a whitelist, and none of your identifiers is of an accepted kind. Contact an administrator.",
