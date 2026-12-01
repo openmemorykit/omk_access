@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMainModule } from './main-module.mjs'
 
+// A minimum, not a ceiling: the client script carries core, the SDK and valibot (about 76 000 characters at 0.1.0).
+// Shorter than 50 000, one of them was left out by a broken import, and the script would fail in game.
 export const CLIENT_BUNDLE_MIN_CHARS = 50_000
 
 const FUNCTION_WRAPPER = /^("use strict";)?\(\(\)=>\{[\s\S]*\}\)\(\);?\s*$/
