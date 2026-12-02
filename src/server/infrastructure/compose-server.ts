@@ -2,6 +2,7 @@ import type { ConvarSource, ServerEventTransport } from '@openmemorykit/core/sha
 import type { KvpStore } from '@openmemorykit/core/shared'
 import { createAccessService, type AccessService } from '../application/access-service'
 import type { Clock } from '../application/ports'
+import type { AccessLog, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
 import { createAccessControl } from './access-control'
@@ -12,18 +13,26 @@ import { registerAccessCommand } from './console-command'
 import { createAccessLog, createConfigWarnings, createQueueLog } from './console-log'
 import type { Print } from './line-writer'
 import { Locale } from './locale'
-import { createKvpAccessRepository } from './kvp-repository'
 import { createPlayerIdentity } from './player-identity'
 import { createRequestChannel } from './request-channel'
 import { printableText } from './safe-printable'
 import { createServerCapacity } from './server-capacity'
 import { createRefusalText, createTranslate } from './translate'
+import type { Config } from './config'
+import { openRepository, type StorageRepository } from './open-repository'
+import { reportPendingWritesAtStop } from './pending-at-stop'
+import type { StorageCommand } from './storage-command'
+import { copyKvpToMysql } from './storage-copy'
+import { createStorageFreeze, freezableRepository } from './storage-freeze'
+import type { StorageKind } from './storage-kind'
 
 export interface ServerAdapters {
   readonly convars: ConvarSource
   readonly store: KvpStore
+  readonly sql: SqlClient
   readonly transport: ServerEventTransport
   readonly ticker: Ticker
+  readonly timer: Timer
   readonly clock: Clock
 }
 
@@ -36,10 +45,37 @@ export const COMPOSITION_FAILED_LINE = 'server composition failed, connections a
 const ERROR_MAX_LENGTH = 200
 const NOT_COMPOSED = 'the access service is not composed yet'
 
-function buildServicesAndRegisterAdministration({ convars, store, transport, ticker, clock }: ServerAdapters, print: Print): GateServices {
+interface CompositionBase {
+  readonly translate: Translate
+  readonly config: Config
+  readonly log: AccessLog
+  readonly storageKind: StorageKind
+}
+
+function prepareComposition({ convars, clock }: ServerAdapters, print: Print): CompositionBase {
   const locale = readLocale(convars, createConfigWarnings(print, createTranslate(Locale.English)))
   const translate = createTranslate(locale)
   const config = createConfig(convars, createConfigWarnings(print, translate))
+  return { translate, config, log: createAccessLog(print, translate, clock), storageKind: config.storageKind() }
+}
+
+interface StorageParts {
+  readonly repository: StorageRepository
+  readonly command: StorageCommand
+}
+
+function storagePartsOf({ sql, store }: ServerAdapters, { storageKind, log }: CompositionBase, opened: StorageRepository): StorageParts {
+  const freeze = createStorageFreeze()
+  reportPendingWritesAtStop(opened, log)
+  return {
+    repository: freezableRepository(opened, freeze, log),
+    command: { kind: storageKind, copy: (actor) => copyKvpToMysql({ kind: storageKind, sql, store, freeze }, actor) },
+  }
+}
+
+function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print): GateServices {
+  const { transport, ticker, clock } = adapters
+  const { translate, config } = base
   const refusalText = createRefusalText(translate, () => config.contactLine())
   const identity = createPlayerIdentity()
   const control = createAccessControl()
@@ -59,15 +95,16 @@ function buildServicesAndRegisterAdministration({ convars, store, transport, tic
     priorities: { prioritiesOf: (source) => accessOnceComposed().queueProfile(source).priorities },
   })
   composedAccess = createAccessService({
-    repository: createKvpAccessRepository(store),
+    repository: storage.repository,
     identity,
     control,
     config,
     queueSwitch: { apply: (enabled) => { queue.setEnabled(enabled) } },
-    log: createAccessLog(print, translate),
+    log: base.log,
     clock,
+    writeBacklog: storage.repository,
   })
-  registerAccessCommand({ access: composedAccess, queue, identity, translate })
+  registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
   return { access: composedAccess, queue, refusalText, translate }
 }
@@ -75,9 +112,14 @@ function buildServicesAndRegisterAdministration({ convars, store, transport, tic
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {
   let composed: GateServices | null = null
   createConnectionGate(() => composed, print)
+  const fail = (error: unknown): void => { print(`${COMPOSITION_FAILED_LINE}: ${printableText(errorText(error), ERROR_MAX_LENGTH)}`) }
   try {
-    composed = buildServicesAndRegisterAdministration(createAdapters(), print)
+    const adapters = createAdapters()
+    const base = prepareComposition(adapters, print)
+    void openRepository(base.storageKind, adapters, base.log)
+      .then((opened) => { composed = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print) })
+      .catch(fail)
   } catch (error) {
-    print(`${COMPOSITION_FAILED_LINE}: ${printableText(errorText(error), ERROR_MAX_LENGTH)}`)
+    fail(error)
   }
 }

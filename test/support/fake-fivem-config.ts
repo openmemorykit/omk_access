@@ -30,4 +30,8 @@ export class RecordingWarnings implements ConfigWarnings {
   kindRejected(kind: string): void {
     this.lines.push(`kind ${kind}`)
   }
+
+  unknownStorageKind(raw: string): void {
+    this.lines.push(`storage ${raw}`)
+  }
 }

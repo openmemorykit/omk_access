@@ -5,16 +5,16 @@ import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { Locale } from '../../../src/server/infrastructure/locale'
 import { createAccessLog, createConfigWarnings, createQueueLog } from '../../../src/server/infrastructure/console-log'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
-import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../../support/fake-ports'
+import { LICENSE_IDENTIFIER, ManualClock, OTHER_LICENSE } from '../../support/fake-ports'
 
 const HOSTILE = '^1Evil\nname‮x'
 const NEUTRAL = '^ 1Evil name x'
 const PLAYER_ACTOR: Actor = { kind: ActorKind.Player, source: 7, name: 'Sam' }
 const CONSOLE_ACTOR: Actor = { kind: ActorKind.Console }
 
-function accessLogging(locale: typeof Locale[keyof typeof Locale] = Locale.English): { lines: string[], log: ReturnType<typeof createAccessLog> } {
+function accessLogging(locale: typeof Locale[keyof typeof Locale] = Locale.English, clock = new ManualClock()): { lines: string[], log: ReturnType<typeof createAccessLog> } {
   const lines: string[] = []
-  return { lines, log: createAccessLog((line) => { lines.push(line) }, createTranslate(locale)) }
+  return { lines, log: createAccessLog((line) => { lines.push(line) }, createTranslate(locale), clock) }
 }
 
 function queueLogging(): { lines: string[], log: ReturnType<typeof createQueueLog> } {
@@ -165,10 +165,49 @@ describe('config warnings', () => {
     warnings.invalidValue('omk_access_queue_slots', 'abc^1\n')
     warnings.priorityRejected('x:0')
     warnings.kindRejected('ip')
+    warnings.unknownStorageKind('MySQL^2')
     expect(lines).toEqual([
       'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1',
       'Priority pair rejected: x:0',
       'Identifier kind rejected: ip',
+      'Convar omk_access_storage has an unknown value, kvp used: MySQL^ 2',
     ])
+  })
+})
+
+describe('storage lines', () => {
+  it('writes one line per storage event', () => {
+    const { log, lines } = accessLogging()
+    log.storageWait()
+    log.storageSlow()
+    log.storageCopyNeeded()
+    log.storagePendingAtStop(2)
+    log.storageFrozen()
+    expect(lines).toEqual([
+      'Waiting for oxmysql to start, at most 30 s.',
+      'A database write has not answered within 10 s; the next writes wait for it.',
+      'The MySQL tables are empty but the KVP holds data: connections are refused. Set omk_access_storage to kvp, restart omk_access, run omk_access storage copy, set omk_access_storage to mysql, restart omk_access.',
+      'Stopped with 2 database writes waiting: they stay in the KVP journal and are sent at the next start.',
+      'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.',
+    ])
+  })
+
+  it('writes a failed database write with its delay and its neutralised error, once a minute at most', () => {
+    const clock = new ManualClock()
+    const { log, lines } = accessLogging(Locale.English, clock)
+    log.storageRetry(new Error('Deadlock^1\nfound'), 1000)
+    log.storageRetry(new Error('Deadlock found'), 2000)
+    clock.advance(60_000)
+    log.storageRetry('server has gone away', 4000)
+    expect(lines).toEqual([
+      'Database write failed, next try in 1 s: Deadlock^ 1 found',
+      'Database write failed, next try in 4 s: server has gone away',
+    ])
+  })
+
+  it('writes the storage lines in French', () => {
+    const { log, lines } = accessLogging(Locale.French)
+    log.storagePendingAtStop(3)
+    expect(lines).toEqual(['Arrêt avec 3 écritures en base en attente : elles restent dans le journal du KVP et partent au prochain démarrage.'])
   })
 })

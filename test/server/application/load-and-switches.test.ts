@@ -27,6 +27,14 @@ describe('loading the state', () => {
     expect(service.status().storage).toBe('unavailable')
   })
 
+  it('shows in the status the writes still waiting for the database', () => {
+    const ports = fakePorts()
+    const service = createAccessService(ports)
+    expect(service.status().pendingWrites).toBe(0)
+    ports.writeBacklog.count = 2
+    expect(service.status().pendingWrites).toBe(2)
+  })
+
   it('reads the storage once, at creation', () => {
     const ports = fakePorts({ records: [recordOf(LICENSE_IDENTIFIER)], settings: null })
     const service = createAccessService(ports)
