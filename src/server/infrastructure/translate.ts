@@ -2,6 +2,7 @@ import english from '../../../locales/en.json'
 import french from '../../../locales/fr.json'
 import type { MessageKey } from '../../shared/message-key'
 import type { Translate } from '../application/ports'
+import { CardText } from '../application/queue/waiting-message'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import { Locale } from './locale'
 import { printable } from '@openmemorykit/core/shared'
@@ -13,7 +14,7 @@ const TEXTS: Readonly<Record<Locale, Texts>> = { [Locale.English]: english, [Loc
 
 const PLACEHOLDER = /\{(\w+)\}/g
 const QUEUE_POSITION: MessageKey = 'queue.position'
-const RANK_AND_WAIT_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(['queue.cardRank', 'queue.cardWaited'])
+const RANK_AND_WAIT_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>([CardText.Rank, CardText.Waited])
 const MILLISECONDS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
 const HUNDRED = 100

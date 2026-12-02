@@ -1,5 +1,6 @@
+import { convarChoice, convarInteger } from '@openmemorykit/core/shared'
 import { describe, expect, it } from 'vitest'
-import { Convar, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
+import { Convar, createConfig, createPolledWarningMemory, readLocale, readPolled, type Config } from '../../../src/server/infrastructure/config'
 import { Locale } from '../../../src/server/infrastructure/locale'
 import { StorageKind } from '../../../src/server/infrastructure/storage-kind'
 import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
@@ -272,5 +273,58 @@ describe('config: connection card (task 11)', () => {
 
   it('names the three convars', () => {
     expect([Convar.QueueCard, Convar.QueueLink, Convar.QueueLinkLabel]).toEqual(['omk_access_queue_card', 'omk_access_queue_link', 'omk_access_queue_link_label'])
+  })
+})
+
+describe('config: polled reading shared by the numbers and the switches (t11 M2)', () => {
+  const NAME = 'omk_access_probe'
+  const FALLBACK = 7
+
+  function probe(initial: Record<string, string> = {}): { read: () => number, convars: FakeConvars, warnings: RecordingWarnings } {
+    const convars = createFakeConvars(initial)
+    const warnings = new RecordingWarnings()
+    const reading = { source: convars.source, warnings, memory: createPolledWarningMemory() }
+    return { read: () => readPolled(reading, NAME, convarInteger(1, 9), FALLBACK), convars, warnings }
+  }
+
+  it('gives the fallback and one line per invalid value, none for a valid or absent one', () => {
+    const { read, convars, warnings } = probe()
+    expect(read()).toBe(FALLBACK)
+    convars.set(NAME, '3')
+    expect(read()).toBe(3)
+    convars.set(NAME, 'x')
+    expect(read()).toBe(FALLBACK)
+    expect(read()).toBe(FALLBACK)
+    expect(warnings.lines).toEqual([`invalid ${NAME} x`])
+  })
+
+  it('writes the same line again once a valid value has been read in between', () => {
+    const { read, convars, warnings } = probe({ [NAME]: 'x' })
+    read()
+    convars.set(NAME, '3')
+    read()
+    convars.set(NAME, 'x')
+    read()
+    expect(warnings.lines).toHaveLength(2)
+  })
+
+  it('reads a choice the same way', () => {
+    const convars = createFakeConvars({ [NAME]: 'maybe' })
+    const warnings = new RecordingWarnings()
+    const reading = { source: convars.source, warnings, memory: createPolledWarningMemory() }
+    expect(readPolled(reading, NAME, convarChoice({ Yes: 'yes', No: 'no' }), 'yes')).toBe('yes')
+    expect(warnings.lines).toEqual([`invalid ${NAME} maybe`])
+  })
+
+  it.each([
+    ['slots', Convar.QueueSlots, (config: Config) => config.slots()],
+    ['card switch', Convar.QueueCard, (config: Config) => config.cardEnabled()],
+  ])('keeps the %s on the same once-per-value rule', (_label, name, read) => {
+    const { config, convars, warnings } = configOf({ [name]: 'zzz' })
+    read(config)
+    read(config)
+    convars.set(name, 'yyy')
+    read(config)
+    expect(warnings.lines).toEqual([`invalid ${name} zzz`, `invalid ${name} yyy`])
   })
 })
