@@ -173,7 +173,7 @@ ensure omk_access
 To move the records of the KVP to MySQL:
 
 1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
-2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns: nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
+2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
 3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was.
 
 If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
@@ -394,7 +394,7 @@ ensure omk_access
 Pour passer les fiches du KVP à MySQL :
 
 1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
-2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
+2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
 3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel.
 
 Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.

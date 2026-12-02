@@ -18,6 +18,7 @@ const PLAIN_OUTCOME_KEYS: Readonly<Record<Exclude<CopyOutcome, typeof CopyOutcom
   [CopyOutcome.RefusedNoDatabase]: 'storage.copyRefusedNoDatabase',
   [CopyOutcome.RefusedFrozen]: 'storage.frozenAfterCopy',
   [CopyOutcome.RefusedNotEmpty]: 'storage.copyRefusedNotEmpty',
+  [CopyOutcome.RefusedPendingWrites]: 'storage.copyRefusedPending',
   [CopyOutcome.Unknown]: 'storage.copyUnknown',
 }
 

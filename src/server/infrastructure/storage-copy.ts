@@ -6,6 +6,7 @@ import { createKvpAccessRepository } from './kvp-repository'
 import { recordFitsColumns } from './mysql/mysql-rows'
 import { SELECT_ANY_RECORD, upsertRecordStatement, upsertSettingsStatement } from './mysql/mysql-statements'
 import { createTables } from './mysql/read-tables'
+import { JOURNAL_PREFIX } from './mysql/write-journal'
 import type { StorageFreeze } from './storage-freeze'
 import { StorageKind } from './storage-kind'
 
@@ -16,6 +17,7 @@ export const CopyOutcome = {
   RefusedNoDatabase: 'refusedNoDatabase',
   RefusedFrozen: 'refusedFrozen',
   RefusedNotEmpty: 'refusedNotEmpty',
+  RefusedPendingWrites: 'refusedPendingWrites',
   RefusedTooLong: 'refusedTooLong',
   Failed: 'failed',
   Unknown: 'unknown',
@@ -41,11 +43,12 @@ export const TRANSACTION_ROLLED_BACK = 'the transaction was rolled back'
 
 const OUTCOMES_KEEPING_THE_FREEZE: ReadonlySet<CopyOutcome> = new Set([CopyOutcome.Done, CopyOutcome.Unknown])
 
-function refusalBeforeCopy({ kind, sql, freeze }: StorageCopyParts, actor: Actor): CopyReport | null {
+function refusalBeforeCopy({ kind, sql, store, freeze }: StorageCopyParts, actor: Actor): CopyReport | null {
   if (actor.kind !== ActorKind.Console) return { outcome: CopyOutcome.RefusedPlayer }
   if (kind === StorageKind.Mysql) return { outcome: CopyOutcome.RefusedAlreadyMysql }
   if (!sql.ready()) return { outcome: CopyOutcome.RefusedNoDatabase }
   if (freeze.isFrozen()) return { outcome: CopyOutcome.RefusedFrozen }
+  if (store.keysWithPrefix(JOURNAL_PREFIX).length > 0) return { outcome: CopyOutcome.RefusedPendingWrites }
   return null
 }
 

@@ -180,6 +180,16 @@ describe('storage at composition: copy', () => {
     expect(world.console(`whitelist add ${OTHER_LICENSE}`)).toEqual([`Added: ${OTHER_LICENSE}`])
   })
 
+  it('refuses the copy while a pending: write journal is left in the KVP, and leaves the writes open', async () => {
+    world.kvp.setString('pending:1', JSON.stringify({ kind: 'deleteRecord', identifier: OTHER_LICENSE }))
+    await world.compose()
+    world.console('storage copy')
+    await nextTurn()
+    expect(world.consoleLines.at(-1)).toBe(english['storage.copyRefusedPending'])
+    expect(world.sql.calls).toEqual([])
+    expect(world.console(`whitelist add ${OTHER_LICENSE}`)).toEqual([`Added: ${OTHER_LICENSE}`])
+  })
+
   it('refuses the copy when the storage is already mysql', async () => {
     world.convars.set('omk_access_storage', 'mysql')
     world.kvp.erase(`player:${LICENSE_IDENTIFIER}`)

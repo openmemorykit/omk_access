@@ -58,8 +58,10 @@ describe('write queue: order', () => {
 
   it('writes each operation in the journal before sending it, and removes it once the database confirms', async () => {
     sql.holdExecutes = true
-    queue.write(SAVE)
-    expect(journalKeys()).toEqual(['pending:1'])
+    const keysAtSend: (readonly string[])[] = []
+    const watched = createWriteQueue({ sql: { ...sql, execute: (statement) => { keysAtSend.push(journalKeys()); return sql.execute(statement) } }, journal: createWriteJournal(kvp, []), timer, log })
+    watched.write(SAVE)
+    expect(keysAtSend).toEqual([['pending:1']])
     expect(JSON.parse(kvp.getString('pending:1') ?? '')).toEqual(SAVE)
     nextHeld().succeed()
     await settle()

@@ -51,6 +51,13 @@ describe('copy of the KVP to MySQL: refusals before anything', () => {
     expect(freeze.isFrozen()).toBe(false)
   })
 
+  it('is refused while the KVP holds a pending: write journal, without a call to the database or a freeze', async () => {
+    store.values.set('pending:1', JSON.stringify({ kind: 'saveSettings', settings: { whitelistEnabled: false, queueEnabled: false } }))
+    expect(await copyKvpToMysql(parts, CONSOLE)).toEqual({ outcome: CopyOutcome.RefusedPendingWrites })
+    expect(sql.calls).toEqual([])
+    expect(freeze.isFrozen()).toBe(false)
+  })
+
   it('is refused when omk_access_records already holds a row, and lifts the freeze', async () => {
     sql.database.records.set('license:0000000000000000000000000000000000000009', { identifier: 'x' })
     expect(await copyKvpToMysql(parts, CONSOLE)).toEqual({ outcome: CopyOutcome.RefusedNotEmpty })
