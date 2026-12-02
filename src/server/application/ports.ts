@@ -105,6 +105,7 @@ export interface AccessPorts {
   readonly log: AccessLog
   readonly clock: Clock
   readonly writeBacklog: WriteBacklog
+  readonly groupLevels: ConnectingGroupLevels
 }
 
 export type SqlValue = string | number | boolean | null
@@ -139,4 +140,13 @@ export interface WriteBacklog {
 
 export interface Timer {
   after(milliseconds: number, task: () => void): () => void
+}
+
+export interface FrameworkBridge {
+  groupOf(source: number): string | null
+  groupOfConnecting(identifiers: readonly string[]): Promise<string | null>
+}
+
+export interface ConnectingGroupLevels {
+  keepLevelWhileQueued(source: number): string | null
 }

@@ -11,6 +11,8 @@ import { errorText } from './error-text'
 import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
+import type { FrameworkLookupLog } from './esx-bridge'
+import type { FrameworkWarnings } from './framework-config'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
 
@@ -134,5 +136,22 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
     storageFrozen: () => { write('storage.frozenAfterCopy') },
+  }
+}
+
+const FRAMEWORK_LOOKUP_OPERATION = 'frameworkLookup'
+
+export function createFrameworkLog(print: Print, translate: Translate, clock: Clock): FrameworkWarnings & FrameworkLookupLog {
+  const write = createLineWriter(print, translate)
+  const allowsLookupLine = createOperationLimiter(clock)
+  return {
+    unknownFramework: (raw) => { write('framework.unknown', { value: raw }) },
+    invalidGroup: (convar, entry) => { write('framework.invalidGroup', { convar, entry }) },
+    unknownLevel: (pair) => { write('framework.unknownLevel', { pair }) },
+    invalidIdentifierForm: (raw) => { write('framework.invalidIdentifierForm', { value: raw }) },
+    invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
+    lookupFailed(error) {
+      if (allowsLookupLine(FRAMEWORK_LOOKUP_OPERATION)) write('framework.lookupFailed', { error: describeFailure(error) })
+    },
   }
 }

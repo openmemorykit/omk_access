@@ -5,7 +5,6 @@ import type { Clock } from '../application/ports'
 import type { AccessLog, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
-import { createAccessControl } from './access-control'
 import { createConfig, readLocale } from './config'
 import { createConnectionGate, type GateServices } from './connection-gate'
 import { errorText } from './error-text'
@@ -25,6 +24,7 @@ import type { StorageCommand } from './storage-command'
 import { copyKvpToMysql } from './storage-copy'
 import { createStorageFreeze, freezableRepository } from './storage-freeze'
 import type { StorageKind } from './storage-kind'
+import { composeFramework } from './compose-framework'
 
 export interface ServerAdapters {
   readonly convars: ConvarSource
@@ -78,7 +78,8 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   const { translate, config } = base
   const refusalText = createRefusalText(translate, () => config.contactLine())
   const identity = createPlayerIdentity()
-  const control = createAccessControl()
+  const framework = composeFramework(adapters, { print, translate, levels: () => config.priorityLevels() })
+  const { control } = framework
   let composedAccess: AccessService | null = null
   const accessOnceComposed = (): AccessService => {
     if (composedAccess === null) throw new Error(NOT_COMPOSED)
@@ -103,10 +104,11 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
     log: base.log,
     clock,
     writeBacklog: storage.repository,
+    groupLevels: framework.groups,
   })
   registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
-  return { access: composedAccess, queue, refusalText, translate }
+  return { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
 }
 
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {

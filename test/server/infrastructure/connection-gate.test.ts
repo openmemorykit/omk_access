@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_CONNECTING_GROUP_LOOKUP } from '../../../src/server/application/connecting-group-lookup'
 import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
@@ -66,7 +67,7 @@ beforeEach(() => {
   events = installFivemEvents()
   access = new FakeAccess()
   queue = new FakeQueue()
-  services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate }
+  services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
   lines = []
   createConnectionGate(() => services, (line) => lines.push(line))
 })
@@ -174,7 +175,7 @@ describe('connection gate: whitelist decision', () => {
 
 describe('connection gate: a refusal text that throws', () => {
   beforeEach(() => {
-    services = { access, queue, refusalText: () => { throw new Error('texts broken') }, translate: echoTranslate }
+    services = { access, queue, refusalText: () => { throw new Error('texts broken') }, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
   })
 
   it('refuses with the fixed English text, with a line for each failure', async () => {
@@ -486,7 +487,7 @@ describe('connection gate before the composition', () => {
 
   it('serves the services as soon as the composition gives them', async () => {
     connect()
-    services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate }
+    services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
     await nextTurn()
     expect(queue.joined.map((joined) => joined.source)).toEqual([CONNECTING_SOURCE])
   })
