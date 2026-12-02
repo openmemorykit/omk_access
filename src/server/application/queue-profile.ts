@@ -15,7 +15,7 @@ export function queueProfile(context: AccessContext, source: number): QueueProfi
     const priority = records.get(identifier)?.priority ?? null
     return priority === null ? [] : [priority]
   })
-  const groupLevel = context.ports.groupLevels.levelOf(source)
+  const groupLevel = context.ports.groupLevels.keepLevelWhileQueued(source)
   const withGroupLevel = groupLevel === null ? priorities : [...priorities, groupLevel]
   return { identifier: firstAcceptedIdentifier(identifiers, accepted), priorities: withGroupLevel }
 }

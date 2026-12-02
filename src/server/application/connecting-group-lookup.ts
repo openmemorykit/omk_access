@@ -22,6 +22,7 @@ export const NO_CONNECTING_GROUP_LOOKUP: ConnectingGroupLookup = {
 }
 
 async function lookUpAndRemember(ports: ConnectingGroupPorts, source: number): Promise<void> {
+  ports.groups.forget(source)
   const group = await ports.bridge.groupOfConnecting(ports.identity.identifiersOf(source))
   const level = group === null ? undefined : ports.levelOfGroup().get(group)
   if (level !== undefined) ports.groups.remember(source, level)

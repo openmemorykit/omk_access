@@ -131,6 +131,23 @@ describe('ESX bridge: queue level of a connecting player', () => {
     expect(plain.dones()).toEqual([])
   })
 
+  it('keeps the level of the group for a player who waits longer than 15 minutes', async () => {
+    useEsx({ [FrameworkConvar.GroupLevels]: 'vip:vip' })
+    await startQueueWithOneSeat()
+    const plain = await world.connect(2, [PLAIN])
+    database.answer = [{ group: 'vip' }]
+    const grouped = await world.connect(3, [GROUPED])
+    for (let minutes = 0; minutes < 20; minutes += 5) {
+      world.clock.advance(5 * 60 * 1000)
+      world.tick()
+    }
+    expect(lastUpdate(grouped)).toContain(positionLine('vip'))
+    world.leave(1001)
+    world.tick()
+    expect(grouped.dones()).toHaveLength(1)
+    expect(plain.dones()).toEqual([])
+  })
+
   it('keeps the stronger level of the record over the level of the group', async () => {
     useEsx({ [FrameworkConvar.GroupLevels]: 'vip:vip' })
     await startQueueWithOneSeat()

@@ -57,7 +57,7 @@ describe('connecting group lookup', () => {
     const world = lookupWorld()
     await createConnectingGroupLookup(world.ports).lookUp(SOURCE)
     expect(world.asked).toEqual([[LICENSE_IDENTIFIER]])
-    expect(world.ports.groups.levelOf(SOURCE)).toBe('vip')
+    expect(world.ports.groups.keepLevelWhileQueued(SOURCE)).toBe('vip')
   })
 
   it('remembers nothing without a group, or for a group without a level', async () => {
@@ -69,12 +69,22 @@ describe('connecting group lookup', () => {
     expect(world.ports.groups.size()).toBe(0)
   })
 
+  it('drops the level of an earlier connection of the same source before asking again', async () => {
+    const world = lookupWorld()
+    const lookup = createConnectingGroupLookup(world.ports)
+    await lookup.lookUp(SOURCE)
+    world.answer = null
+    await lookup.lookUp(SOURCE)
+    expect(world.ports.groups.keepLevelWhileQueued(SOURCE)).toBeNull()
+    expect(world.ports.groups.size()).toBe(0)
+  })
+
   it('forgets a source', async () => {
     const world = lookupWorld()
     const lookup = createConnectingGroupLookup(world.ports)
     await lookup.lookUp(SOURCE)
     lookup.forget(SOURCE)
-    expect(world.ports.groups.levelOf(SOURCE)).toBeNull()
+    expect(world.ports.groups.keepLevelWhileQueued(SOURCE)).toBeNull()
   })
 
   it('has a neutral lookup that is never wanted', async () => {

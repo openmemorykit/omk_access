@@ -7,7 +7,7 @@ export const CONNECTING_GROUP_TTL_MS = TTL_MINUTES * MILLISECONDS_PER_MINUTE
 
 interface RememberedLevel {
   readonly level: string
-  readonly rememberedAt: number
+  readonly lastReadAt: number
 }
 
 export class ConnectingGroups implements ConnectingGroupLevels {
@@ -20,12 +20,18 @@ export class ConnectingGroups implements ConnectingGroupLevels {
     this.forgetExpired(now)
     this.levels.delete(source)
     if (this.levels.size >= QUEUE_MAX) this.forgetOldest()
-    this.levels.set(source, { level, rememberedAt: now })
+    this.levels.set(source, { level, lastReadAt: now })
   }
 
-  levelOf(source: number): string | null {
+  keepLevelWhileQueued(source: number): string | null {
     const remembered = this.levels.get(source)
-    if (remembered === undefined || this.isExpired(remembered, this.clock.now())) return null
+    if (remembered === undefined) return null
+    const now = this.clock.now()
+    if (this.isExpired(remembered, now)) {
+      this.levels.delete(source)
+      return null
+    }
+    this.levels.set(source, { level: remembered.level, lastReadAt: now })
     return remembered.level
   }
 
@@ -38,7 +44,7 @@ export class ConnectingGroups implements ConnectingGroupLevels {
   }
 
   private isExpired(remembered: RememberedLevel, now: number): boolean {
-    return now - remembered.rememberedAt >= CONNECTING_GROUP_TTL_MS
+    return now - remembered.lastReadAt >= CONNECTING_GROUP_TTL_MS
   }
 
   private forgetExpired(now: number): void {

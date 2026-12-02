@@ -134,5 +134,5 @@ export interface FrameworkBridge {
 }
 
 export interface ConnectingGroupLevels {
-  levelOf(source: number): string | null
+  keepLevelWhileQueued(source: number): string | null
 }
