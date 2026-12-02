@@ -1,4 +1,4 @@
-import { convarChoice, convarInteger, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
+import { convarChoice, convarInteger, printable, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
 import type { GenericSchema } from 'valibot'
 import { AcceptedKind, DEFAULT_ACCEPTED_KINDS } from '../../shared/accepted-kinds'
 import { QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../../shared/limits'
@@ -6,7 +6,6 @@ import type { AccessConfig } from '../application/ports'
 import type { QueueConfig } from '../application/queue/ports'
 import { parsePriorityLevels } from '../domain/priority-levels'
 import { Locale } from './locale'
-import { printableText } from './safe-printable'
 import { StorageKind } from './storage-kind'
 
 export const Convar = {
@@ -85,7 +84,7 @@ type CardConfig = Pick<QueueConfig, 'cardEnabled' | 'cardLink' | 'cardLinkLabel'
 
 function isShowableLink(link: string): boolean {
   const withinBounds = link.length > LINK_PREFIX.length && link.length <= QUEUE_LINK_MAX_LENGTH
-  return link.startsWith(LINK_PREFIX) && withinBounds && printableText(link, QUEUE_LINK_MAX_LENGTH) === link
+  return link.startsWith(LINK_PREFIX) && withinBounds && printable(link, QUEUE_LINK_MAX_LENGTH) === link
 }
 
 function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory: PolledWarningMemory): CardConfig {
@@ -104,7 +103,7 @@ function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory
       return showable ? link : null
     },
     cardLinkLabel() {
-      const label = printableText((source.read(Convar.QueueLinkLabel) ?? '').trim(), QUEUE_LINK_LABEL_MAX_LENGTH).trim()
+      const label = printable((source.read(Convar.QueueLinkLabel) ?? '').trim(), QUEUE_LINK_LABEL_MAX_LENGTH).trim()
       return label.length === 0 ? null : label
     },
   }
@@ -140,11 +139,11 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
 
   return {
     acceptedKinds,
-    contactLine: () => printableText(source.read(Convar.Contact) ?? '').trim(),
+    contactLine: () => printable(source.read(Convar.Contact) ?? '').trim(),
     priorityLevels,
     levels: priorityLevels,
     slots: () => readNumber<number | null>(Convar.QueueSlots, convarInteger(1, QUEUE_SLOTS_MAX), null),
-    extraMessage: () => printableText(source.read(Convar.QueueMessage) ?? '').trim(),
+    extraMessage: () => printable(source.read(Convar.QueueMessage) ?? '').trim(),
     reconnectGraceMs: () => readNumber(Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
     storageKind: () => readStorageKind(source, warnings),
     ...createCardConfig(source, warnings, memory),

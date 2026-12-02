@@ -67,6 +67,14 @@ describe('server composition: the barrier first', () => {
     expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: ${UNREADABLE_ERROR}`])
   })
 
+  it('leaves no colour code in the failure line when an orphan half sits between the caret and the digit (Ruling A7)', async () => {
+    world.failAdapters = true
+    world.adapterFailure = '^\uD83D1red'
+    await world.compose()
+    expect(world.printed).toHaveLength(1)
+    expect(world.printed[0]).not.toMatch(/\^\d/)
+  })
+
   it('refuses a connection, with one line, when the composition throws, unless the player has the bypass right', async () => {
     world.failCommandRegistration = true
     await world.compose()

@@ -1,5 +1,4 @@
-import type { ConvarSource, ServerEventTransport } from '@openmemorykit/core/shared'
-import type { KvpStore } from '@openmemorykit/core/shared'
+import { printable, type ConvarSource, type KvpStore, type ServerEventTransport } from '@openmemorykit/core/shared'
 import { createAccessService, type AccessService } from '../application/access-service'
 import type { Clock } from '../application/ports'
 import type { AccessLog, SqlClient, Timer, Translate } from '../application/ports'
@@ -14,7 +13,6 @@ import type { Print } from './line-writer'
 import { Locale } from './locale'
 import { createPlayerIdentity } from './player-identity'
 import { createRequestChannel } from './request-channel'
-import { printableText } from './safe-printable'
 import { createServerCapacity } from './server-capacity'
 import { createRefusalText, createTranslate } from './translate'
 import type { Config } from './config'
@@ -114,7 +112,7 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {
   let composed: GateServices | null = null
   createConnectionGate(() => composed, print)
-  const fail = (error: unknown): void => { print(`${COMPOSITION_FAILED_LINE}: ${printableText(errorText(error), ERROR_MAX_LENGTH)}`) }
+  const fail = (error: unknown): void => { print(`${COMPOSITION_FAILED_LINE}: ${printable(errorText(error), ERROR_MAX_LENGTH)}`) }
   try {
     const adapters = createAdapters()
     const base = prepareComposition(adapters, print)

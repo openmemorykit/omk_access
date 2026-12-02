@@ -4,7 +4,7 @@ import type { MessageKey } from '../../shared/message-key'
 import type { Translate } from '../application/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import { Locale } from './locale'
-import { printableText } from './safe-printable'
+import { printable } from '@openmemorykit/core/shared'
 
 type Texts = Readonly<Record<MessageKey, string>>
 type Params = Readonly<Record<string, string | number>>
@@ -82,7 +82,7 @@ function composedRefusal(translate: Translate, contactLine: () => string, decisi
   const contact = contactLine()
   const sentence = decision.shownIdentifier === null
     ? translate('refusal.noIdentifier')
-    : translate('refusal.whitelist', { identifier: printableText(decision.shownIdentifier) })
+    : translate('refusal.whitelist', { identifier: printable(decision.shownIdentifier) })
   return contact.length === 0 ? sentence : `${sentence} ${contact}`
 }
 

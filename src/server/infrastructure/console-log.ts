@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
-import { createOperationLimiter } from '@openmemorykit/core/shared'
+import { createOperationLimiter, printable } from '@openmemorykit/core/shared'
 import type { Clock } from '../application/ports'
 import { MYSQL_START_WAIT_MS } from './open-repository'
 import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
@@ -9,7 +9,6 @@ import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decis
 import type { ConfigWarnings } from './config'
 import { errorText } from './error-text'
 import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
-import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
@@ -18,7 +17,7 @@ const STORAGE_FAILURE_MAX_LENGTH = 200
 
 function actorText(translate: Translate, actor: Actor): string {
   if (actor.kind === ActorKind.Console) return translate('log.actor.console')
-  return translate('log.actor.player', { name: printableText(actor.name, VALUE_MAX_LENGTH), source: actor.source })
+  return translate('log.actor.player', { name: printable(actor.name, VALUE_MAX_LENGTH), source: actor.source })
 }
 
 function switchKey(enabled: boolean, on: MessageKey, off: MessageKey): MessageKey {

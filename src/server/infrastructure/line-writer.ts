@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../shared/message-key'
 import type { Translate } from '../application/ports'
-import { printableText } from './safe-printable'
+import { printable } from '@openmemorykit/core/shared'
 
 export type Print = (line: string) => void
 
@@ -16,7 +16,7 @@ function isText(value: string | number): value is string {
 
 export function createLineWriter(print: Print, translate: Translate, valueMaxLength = VALUE_MAX_LENGTH): (key: MessageKey, values?: Values) => void {
   return (key, values = {}) => {
-    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isText(value) ? printableText(value, valueMaxLength) : value]))
-    print(printableText(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
+    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, isText(value) ? printable(value, valueMaxLength) : value]))
+    print(printable(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
   }
 }
