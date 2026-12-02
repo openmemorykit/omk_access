@@ -18,6 +18,9 @@ export const Convar = {
   QueueMessage: 'omk_access_queue_message',
   ReconnectGrace: 'omk_access_reconnect_grace',
   Storage: 'omk_access_storage',
+  QueueCard: 'omk_access_queue_card',
+  QueueLink: 'omk_access_queue_link',
+  QueueLinkLabel: 'omk_access_queue_link_label',
 } as const
 
 export interface ConfigWarnings {
@@ -25,6 +28,7 @@ export interface ConfigWarnings {
   priorityRejected(pair: string): void
   kindRejected(kind: string): void
   unknownStorageKind(raw: string): void
+  invalidLink(raw: string): void
 }
 
 export interface StorageConfig {
@@ -72,6 +76,40 @@ function readStorageKind(source: ConvarSource, warnings: ConfigWarnings): Storag
   return value
 }
 
+const CardSwitch = { On: 'on', Off: 'off' } as const
+const LINK_PREFIX = 'https://'
+const QUEUE_LINK_MAX_LENGTH = 200
+const QUEUE_LINK_LABEL_MAX_LENGTH = 32
+
+type CardConfig = Pick<QueueConfig, 'cardEnabled' | 'cardLink' | 'cardLinkLabel'>
+
+function isShowableLink(link: string): boolean {
+  const withinBounds = link.length > LINK_PREFIX.length && link.length <= QUEUE_LINK_MAX_LENGTH
+  return link.startsWith(LINK_PREFIX) && withinBounds && printableText(link, QUEUE_LINK_MAX_LENGTH) === link
+}
+
+function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory: PolledWarningMemory): CardConfig {
+  return {
+    cardEnabled() {
+      const { value, warning } = readConvar(source, Convar.QueueCard, convarChoice(CardSwitch), CardSwitch.On)
+      if (warning === null) memory.forget(Convar.QueueCard)
+      else memory.reportOncePerValue(Convar.QueueCard, warning.raw, () => { warnings.invalidValue(Convar.QueueCard, warning.raw) })
+      return value === CardSwitch.On
+    },
+    cardLink() {
+      const link = (source.read(Convar.QueueLink) ?? '').trim()
+      const showable = isShowableLink(link)
+      if (link.length === 0 || showable) memory.forget(Convar.QueueLink)
+      else memory.reportOncePerValue(Convar.QueueLink, link, () => { warnings.invalidLink(link) })
+      return showable ? link : null
+    },
+    cardLinkLabel() {
+      const label = printableText((source.read(Convar.QueueLinkLabel) ?? '').trim(), QUEUE_LINK_LABEL_MAX_LENGTH).trim()
+      return label.length === 0 ? null : label
+    },
+  }
+}
+
 export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Config {
   const memory = createPolledWarningMemory()
 
@@ -109,5 +147,6 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
     extraMessage: () => printableText(source.read(Convar.QueueMessage) ?? '').trim(),
     reconnectGraceMs: () => readNumber(Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
     storageKind: () => readStorageKind(source, warnings),
+    ...createCardConfig(source, warnings, memory),
   }
 }

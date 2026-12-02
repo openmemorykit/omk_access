@@ -23,7 +23,7 @@ export function decodeText(text: string | undefined): TranslatedText {
 
 export const refusalTextOf = (decision: AdmissionDecision): string => `refusal ${JSON.stringify(decision)}`
 
-export const FivemCallKind = { Defer: 'defer', Update: 'update', Done: 'done' } as const
+export const FivemCallKind = { Defer: 'defer', Update: 'update', Card: 'card', Done: 'done' } as const
 
 export interface FivemCall {
   readonly kind: typeof FivemCallKind[keyof typeof FivemCallKind]
@@ -32,6 +32,7 @@ export interface FivemCall {
 
 export class FakeFivemDeferrals implements ConnectionDeferrals {
   readonly calls: FivemCall[] = []
+  failingCards = false
 
   defer(): void {
     this.calls.push({ kind: FivemCallKind.Defer, args: [] })
@@ -39,6 +40,11 @@ export class FakeFivemDeferrals implements ConnectionDeferrals {
 
   update(...args: [string]): void {
     this.calls.push({ kind: FivemCallKind.Update, args })
+  }
+
+  presentCard(...args: [string]): void {
+    this.calls.push({ kind: FivemCallKind.Card, args })
+    if (this.failingCards) throw new Error('cards are not supported')
   }
 
   done(...args: [string?]): void {
@@ -51,6 +57,10 @@ export class FakeFivemDeferrals implements ConnectionDeferrals {
 
   updates(): readonly FivemCall[] {
     return this.calls.filter((call) => call.kind === FivemCallKind.Update)
+  }
+
+  cards(): readonly FivemCall[] {
+    return this.calls.filter((call) => call.kind === FivemCallKind.Card)
   }
 }
 

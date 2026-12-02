@@ -1,6 +1,6 @@
 import type { Clock, Translate } from '../../src/server/application/ports'
 import type {
-  AdmissionRecheck, QueueConfig, QueueEntrant, QueueLog, ServerCapacity, Ticker, WaitingDeferral, WaitingPriorities,
+  AdmissionRecheck, QueueConfig, QueueEntrant, QueueLog, ServerCapacity, Ticker, WaitingCard, WaitingDeferral, WaitingMessage, WaitingPriorities,
 } from '../../src/server/application/queue/ports'
 import { createQueueService } from '../../src/server/application/queue/create-queue-service'
 import { AdmissionKind, type AdmissionDecision } from '../../src/server/domain/admission-decision'
@@ -41,30 +41,31 @@ export function decodeText(text: string | undefined): TranslatedText {
   return JSON.parse(text ?? '{}') as TranslatedText
 }
 
-export const DeferralCallKind = { Update: 'update', Done: 'done' } as const
+export const DeferralCallKind = { Show: 'show', Done: 'done' } as const
 
 export interface DeferralCall {
   readonly kind: typeof DeferralCallKind[keyof typeof DeferralCallKind]
   readonly text: string | undefined
+  readonly card?: WaitingCard | null
   readonly argumentCount: number
 }
 
 export class FakeDeferral implements WaitingDeferral {
   readonly calls: DeferralCall[] = []
   failing = false
-  failingUpdates = false
+  failingShows = false
 
-  update(text: string): void {
-    this.record({ kind: DeferralCallKind.Update, text, argumentCount: 1 })
-    if (this.failingUpdates) throw new Error('update refused')
+  show(message: WaitingMessage): void {
+    this.record({ kind: DeferralCallKind.Show, text: message.text, card: message.card, argumentCount: 1 })
+    if (this.failingShows) throw new Error('show refused')
   }
 
   done(...refusal: [string?]): void {
     this.record({ kind: DeferralCallKind.Done, text: refusal[0], argumentCount: refusal.length })
   }
 
-  updates(): readonly DeferralCall[] {
-    return this.calls.filter((call) => call.kind === DeferralCallKind.Update)
+  shows(): readonly DeferralCall[] {
+    return this.calls.filter((call) => call.kind === DeferralCallKind.Show)
   }
 
   dones(): readonly DeferralCall[] {
@@ -118,6 +119,9 @@ export class FakeQueueConfig implements QueueConfig {
   slotsValue: number | null = null
   extra = ''
   graceMs = 3 * 60 * 1000
+  cardOn = true
+  link: string | null = null
+  linkLabel: string | null = null
   levelsValue: readonly PriorityLevel[] = [
     { name: 'staff', weight: 100 },
     { name: 'vip', weight: 50 },
@@ -138,6 +142,18 @@ export class FakeQueueConfig implements QueueConfig {
 
   levels(): readonly PriorityLevel[] {
     return this.levelsValue
+  }
+
+  cardEnabled(): boolean {
+    return this.cardOn
+  }
+
+  cardLink(): string | null {
+    return this.link
+  }
+
+  cardLinkLabel(): string | null {
+    return this.linkLabel
   }
 }
 

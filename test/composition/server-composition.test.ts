@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
+import { Convar } from '../../src/server/infrastructure/config'
+import { CARD_FAILED_LINE } from '../../src/server/infrastructure/one-shot-deferral'
 import { UNREADABLE_ERROR } from '../../src/server/infrastructure/error-text'
 import { UNAVAILABLE_FALLBACK } from '../../src/server/infrastructure/translate'
-import { FivemCallKind, type FakeFivemDeferrals } from '../support/fake-fivem-connection'
+import { FakeFivemDeferrals, FivemCallKind } from '../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createServerWorld, type ServerWorld } from '../support/server-world'
 import { Outcome, RequestKind, type AccessResponse } from '../../src/shared'
@@ -84,13 +86,95 @@ describe('server composition: the barrier first', () => {
   })
 })
 
+describe('server composition: the connection card (task 11)', () => {
+  const LINK = 'https://example.invalid/join'
+
+  async function waitBehindOneSeat(): Promise<FakeFivemDeferrals> {
+    world.convars.set('omk_access_priorities', 'staff:100 vip:50')
+    await startQueue(1)
+    world.console(`priority ${LICENSE_IDENTIFIER} vip`)
+    await seat(1, SEATED)
+    return world.connect(2, [LICENSE_IDENTIFIER])
+  }
+
+  function lastCardJson(deferrals: FakeFivemDeferrals): string {
+    return String(deferrals.cards().at(-1)?.args[0])
+  }
+
+  it('presents a valid card with the rank, the total, the level, the wait and the sentence', async () => {
+    world.convars.set(Convar.QueueMessage, 'Thanks for waiting.')
+    const waiting = await waitBehindOneSeat()
+    world.clock.advance(260_000)
+    world.tick()
+    const json = lastCardJson(waiting)
+    const texts = JSON.stringify(JSON.parse(json))
+    for (const expected of ['"1st"', '"of 1"', '"Priority vip"', '"Waited 4 min 20 s"', '"Thanks for waiting."', '"Queue"']) expect(texts).toContain(expected)
+    expect(JSON.parse(json)).not.toHaveProperty('actions')
+  })
+
+  it('presents the card in French with the French labels', async () => {
+    world.convars.set('omk_access_locale', 'fr')
+    const json = lastCardJson(await waitBehindOneSeat())
+    for (const expected of ['"1er"', '"sur 1"', '"Priorité vip"', '"Attente 0 s"', '"File d\'attente"']) expect(json).toContain(expected)
+  })
+
+  it('draws a button for an https:// link, with the default label', async () => {
+    world.convars.set(Convar.QueueLink, LINK)
+    const card = JSON.parse(lastCardJson(await waitBehindOneSeat())) as { actions: unknown }
+    expect(card.actions).toEqual([{ type: 'Action.OpenUrl', title: english['queue.cardLinkDefault'], url: LINK }])
+  })
+
+  it.each([
+    ['an http:// link', 'http://example.invalid/join'],
+    ['a link of 201 characters', `https://${'a'.repeat(193)}`],
+  ])('ignores %s with one line and draws no button', async (_case, link) => {
+    world.convars.set(Convar.QueueLink, link)
+    const waiting = await waitBehindOneSeat()
+    world.tick()
+    expect(JSON.parse(lastCardJson(waiting))).not.toHaveProperty('actions')
+    expect(world.printed.filter((line) => line.startsWith('Convar omk_access_queue_link must be'))).toHaveLength(1)
+  })
+
+  it('neutralises a sentence with a colour code, a quote, a brace and a Markdown link, and stays valid JSON', async () => {
+    world.convars.set(Convar.QueueMessage, 'Go ^1now "x" } [here](http://exemple)')
+    const card = JSON.parse(lastCardJson(await waitBehindOneSeat())) as { body: readonly { text?: string }[] }
+    expect(card.body.at(-1)?.text).toBe('Go ^ 1now "x" } \\[here\\]\\(http://exemple\\)')
+  })
+
+  it('shows the text of milestone 5 with update when the card is off', async () => {
+    world.convars.set(Convar.QueueCard, 'off')
+    const waiting = await waitBehindOneSeat()
+    expect(waiting.cards()).toEqual([])
+    expect(waiting.updates().at(-1)?.args).toEqual(['Queue: you are 1st of 1. Priority: vip. Wait: 0 s.'])
+  })
+
+  it('keeps a player whose card fails on the text until the end, with one line', async () => {
+    world.convars.set('omk_access_priorities', 'staff:100 vip:50')
+    await startQueue(1)
+    await seat(1, SEATED)
+    const failing = new FakeFivemDeferrals()
+    failing.failingCards = true
+    const waiting = await world.connect(2, [LICENSE_IDENTIFIER], 'Alex', failing)
+    world.tick()
+    world.tick()
+    expect(waiting.cards()).toHaveLength(1)
+    expect(waiting.updates().slice(1).map((call) => call.args)).toEqual([
+      ['Queue: you are 1st of 1. Priority: none. Wait: 0 s.'],
+      ['Queue: you are 1st of 1. Priority: none. Wait: 0 s.'],
+      ['Queue: you are 1st of 1. Priority: none. Wait: 0 s.'],
+    ])
+    expect(world.printed.filter((line) => line === CARD_FAILED_LINE)).toHaveLength(1)
+    expect(waiting.dones()).toEqual([])
+  })
+})
+
 describe('server composition: the queue', () => {
   it('makes a second player wait, then lets him in at the tick after the first one left', async () => {
     await startQueue(1)
     await seat(1, SEATED)
     const waiting = await world.connect(2, [LICENSE_IDENTIFIER])
     expect(doneOf(waiting)).toBeNull()
-    expect(waiting.updates().length).toBeGreaterThan(0)
+    expect(waiting.cards().length).toBeGreaterThan(0)
     world.tick()
     expect(doneOf(waiting)).toBeNull()
     world.leave(1001)

@@ -144,6 +144,26 @@ Limits of the queue:
 - A waiting player is checked again by the whitelist at the moment they enter: removed or refused since, they are refused then.
 - The in-game view of the queue is read only: it shows the players, their level and their wait, and the switch. Nobody can be moved or removed.
 
+## Connection card
+
+While a player waits in the queue, their connection screen shows a card (an Adaptive Card) instead of the sentence: the title, the rank in large type, the number waiting, the level when the player has one, a bar of ten cells that fills up as the player moves forward, the time waited, the sentence of `omk_access_queue_message`, and an optional button that opens a link. Every text is translated, except the sentence and the button label. The card is on by default.
+
+```
+set omk_access_queue_card off
+```
+
+| Convar | Meaning | Default |
+|---|---|---|
+| `omk_access_queue_card` | `on` shows the card, `off` shows the sentence only. Another value means `on`, with a line. | `on` |
+| `omk_access_queue_link` | Address opened by the button, starting with `https://`, 200 characters at most. Another address is ignored with a line, and the card has no button. | none: no button |
+| `omk_access_queue_link_label` | Text of the button, 32 characters at most. | "Open the link" |
+
+The three convars are read at each refresh of the queue, every 5 seconds: a change applies without a restart.
+
+Fallback. If FiveM cannot show the card to a player, that player reads the sentence until the end of their wait, and one line is written (one per minute at most).
+
+Safety. The texts of the card are neutralised: colour codes and control characters are taken out, and the signs the card would read as formatting (`[`, `]`, `(`, `)`, `*`, `_`, the backquote and the backslash) are shown as typed, so the sentence cannot hide a link. Only the button opens a link, and only an `https://` one.
+
 ## Console commands
 
 In the server console, no right is needed. In game, type the command in the F8 console: it needs `omk_access.admin`, and the answer comes in the console and in the chat. Lists show 50 lines per page.
@@ -398,6 +418,26 @@ Limites de la file :
 - Une place par joueur : une nouvelle connexion du même identifiant (le premier d'un genre accepté) prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
 - Un joueur en attente est revérifié par la liste blanche au moment d'entrer : retiré ou refusé entre-temps, il est refusé à ce moment.
 - La vue en jeu de la file est en lecture seule : elle montre les joueurs, leur niveau et leur attente, et l'interrupteur. On ne peut déplacer ni retirer personne.
+
+## Carte de connexion
+
+Pendant qu'un joueur attend dans la file, son écran de connexion montre une carte (une Adaptive Card) à la place de la phrase : le titre, le rang en grand, le nombre de joueurs en attente, le niveau quand le joueur en a un, une barre de dix cases qui se remplit à mesure qu'il avance, le temps d'attente, la phrase de `omk_access_queue_message`, et un bouton facultatif qui ouvre un lien. Tous les textes sont traduits, sauf la phrase et le libellé du bouton. La carte est active par défaut.
+
+```
+set omk_access_queue_card off
+```
+
+| Convar | Sens | Défaut |
+|---|---|---|
+| `omk_access_queue_card` | `on` montre la carte, `off` montre la phrase seule. Une autre valeur vaut `on`, avec une ligne. | `on` |
+| `omk_access_queue_link` | Adresse ouverte par le bouton, qui commence par `https://`, 200 caractères au plus. Une autre adresse est ignorée avec une ligne, et la carte n'a pas de bouton. | aucune : pas de bouton |
+| `omk_access_queue_link_label` | Texte du bouton, 32 caractères au plus. | « Ouvrir le lien » |
+
+Les trois convars sont lues à chaque rafraîchissement de la file, toutes les 5 secondes : un changement s'applique sans redémarrage.
+
+Repli. Si FiveM ne peut pas montrer la carte à un joueur, ce joueur lit la phrase jusqu'à la fin de son attente, et une ligne est écrite (une par minute au plus).
+
+Sécurité. Les textes de la carte sont neutralisés : les codes de couleur et les caractères de contrôle sont retirés, et les signes que la carte lirait comme une mise en forme (`[`, `]`, `(`, `)`, `*`, `_`, l'accent grave et la barre oblique inverse) s'affichent tels quels, si bien que la phrase ne peut pas cacher de lien. Seul le bouton ouvre un lien, et seulement en `https://`.
 
 ## Commandes de console
 

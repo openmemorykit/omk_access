@@ -8,7 +8,8 @@ import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decis
 import { QueueJoinKind } from '../domain/queue/join'
 import { createAccessControl } from './access-control'
 import { Locale } from './locale'
-import { createOneShotDeferral, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
+import { createServerClock } from './clock'
+import { createCardOutput, createOneShotDeferral, type CardOutput, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
 import { errorText } from './error-text'
 import { displayablePlayerName } from './player-identity'
 import { createTranslate, UNAVAILABLE_FALLBACK, type RefusalText } from './translate'
@@ -35,6 +36,7 @@ interface Gate {
   readonly services: () => GateServices | null
   readonly print: (line: string) => void
   readonly control: AccessControl
+  readonly cards: CardOutput
 }
 
 interface Connection {
@@ -48,7 +50,7 @@ const ADMITTING_KINDS: ReadonlySet<AdmissionKind> = new Set([AdmissionKind.Open,
 const ENGLISH_BEFORE_COMPOSITION = createTranslate(Locale.English)
 
 export function createConnectionGate(services: () => GateServices | null, print: (line: string) => void): void {
-  const gate: Gate = { services, print, control: createAccessControl() }
+  const gate: Gate = { services, print, control: createAccessControl(), cards: createCardOutput(createServerClock()) }
   on(GateEvent.PlayerConnecting, onPlayerConnecting(gate))
   registerQueueEvents(gate)
 }
@@ -72,7 +74,7 @@ function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: SetKickR
 function openConnection(gate: Gate, name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals): Connection | null {
   try {
     const connectingSource = Number(source)
-    return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
+    return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print, gate.cards) }
   } catch (error) {
     refuseUnopenedConnection(gate, setKickReason, deferrals, error)
     return null

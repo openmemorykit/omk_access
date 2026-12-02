@@ -89,6 +89,40 @@ describe('queue texts', () => {
   })
 })
 
+describe('queue card texts (task 11)', () => {
+  it('writes the rank as an ordinal, like queue.position', () => {
+    expect(translateFrench('queue.cardRank', { position: 3 })).toBe('3e')
+    expect(translateFrench('queue.cardRank', { position: 1 })).toBe('1er')
+    expect(translateEnglish('queue.cardRank', { position: 3 })).toBe('3rd')
+    expect(translateEnglish('queue.cardRank', { position: 11 })).toBe('11th')
+  })
+
+  it('writes the wait as a duration, like queue.position', () => {
+    expect(translateFrench('queue.cardWaited', { waitedMs: 260_000 })).toBe('4 min 20 s')
+    expect(translateEnglish('queue.cardWaited', { waitedMs: 45_000 })).toBe('45 s')
+  })
+
+  it('renders missing numbers of the card as 0, never as NaN', () => {
+    expect(translateEnglish('queue.cardRank')).toBe('0th')
+    expect(translateEnglish('queue.cardWaited')).toBe('0 s')
+  })
+
+  it('writes the total after its word', () => {
+    expect(translateFrench('queue.cardOfTotal', { total: 12 })).toBe('sur 12')
+    expect(translateEnglish('queue.cardOfTotal', { total: 12 })).toBe('of 12')
+  })
+
+  it.each([
+    ['queue.cardTitle', "File d'attente", 'Queue'],
+    ['queue.cardLevelLabel', 'Priorité', 'Priority'],
+    ['queue.cardWaitedLabel', 'Attente', 'Waited'],
+    ['queue.cardLinkDefault', 'Ouvrir le lien', 'Open the link'],
+  ] as const)('translates the label %s in French and in English', (key, frenchText, englishText) => {
+    expect(translateFrench(key)).toBe(frenchText)
+    expect(translateEnglish(key)).toBe(englishText)
+  })
+})
+
 describe('formatDuration', () => {
   it.each([[0, '0 s'], [999, '0 s'], [45_000, '45 s'], [59_999, '59 s'], [60_000, '1 min 0 s'], [260_000, '4 min 20 s'], [3_725_000, '62 min 5 s'], [-5000, '0 s']])('writes %i ms as %s', (milliseconds, text) => {
     expect(formatDuration(translateEnglish, milliseconds)).toBe(text)

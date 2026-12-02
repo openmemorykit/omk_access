@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
+import { Convar } from '../../src/server/infrastructure/config'
 import { FRAMEWORK_LOOKUP_TIMEOUT_MS } from '../../src/server/infrastructure/esx-bridge'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
 import { UNAVAILABLE_FALLBACK } from '../../src/server/infrastructure/translate'
@@ -52,9 +53,14 @@ function positionLine(level: string): string {
   return `Priority: ${level}.`
 }
 
+function showTheQueueTextWhereTheLevelIsRead(): void {
+  world.convars.set(Convar.QueueCard, 'off')
+}
+
 async function startQueueWithOneSeat(): Promise<void> {
   world.convars.set('omk_access_priorities', 'staff:100 vip:50')
   world.convars.set('omk_access_queue_slots', '1')
+  showTheQueueTextWhereTheLevelIsRead()
   await world.compose()
   world.console('queue on')
   await world.connect(1, [SEATED])

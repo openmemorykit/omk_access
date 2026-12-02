@@ -112,6 +112,7 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
     kindRejected: (kind) => { write('log.config.kindRejected', { kind }) },
     unknownStorageKind: (raw) => { write('storage.unknownKind', { value: raw }) },
+    invalidLink: (raw) => { write('queue.invalidLink', { value: raw }) },
   }
 }
 
