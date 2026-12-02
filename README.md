@@ -185,6 +185,33 @@ A refused player reads that the server is on a whitelist, and their identifier, 
 
 The records and the two switches are in the key-value storage of FiveM (KVP) on the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, stop the server, then copy the `db/` folder of the FXServer data folder: a copy made while it runs can be inconsistent. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
 
+## MySQL storage
+
+By default the records stay in the KVP (`omk_access_storage` at `kvp`). With `omk_access_storage` at `mysql`, they go to a MySQL or MariaDB database through oxmysql. The convar is read once, when the resource starts: restart `omk_access` to change it. An unknown value falls back to `kvp` and prints one line.
+
+```
+ensure oxmysql
+set omk_access_storage mysql
+ensure omk_access
+```
+
+- Start `oxmysql` before `omk_access`. If it is not started yet, `omk_access` waits up to 30 s, then refuses connections (except for `omk_access.bypass`) until it restarts.
+- At start, `omk_access` creates its two tables if they are absent (`CREATE TABLE IF NOT EXISTS`), then reads them once. The database user needs the CREATE, SELECT, INSERT, UPDATE and DELETE rights on them.
+  - `omk_access_records`, one row per record: `identifier` (primary key, ASCII, up to 81 characters), `label` (up to 32), `allowed` (`TINYINT(1)`), `priority` (up to 16, or `NULL`), `added_by` (up to 24), `added_at` (milliseconds since 1970, `BIGINT`).
+  - `omk_access_settings`, a single row with `id` at 1: `schema_version` (`1`), `whitelist_enabled` and `queue_enabled` (`TINYINT(1)`).
+- Each row read goes through the same checks as a KVP value. A row edited by hand that is too long, of the wrong type or of another schema version makes the access system unavailable, as an unreadable KVP value does. In a `TINYINT(1)` column, 1 means on and any other value means off.
+- Each change applies in memory at once, is written first in the KVP of the resource (keys `pending:<number>`), then goes to the database, one at a time and in order. A failed write is tried again after 1 s, 2 s, 4 s… up to 60 s, and the next ones wait for it. If the resource stops before the database confirms, it prints how many writes wait; they are sent at the next start, before the tables are read.
+- `omk_access status` shows how many writes still wait for the database.
+- The `omk_access` command only checks the ACE right `omk_access.admin`.
+
+To move the records of the KVP to MySQL:
+
+1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
+2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
+3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was.
+
+If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
+
 ## Limits
 
 - Stopped or restarting, the resource filters nothing: the list and the queue only work while `omk_access` runs. Between the stop and the start, everybody can connect.
@@ -412,6 +439,33 @@ Un joueur refusé lit que le serveur est sur liste blanche, et son identifiant, 
 ## Stockage
 
 Les fiches et les deux interrupteurs sont dans le stockage clé-valeur de FiveM (KVP) du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, arrête le serveur, puis copie le dossier `db/` du dossier de données de FXServer : une copie faite pendant qu'il tourne peut être incohérente. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
+
+## Stockage MySQL
+
+Par défaut, les fiches restent dans le KVP (`omk_access_storage` à `kvp`). Avec `omk_access_storage` à `mysql`, elles vont dans une base MySQL ou MariaDB, par oxmysql. La convar est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Une valeur inconnue revient à `kvp` et écrit une ligne.
+
+```
+ensure oxmysql
+set omk_access_storage mysql
+ensure omk_access
+```
+
+- Démarre `oxmysql` avant `omk_access`. S'il n'est pas encore démarré, `omk_access` l'attend 30 s au plus, puis refuse les connexions (sauf `omk_access.bypass`) jusqu'à son redémarrage.
+- Au démarrage, `omk_access` crée ses deux tables si elles manquent (`CREATE TABLE IF NOT EXISTS`), puis les lit une fois. L'utilisateur de la base a besoin des droits CREATE, SELECT, INSERT, UPDATE et DELETE sur elles.
+  - `omk_access_records`, une ligne par fiche : `identifier` (clé primaire, ASCII, 81 caractères au plus), `label` (32 au plus), `allowed` (`TINYINT(1)`), `priority` (16 au plus, ou `NULL`), `added_by` (24 au plus), `added_at` (millisecondes depuis 1970, `BIGINT`).
+  - `omk_access_settings`, une seule ligne, `id` à 1 : `schema_version` (`1`), `whitelist_enabled` et `queue_enabled` (`TINYINT(1)`).
+- Chaque ligne lue passe par les mêmes contrôles qu'une valeur du KVP. Une ligne modifiée à la main, trop longue, d'un mauvais type ou d'une autre version de schéma rend le système d'accès indisponible, comme une valeur illisible du KVP. Dans une colonne `TINYINT(1)`, 1 veut dire activé et toute autre valeur désactivé.
+- Chaque changement s'applique tout de suite en mémoire, s'écrit d'abord dans le KVP de la ressource (clés `pending:<numéro>`), puis part vers la base, un à la fois et dans l'ordre. Une écriture en échec est réessayée après 1 s, 2 s, 4 s… jusqu'à 60 s, et les suivantes l'attendent. Si la ressource s'arrête avant que la base confirme, elle écrit combien d'écritures attendent ; elles partent au démarrage suivant, avant la lecture des tables.
+- `omk_access status` montre combien d'écritures attendent encore la base.
+- La commande `omk_access` ne vérifie que le droit ACE `omk_access.admin`.
+
+Pour passer les fiches du KVP à MySQL :
+
+1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
+2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
+3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel.
+
+Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.
 
 ## Limites
 

@@ -17,5 +17,6 @@ export function accessStatus(context: AccessContext): StatusView {
     levels: config.priorityLevels(),
     storage: state === null ? StorageStatus.Unavailable : StorageStatus.Ready,
     lastDecisions: context.memory.lastDecisions(),
+    pendingWrites: context.ports.writeBacklog.pendingWrites(),
   }
 }

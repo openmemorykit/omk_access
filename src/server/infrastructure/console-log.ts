@@ -1,5 +1,9 @@
 import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
+import { createOperationLimiter } from '@openmemorykit/core/shared'
+import type { Clock } from '../application/ports'
+import { MYSQL_START_WAIT_MS } from './open-repository'
+import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
 import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
@@ -7,8 +11,6 @@ import { errorText } from './error-text'
 import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
-import { createOperationLimiter } from '@openmemorykit/core/shared'
-import type { Clock } from '../application/ports'
 import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
 
@@ -61,7 +63,7 @@ function describeFailure(error: unknown): string {
   return error instanceof Error ? error.message : errorText(error)
 }
 
-export function createAccessLog(print: Print, translate: Translate): AccessLog {
+export function createAccessLog(print: Print, translate: Translate, clock: Clock): AccessLog {
   const write = createLineWriter(print, translate)
   const writeStorageFailure = createLineWriter(print, translate, STORAGE_FAILURE_MAX_LENGTH)
   return {
@@ -82,6 +84,7 @@ export function createAccessLog(print: Print, translate: Translate): AccessLog {
     storageFailure(error) {
       writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
     },
+    ...createStorageLines(print, translate, clock),
   }
 }
 
@@ -108,6 +111,31 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
     kindRejected: (kind) => { write('log.config.kindRejected', { kind }) },
+    unknownStorageKind: (raw) => { write('storage.unknownKind', { value: raw }) },
+  }
+}
+
+type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen'>
+
+const MILLISECONDS_PER_SECOND = 1000
+const WRITE_RETRY_OPERATION = 'storage.writeRetry'
+
+function seconds(milliseconds: number): number {
+  return Math.ceil(milliseconds / MILLISECONDS_PER_SECOND)
+}
+
+function createStorageLines(print: Print, translate: Translate, clock: Clock): StorageLines {
+  const write = createLineWriter(print, translate)
+  const shouldPrint = createOperationLimiter(clock)
+  return {
+    storageWait: () => { write('storage.waitingDatabase', { seconds: seconds(MYSQL_START_WAIT_MS) }) },
+    storageRetry(error, delayMs) {
+      if (shouldPrint(WRITE_RETRY_OPERATION)) write('storage.writeRetry', { seconds: seconds(delayMs), error: describeFailure(error) })
+    },
+    storageSlow: () => { write('storage.writeSlow', { seconds: seconds(MYSQL_CALL_TIMEOUT_MS) }) },
+    storageCopyNeeded: () => { write('storage.copyNeeded') },
+    storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
+    storageFrozen: () => { write('storage.frozenAfterCopy') },
   }
 }
 

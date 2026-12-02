@@ -119,7 +119,8 @@ describe('oxmysql client: calls', () => {
   it('rejects when oxmysql answers an error as the second argument', async () => {
     const rows = client.query(SELECT)
     oxmysql.answer(null, 'Table \'omk_access_records\' doesn\'t exist')
-    await expect(rows).rejects.toThrow('doesn\'t exist')
+    await expect(rows).rejects.toThrow('Table \'omk_access_records\' doesn\'t exist')
+    await expect(rows).rejects.not.toBeInstanceOf(SqlCallTimeout)
     expect(timer.pending()).toBe(0)
   })
 
@@ -146,6 +147,7 @@ describe('oxmysql client: call timeout', () => {
     expect(settled).toBe(false)
     timer.advance(1)
     await expect(rows).rejects.toBeInstanceOf(SqlCallTimeout)
+    await expect(rows).rejects.toMatchObject({ name: 'SqlCallTimeout' })
   })
 
   it('reports the late success of the original call after the timeout', async () => {

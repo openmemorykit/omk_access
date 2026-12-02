@@ -26,9 +26,9 @@ function doneOf(deferrals: FakeFivemDeferrals): readonly (string | undefined)[] 
   return done === undefined ? null : (done.args as readonly (string | undefined)[])
 }
 
-function startQueue(slots: number): void {
+async function startQueue(slots: number): Promise<void> {
   world.convars.set('omk_access_queue_slots', String(slots))
-  world.compose()
+  await world.compose()
   world.console('queue on')
 }
 
@@ -38,36 +38,36 @@ async function seat(source: number, identifier: string): Promise<void> {
 }
 
 describe('server composition: the barrier first', () => {
-  it('registers playerConnecting before anything else is built', () => {
+  it('registers playerConnecting before anything else is built', async () => {
     expect(world.events.handlers.has('playerConnecting')).toBe(false)
-    world.compose()
+    await world.compose()
     expect([...world.events.handlers.keys()][0]).toBe('playerConnecting')
   })
 
-  it('builds the native adapters only once playerConnecting is registered', () => {
-    world.compose()
+  it('builds the native adapters only once playerConnecting is registered', async () => {
+    await world.compose()
     expect(world.gateRegisteredWhenAdaptersBuilt()).toBe(true)
   })
 
   it('refuses a connection, with one line, when building a native adapter throws', async () => {
     world.failAdapters = true
-    world.compose()
+    await world.compose()
     expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: adapters unavailable`])
     const refused = await world.connect(1, [LICENSE_IDENTIFIER])
     expect(refused.dones()).toHaveLength(1)
     expect(doneOf(refused)).toEqual([UNAVAILABLE_FALLBACK])
   })
 
-  it('still writes its line when the adapter failure cannot be turned into text', () => {
+  it('still writes its line when the adapter failure cannot be turned into text', async () => {
     world.failAdapters = true
     world.adapterFailure = Object.create(null)
-    expect(() => world.compose()).not.toThrow()
+    await expect(world.compose()).resolves.toBeUndefined()
     expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: ${UNREADABLE_ERROR}`])
   })
 
   it('refuses a connection, with one line, when the composition throws, unless the player has the bypass right', async () => {
     world.failCommandRegistration = true
-    world.compose()
+    await world.compose()
     expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: RegisterCommand is unavailable`])
     const refused = await world.connect(1, [LICENSE_IDENTIFIER])
     expect(refused.dones()).toHaveLength(1)
@@ -78,7 +78,7 @@ describe('server composition: the barrier first', () => {
   })
 
   it('lets everybody in when the whitelist and the queue are off', async () => {
-    world.compose()
+    await world.compose()
     expect(world.printed).toEqual([])
     expect(doneOf(await world.connect(1, [LICENSE_IDENTIFIER]))).toEqual([])
   })
@@ -86,7 +86,7 @@ describe('server composition: the barrier first', () => {
 
 describe('server composition: the queue', () => {
   it('makes a second player wait, then lets him in at the tick after the first one left', async () => {
-    startQueue(1)
+    await startQueue(1)
     await seat(1, SEATED)
     const waiting = await world.connect(2, [LICENSE_IDENTIFIER])
     expect(doneOf(waiting)).toBeNull()
@@ -101,13 +101,13 @@ describe('server composition: the queue', () => {
   it('applies the queue setting stored at startup, without any command', async () => {
     world.kvp.setString('settings', JSON.stringify({ whitelistEnabled: false, queueEnabled: true }))
     world.convars.set('omk_access_queue_slots', '1')
-    world.compose()
+    await world.compose()
     await seat(1, SEATED)
     expect(doneOf(await world.connect(2, [LICENSE_IDENTIFIER]))).toBeNull()
   })
 
   it('counts a player admitted by the queue once when playerJoining brings his final source (C1)', async () => {
-    world.compose()
+    await world.compose()
     world.console('queue on')
     world.makeAdmin(ADMIN_SOURCE)
     await world.connect(1, [LICENSE_IDENTIFIER])
@@ -122,7 +122,7 @@ describe('server composition: the queue', () => {
 
   it('refuses at admission a waiting player removed from the whitelist by the console, and gives the place to the next one (I3)', async () => {
     world.convars.set('omk_access_queue_slots', '1')
-    world.compose()
+    await world.compose()
     world.console(`whitelist add ${SEATED}`)
     world.console(`whitelist add ${LICENSE_IDENTIFIER}`)
     world.console(`whitelist add ${OTHER_LICENSE}`)
@@ -140,7 +140,7 @@ describe('server composition: the queue', () => {
   })
 
   it('refuses at admission a waiting player without a record when the whitelist is switched on during the wait (I3)', async () => {
-    startQueue(1)
+    await startQueue(1)
     await seat(1, SEATED)
     const waiting = await world.connect(2, [LICENSE_IDENTIFIER])
     world.console(`whitelist add ${SEATED}`)
@@ -152,7 +152,7 @@ describe('server composition: the queue', () => {
 
   it('lets a waiting player who got a level from the console pass first at the next tick (D26)', async () => {
     world.convars.set('omk_access_priorities', 'vip:50')
-    startQueue(1)
+    await startQueue(1)
     await seat(1, SEATED)
     const first = await world.connect(2, [LICENSE_IDENTIFIER])
     const second = await world.connect(3, [OTHER_LICENSE])
@@ -163,15 +163,15 @@ describe('server composition: the queue', () => {
     expect(doneOf(first)).toBeNull()
   })
 
-  it('sends the answer of the real request channel to a player, and refuses a player without the right', () => {
-    world.compose()
+  it('sends the answer of the real request channel to a player, and refuses a player without the right', async () => {
+    await world.compose()
     world.makeAdmin(ADMIN_SOURCE)
     expect(world.ask(ADMIN_SOURCE, { kind: RequestKind.AdminStatus })).toMatchObject({ outcome: Outcome.Done, data: { admin: true } })
     expect(world.ask(4, { kind: RequestKind.ListPage, page: 1 })).toMatchObject({ outcome: Outcome.Forbidden })
   })
 
   it('stops the queue and tells the waiting players when the resource stops', async () => {
-    startQueue(1)
+    await startQueue(1)
     await seat(1, SEATED)
     const waiting = await world.connect(2, [LICENSE_IDENTIFIER])
     world.events.emit('onResourceStop', 'omk_access')

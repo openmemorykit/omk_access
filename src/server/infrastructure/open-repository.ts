@@ -1,0 +1,40 @@
+import type { KvpStore } from '@openmemorykit/core/shared'
+import type { AccessLog, AccessRepository, SqlClient, Timer, WriteBacklog } from '../application/ports'
+import { createKvpAccessRepository } from './kvp-repository'
+import { createMysqlAccessRepository } from './mysql-repository'
+import { StorageKind } from './storage-kind'
+
+export const MYSQL_START_WAIT_MS = 30_000
+export const MYSQL_START_POLL_MS = 500
+export const DATABASE_NEVER_STARTED = 'oxmysql did not start within the wait'
+
+const NO_PENDING_WRITES = 0
+
+export type StorageRepository = AccessRepository & WriteBacklog
+
+export interface StorageAdapters {
+  readonly store: KvpStore
+  readonly sql: SqlClient
+  readonly timer: Timer
+}
+
+function waitForDatabase(sql: SqlClient, timer: Timer, log: AccessLog): Promise<void> {
+  if (sql.ready()) return Promise.resolve()
+  log.storageWait()
+  return new Promise((resolve, reject) => {
+    let waitedMs = 0
+    const check = (): void => {
+      waitedMs += MYSQL_START_POLL_MS
+      if (sql.ready()) resolve()
+      else if (waitedMs >= MYSQL_START_WAIT_MS) reject(new Error(DATABASE_NEVER_STARTED))
+      else timer.after(MYSQL_START_POLL_MS, check)
+    }
+    timer.after(MYSQL_START_POLL_MS, check)
+  })
+}
+
+export async function openRepository(kind: StorageKind, { store, sql, timer }: StorageAdapters, log: AccessLog): Promise<StorageRepository> {
+  if (kind === StorageKind.Kvp) return { ...createKvpAccessRepository(store), pendingWrites: () => NO_PENDING_WRITES }
+  await waitForDatabase(sql, timer, log)
+  return createMysqlAccessRepository(sql, store, timer, log)
+}

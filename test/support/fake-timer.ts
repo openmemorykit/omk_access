@@ -2,6 +2,7 @@ import type { Timer } from '../../src/server/application/ports'
 
 interface PendingTask {
   readonly dueAt: number
+  readonly armedOrder: number
   readonly task: () => void
   cancelled: boolean
 }
@@ -12,24 +13,33 @@ export interface FakeTimer extends Timer {
   advance(milliseconds: number): void
 }
 
+function earliestFirst(first: PendingTask, second: PendingTask): number {
+  return first.dueAt - second.dueAt || first.armedOrder - second.armedOrder
+}
+
 export function createFakeTimer(): FakeTimer {
   const delays: number[] = []
   let tasks: PendingTask[] = []
-  let elapsed = 0
+  let now = 0
+  const armed = (): PendingTask[] => tasks.filter((pendingTask) => !pendingTask.cancelled)
+  const nextDue = (until: number): PendingTask | undefined => armed().filter((pendingTask) => pendingTask.dueAt <= until).sort(earliestFirst)[0]
   return {
     delays,
     after(milliseconds, task) {
       delays.push(milliseconds)
-      const pendingTask: PendingTask = { dueAt: elapsed + milliseconds, task, cancelled: false }
+      const pendingTask: PendingTask = { dueAt: now + milliseconds, armedOrder: delays.length, task, cancelled: false }
       tasks.push(pendingTask)
       return () => { pendingTask.cancelled = true }
     },
-    pending: () => tasks.filter((pendingTask) => !pendingTask.cancelled).length,
+    pending: () => armed().length,
     advance(milliseconds) {
-      elapsed += milliseconds
-      const due = tasks.filter((pendingTask) => !pendingTask.cancelled && pendingTask.dueAt <= elapsed)
-      tasks = tasks.filter((pendingTask) => !pendingTask.cancelled && pendingTask.dueAt > elapsed)
-      due.forEach((pendingTask) => pendingTask.task())
+      const until = now + milliseconds
+      for (let due = nextDue(until); due !== undefined; due = nextDue(until)) {
+        now = due.dueAt
+        tasks = tasks.filter((pendingTask) => pendingTask !== due)
+        due.task()
+      }
+      now = until
     },
   }
 }

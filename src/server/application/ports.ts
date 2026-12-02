@@ -2,9 +2,9 @@ import type { ValueOf } from '@openmemorykit/core/shared'
 import type { AcceptedKind } from '../../shared/accepted-kinds'
 import type { PriorityLevel } from '../../shared/access-types'
 import type { MessageKey } from '../../shared/message-key'
-import type { Result } from '../../shared/result'
 import type { AdmissionDecision } from '../domain/admission-decision'
 import type { AccessSettings, PlayerRecord } from '../domain/player-record'
+import type { Result } from '../../shared/result'
 
 export interface Clock {
   now(): number
@@ -74,6 +74,12 @@ export interface AccessLog {
   repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
+  storageWait(): void
+  storageRetry(error: unknown, delayMs: number): void
+  storageSlow(): void
+  storageCopyNeeded(): void
+  storagePendingAtStop(count: number): void
+  storageFrozen(): void
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const
@@ -87,6 +93,7 @@ export interface StatusView {
   readonly levels: readonly PriorityLevel[]
   readonly storage: StorageStatus
   readonly lastDecisions: readonly AdmissionDecision[]
+  readonly pendingWrites: number
 }
 
 export interface AccessPorts {
@@ -97,6 +104,7 @@ export interface AccessPorts {
   readonly queueSwitch: QueueSwitch
   readonly log: AccessLog
   readonly clock: Clock
+  readonly writeBacklog: WriteBacklog
   readonly groupLevels: ConnectingGroupLevels
 }
 
@@ -116,12 +124,18 @@ export interface SqlClient {
 
 export type SqlLateOutcome = Result<unknown, unknown>
 
-export const SQL_CALL_TIMEOUT_MESSAGE = 'the database call timed out, its outcome is not known yet'
+const SQL_CALL_TIMEOUT_MESSAGE = 'the database call timed out, its outcome is not known yet'
 
 export class SqlCallTimeout extends Error {
+  override readonly name = 'SqlCallTimeout'
+
   constructor(readonly lateOutcome: Promise<SqlLateOutcome>) {
     super(SQL_CALL_TIMEOUT_MESSAGE)
   }
+}
+
+export interface WriteBacklog {
+  pendingWrites(): number
 }
 
 export interface Timer {

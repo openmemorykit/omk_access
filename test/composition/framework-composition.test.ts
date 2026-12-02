@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { FRAMEWORK_LOOKUP_TIMEOUT_MS } from '../../src/server/infrastructure/esx-bridge'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
+import { UNAVAILABLE_FALLBACK } from '../../src/server/infrastructure/translate'
 import { Outcome, RequestKind } from '../../src/shared'
 import { createGroupDatabase, installEsxExports, NEVER, type FakeEsx, type FakeGroupDatabase } from '../support/fake-esx'
 import { nextTurn, type FakeFivemDeferrals } from '../support/fake-fivem-connection'
@@ -54,7 +55,7 @@ function positionLine(level: string): string {
 async function startQueueWithOneSeat(): Promise<void> {
   world.convars.set('omk_access_priorities', 'staff:100 vip:50')
   world.convars.set('omk_access_queue_slots', '1')
-  world.compose()
+  await world.compose()
   world.console('queue on')
   await world.connect(1, [SEATED])
   world.join(1, 1001)
@@ -74,19 +75,35 @@ describe('framework none (default)', () => {
   })
 })
 
+describe('ESX bridge before the composition is done', () => {
+  it('refuses as unavailable, lets the bypass in, and asks neither ESX nor the database for a group', async () => {
+    useEsx({ [FrameworkConvar.GroupLevels]: 'vip:vip', omk_access_storage: 'mysql' })
+    world.sql.started = false
+    await world.compose()
+    esx.groups.set(1, 'admin')
+    const refused = await world.connect(1, [GROUPED])
+    world.events.aces.set(2, new Set(['omk_access.bypass']))
+    const bypassing = await world.connect(2, [PLAIN])
+    expect(refused.dones().map((done) => done.args)).toEqual([[UNAVAILABLE_FALLBACK]])
+    expect(bypassing.dones().map((done) => done.args)).toEqual([[]])
+    expect(esx.calls).toEqual([])
+    expect(database.statements).toEqual([])
+  })
+})
+
 describe('ESX bridge: rights in game', () => {
-  it('lets a player of the admin group administer without the ACE, reading the group again at every request', () => {
+  it('lets a player of the admin group administer without the ACE, reading the group again at every request', async () => {
     useEsx()
-    world.compose()
+    await world.compose()
     esx.groups.set(GROUP_SOURCE, 'admin')
     expect(listPage(GROUP_SOURCE)).toMatchObject(NOT_FORBIDDEN)
     esx.groups.set(GROUP_SOURCE, 'user')
     expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
   })
 
-  it('refuses a player of the user group, and any player when the ESX export throws', () => {
+  it('refuses a player of the user group, and any player when the ESX export throws', async () => {
     useEsx()
-    world.compose()
+    await world.compose()
     esx.groups.set(GROUP_SOURCE, 'user')
     expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
     esx.groups.set(GROUP_SOURCE, 'admin')
@@ -96,16 +113,16 @@ describe('ESX bridge: rights in game', () => {
 
   it('never lets a group bypass the whitelist', async () => {
     useEsx()
-    world.compose()
+    await world.compose()
     world.console('whitelist on')
     esx.groups.set(2, 'admin')
     const refused = await world.connect(2, [GROUPED])
     expect(refused.dones()[0]?.args).toEqual([english['refusal.whitelist'].replace('{identifier}', GROUPED)])
   })
 
-  it('ignores an invalid name of omk_access_admin_groups with one line', () => {
+  it('ignores an invalid name of omk_access_admin_groups with one line', async () => {
     useEsx({ [FrameworkConvar.AdminGroups]: 'Bad-Name owner' })
-    world.compose()
+    await world.compose()
     esx.groups.set(GROUP_SOURCE, 'owner')
     expect(listPage(GROUP_SOURCE)).toMatchObject(NOT_FORBIDDEN)
     expect(listPage(GROUP_SOURCE)).toMatchObject(NOT_FORBIDDEN)
@@ -195,7 +212,7 @@ describe('ESX bridge: queue level of a connecting player', () => {
 
   it('asks no group while the queue is off', async () => {
     useEsx({ [FrameworkConvar.GroupLevels]: 'vip:vip' })
-    world.compose()
+    await world.compose()
     await world.connect(2, [GROUPED])
     expect(database.statements).toEqual([])
   })

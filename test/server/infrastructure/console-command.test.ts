@@ -9,6 +9,10 @@ import { createQueueHarness, joinAs, serverFull, type QueueHarness } from '../..
 import { translateEnglish } from '../../support/translate'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
 import { Locale } from '../../../src/server/infrastructure/locale'
+import { kvpStorage } from '../../support/storage-command'
+import type { StorageCommand } from '../../../src/server/infrastructure/storage-command'
+import { CopyOutcome, type CopyReport } from '../../../src/server/infrastructure/storage-copy'
+import { StorageKind } from '../../../src/server/infrastructure/storage-kind'
 
 type Handler = (source: number, args: string[]) => void
 
@@ -22,7 +26,7 @@ let ports: FakePorts
 let queue: QueueHarness
 const logSpy = vi.spyOn(console, 'log')
 
-function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnabled: false, queueEnabled: false }, translate = translateEnglish): void {
+function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnabled: false, queueEnabled: false }, translate = translateEnglish, storage: StorageCommand = kvpStorage): void {
   ports = fakePorts({ records, settings })
   queue = createQueueHarness()
   queue.service.setEnabled(true)
@@ -31,7 +35,7 @@ function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnab
     IsPlayerAceAllowed: () => allowed,
     TriggerClientEvent: () => undefined,
   })
-  registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate })
+  registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate, storage })
 }
 
 function run(line: string, source = 0): string[] {
@@ -116,7 +120,7 @@ describe('status', () => {
   it('adds the storage line when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
     expect(run('status')).toContain('Storage unavailable: fix it, then restart the resource.')
   })
 })
@@ -169,7 +173,7 @@ describe('whitelist', () => {
   it('says when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
     expect(run('whitelist on')).toEqual(['Error: Storage unavailable.'])
     expect(run('whitelist list')).toEqual(['Error: Storage unavailable.'])
   })
@@ -201,7 +205,7 @@ describe('whitelist', () => {
     ports.identity.identifiers.set(PLAYER, [LICENSE_IDENTIFIER])
     const service = createAccessService(ports)
     service.checkConnection(PLAYER, '^1Evil\nname')
-    registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
     expect(run('whitelist refused')).toEqual([`${LICENSE_IDENTIFIER} ^ 1Evil name`])
   })
 })
@@ -262,7 +266,7 @@ describe('queue', () => {
   it('says when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
     expect(run('queue on')).toEqual(['Error: Storage unavailable.'])
   })
 
@@ -284,5 +288,73 @@ describe('queue', () => {
     const out = run('queue list 2')
     expect(out).toHaveLength(2)
     expect(out.at(-1)).toBe('Page 2 of 2, 51 waiting.')
+  })
+})
+
+describe('storage', () => {
+  function storageAnswering(report: CopyReport, kind: StorageKind = StorageKind.Kvp): StorageCommand & { actors: unknown[] } {
+    const actors: unknown[] = []
+    return { kind, actors, copy: (actor) => { actors.push(actor); return Promise.resolve(report) } }
+  }
+
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+  it('runs the copy from the console and says how many records it copied', async () => {
+    const storage = storageAnswering({ outcome: CopyOutcome.Done, count: 3 })
+    recorder.restore()
+    setup([], undefined, translateEnglish, storage)
+    run('storage copy')
+    await settle()
+    expect(storage.actors).toEqual([{ kind: ActorKind.Console }])
+    expect(lines).toEqual(['Copy done: 3 records and the settings. Set omk_access_storage to mysql and restart omk_access.'])
+  })
+
+  it('hands the player who has the right to the copy, which refuses him', async () => {
+    const storage = storageAnswering({ outcome: CopyOutcome.RefusedPlayer })
+    recorder.restore()
+    setup([], undefined, translateEnglish, storage)
+    run('storage copy', PLAYER)
+    await settle()
+    expect(storage.actors).toEqual([{ kind: ActorKind.Player, source: PLAYER, name: `Player ${PLAYER}` }])
+  })
+
+  it.each<[CopyReport, string]>([
+    [{ outcome: CopyOutcome.RefusedPlayer }, 'The copy runs from the server console only.'],
+    [{ outcome: CopyOutcome.RefusedAlreadyMysql }, 'Copy refused: the storage is already mysql. Run the copy with omk_access_storage set to kvp.'],
+    [{ outcome: CopyOutcome.RefusedNoDatabase }, 'Copy refused: oxmysql is not started.'],
+    [{ outcome: CopyOutcome.RefusedFrozen }, 'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.'],
+    [{ outcome: CopyOutcome.RefusedNotEmpty }, 'Copy refused: omk_access_records already holds a row.'],
+    [{ outcome: CopyOutcome.RefusedTooLong, identifier: LICENSE_IDENTIFIER }, `Copy refused, nothing written: the record ${LICENSE_IDENTIFIER} does not fit the table columns.`],
+    [{ outcome: CopyOutcome.Failed, error: 'the transaction was rolled back' }, 'Copy failed, nothing written: the transaction was rolled back. Writes are open again.'],
+    [{ outcome: CopyOutcome.Unknown }, 'Copy outcome unknown: check omk_access_records. Writes stay frozen until omk_access restarts.'],
+  ])('says the outcome %o in one line', async (report, line) => {
+    recorder.restore()
+    setup([], undefined, translateEnglish, storageAnswering(report))
+    run('storage copy')
+    await settle()
+    expect(lines).toEqual([line])
+  })
+
+  it('says a copy that throws as a failed copy', async () => {
+    recorder.restore()
+    setup([], undefined, translateEnglish, { kind: StorageKind.Kvp, copy: () => Promise.reject(new Error('GetResourceState failed')) })
+    run('storage copy')
+    await settle()
+    expect(lines).toEqual(['Copy failed, nothing written: Error: GetResourceState failed. Writes are open again.'])
+  })
+
+  it('shows the writes waiting for the database in the status, in mysql only', () => {
+    recorder.restore()
+    setup([], undefined, translateEnglish, storageAnswering({ outcome: CopyOutcome.Unknown }, StorageKind.Mysql))
+    ports.writeBacklog.count = 2
+    expect(run('status')).toContain('Storage: mysql, 2 database writes waiting.')
+    recorder.restore()
+    setup()
+    ports.writeBacklog.count = 2
+    expect(run('status').some((line) => line.startsWith('Storage: mysql'))).toBe(false)
+  })
+
+  it('answers the usage for an unknown storage action', () => {
+    expect(run('storage wipe')).toHaveLength(1)
   })
 })

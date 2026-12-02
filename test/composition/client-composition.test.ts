@@ -33,14 +33,14 @@ afterEach(() => {
   current = null
 })
 
-function world(options: { admin?: boolean, locale?: string, stored?: readonly string[], uiThrows?: boolean } = {}): World {
+async function world(options: { admin?: boolean, locale?: string, stored?: readonly string[], uiThrows?: boolean } = {}): Promise<World> {
   const server = createServerWorld()
   current = server
   server.convars.set('omk_access_priorities', 'staff:100 vip:50')
   if (options.locale !== undefined) server.convars.set('omk_access_locale', options.locale)
   options.stored?.forEach((identifier) => server.kvp.setString(`player:${identifier}`, JSON.stringify(ALEX_RECORD)))
   if (options.admin ?? true) server.makeAdmin(PLAYER)
-  server.compose()
+  await server.compose()
   const ui = createFakeUiClient()
   const lines: string[] = []
   const kit = { state: 'started', invoker: KIT_RESOURCE as unknown, readyHandlers: [] as (() => void)[] }
@@ -104,7 +104,7 @@ const RADIAL_FULL = refusedCall([{ path: '', code: ContractErrorCode.RadialFull 
 
 describe('the client composition: administrator', () => {
   it('adds the Access entry with its three children, then opens the whitelist from the server', async () => {
-    const handle = world({ stored: [LICENSE_IDENTIFIER] })
+    const handle = await world({ stored: [LICENSE_IDENTIFIER] })
     expect(await handle.start()).toBe(RadialState.Added)
     const entry = handle.ui.callsNamed('addRadialEntry')[0]?.args[0] as RadialEntry
     expect(entry.children?.map((child) => child.id)).toEqual([AccessRadial.Whitelist, AccessRadial.Priorities, AccessRadial.Queue])
@@ -114,7 +114,7 @@ describe('the client composition: administrator', () => {
   })
 
   it('adds a player to the whitelist from the form, all the way to the stored record', async () => {
-    const handle = world()
+    const handle = await world()
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, WhitelistItem.Add)
@@ -125,7 +125,7 @@ describe('the client composition: administrator', () => {
   })
 
   it('sets a priority from the cycle of the record, all the way to the stored record', async () => {
-    const handle = world({ stored: [LICENSE_IDENTIFIER] })
+    const handle = await world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
@@ -135,7 +135,7 @@ describe('the client composition: administrator', () => {
   })
 
   it('offers the levels of the last answer: a convar changed between two requests shows at the next one', async () => {
-    const handle = world({ stored: [LICENSE_IDENTIFIER] })
+    const handle = await world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
@@ -148,7 +148,7 @@ describe('the client composition: administrator', () => {
   })
 
   it('removes the whole record from the record screen', async () => {
-    const handle = world({ stored: [LICENSE_IDENTIFIER] })
+    const handle = await world({ stored: [LICENSE_IDENTIFIER] })
     await handle.start()
     await open(handle, AccessRadial.Whitelist)
     handle.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
@@ -158,7 +158,7 @@ describe('the client composition: administrator', () => {
   })
 
   it('speaks the language of the convar', async () => {
-    const handle = world({ locale: 'fr' })
+    const handle = await world({ locale: 'fr' })
     await handle.start()
     const entry = handle.ui.callsNamed('addRadialEntry')[0]?.args[0] as RadialEntry
     expect(entry.label).toBe(french['ui.radial.access'])
@@ -167,13 +167,13 @@ describe('the client composition: administrator', () => {
 
 describe('the client composition: other players and the kit', () => {
   it('adds nothing for a player who is not an administrator', async () => {
-    const handle = world({ admin: false })
+    const handle = await world({ admin: false })
     expect(await handle.start()).toBe(RadialState.NotAdmin)
     expect(handle.ui.callsNamed('addRadialEntry')).toEqual([])
   })
 
   it('adds the entry when the kit becomes ready after it refused the first one', async () => {
-    const handle = world()
+    const handle = await world()
     handle.ui.resultByCallName.set('addRadialEntry', RADIAL_FULL)
     expect(await handle.start()).toBe(RadialState.Refused)
     handle.ui.resultByCallName.delete('addRadialEntry')
@@ -183,7 +183,7 @@ describe('the client composition: other players and the kit', () => {
   })
 
   it('ignores a ready event that another resource forged', async () => {
-    const handle = world()
+    const handle = await world()
     handle.ui.resultByCallName.set('addRadialEntry', RADIAL_FULL)
     await handle.start()
     handle.kit.invoker = 'omk_other'
@@ -193,7 +193,7 @@ describe('the client composition: other players and the kit', () => {
   })
 
   it('writes one line and does nothing else when the kit is missing', async () => {
-    const handle = world()
+    const handle = await world()
     handle.kit.state = 'missing'
     expect(await handle.start()).toBeNull()
     expect(handle.lines).toHaveLength(1)
@@ -204,7 +204,7 @@ describe('the client composition: other players and the kit', () => {
   })
 
   it('writes one line and resolves without an entry when the kit client cannot be created', async () => {
-    const handle = world({ uiThrows: true })
+    const handle = await world({ uiThrows: true })
     expect(await handle.start()).toBeNull()
     expect(handle.lines).toEqual([`${ACCESS_CLIENT_START_FAILED_LINE}: Error: kit client unavailable`])
     expect(handle.ui.calls).toEqual([])
