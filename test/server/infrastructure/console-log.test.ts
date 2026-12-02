@@ -185,12 +185,14 @@ describe('storage lines', () => {
     log.storageCopyNeeded()
     log.storagePendingAtStop(2)
     log.storageFrozen()
+    log.storageKeysMaybeCut()
     expect(lines).toEqual([
       'Waiting for oxmysql to start, at most 30 s.',
       'A database write has not answered within 10 s; the next writes wait for it.',
       'The MySQL tables are empty but the KVP holds data: connections are refused. Set omk_access_storage to kvp, restart omk_access, run omk_access storage copy, set omk_access_storage to mysql, restart omk_access.',
       'Stopped with 2 database writes waiting: they stay in the KVP journal and are sent at the next start.',
       'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.',
+      'The KVP search returned 10000 keys, its maximum: the list may be cut and some entries missing.',
     ])
   })
 

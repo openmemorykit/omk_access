@@ -1,4 +1,4 @@
-import { CONSOLE_SOURCE, parseCommandLine, type ValueOf } from '@openmemorykit/core/shared'
+import { CONSOLE_SOURCE, parseCommandLine, printable, type ValueOf } from '@openmemorykit/core/shared'
 import { registerAdminCommand, type CommandInvocation } from '@openmemorykit/core/server'
 import type { EntryError } from '../../shared/access-events'
 import type { RecordView } from '../../shared/access-types'
@@ -10,7 +10,6 @@ import { identifierToFind } from '../application/identifier-input'
 import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
 import { createLineWriter, type Values } from './line-writer'
-import { printableText } from './safe-printable'
 import { formatDuration } from './translate'
 import { runStorageCopy, type StorageCommand } from './storage-command'
 import { StorageKind } from './storage-kind'
@@ -50,7 +49,7 @@ const LEVEL_SEPARATOR = ' '
 
 function actorOf(dependencies: CommandDependencies, source: number): Actor {
   if (source === CONSOLE_SOURCE) return { kind: ActorKind.Console }
-  return { kind: ActorKind.Player, source, name: printableText(dependencies.identity.nameOf(source), PLAYER_NAME_MAX_LENGTH) }
+  return { kind: ActorKind.Player, source, name: printable(dependencies.identity.nameOf(source), PLAYER_NAME_MAX_LENGTH) }
 }
 
 function sessionOf(dependencies: CommandDependencies, invocation: CommandInvocation): Session {
@@ -74,7 +73,7 @@ function levelText({ translate }: Session, levelName: string | null): string {
 }
 
 function labelFrom(words: readonly string[]): string {
-  return printableText(words.join(LABEL_SEPARATOR))
+  return printable(words.join(LABEL_SEPARATOR))
 }
 
 function pageFrom(session: Session): number | null {

@@ -108,6 +108,18 @@ describe.each(parts)('$name', ({ text, levelsSentence, weightsSentence }) => {
     expect(text).toContain(DOCKER_RELEASE)
   })
 
+  it('starts oxmysql, then es_extended, before omk_access in the server.cfg example (task 13)', () => {
+    const startOrder = codeBlocksOf(text).map((block) => block.split('\n').filter((line) => line.startsWith('ensure ')))
+    const installation = startOrder.find((lines) => lines.includes('ensure omk_access') && lines.includes('ensure es_extended'))
+    expect(installation).toEqual(['ensure oxmysql', 'ensure es_extended', 'ensure omk_access', 'ensure omk_ui'])
+  })
+
+  it('says that < and > are not escaped, and no longer promises that only the button opens a link (t11 M1)', () => {
+    expect(text).toMatch(/`<` (?:and|et) `>`/)
+    expect(text).not.toContain('Only the button opens a link')
+    expect(text).not.toContain('Seul le bouton ouvre un lien')
+  })
+
   it('gives the version of package.json', () => {
     expect(text).toContain(version)
   })

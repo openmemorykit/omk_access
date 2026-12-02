@@ -3,7 +3,7 @@ game 'gta5'
 
 name 'omk_access'
 description 'OMK access: whitelist, player priorities and connection queue'
-version '0.1.0'
+version '0.2.0'
 repository 'https://github.com/openmemorykit/omk_access'
 license 'MIT'
 

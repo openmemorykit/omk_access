@@ -35,6 +35,30 @@ async function expectRefusedButBypassAdmitted(refusal: string): Promise<void> {
   expect(doneOf(await world.connect(BYPASSING, [OTHER_LICENSE]))).toEqual([])
 }
 
+function seedRecords(count: number): void {
+  for (let index = 0; index < count; index += 1) {
+    world.kvp.setString(`player:license:${index.toString(16).padStart(40, '0')}`, STORED_RECORD)
+  }
+}
+
+describe('storage at composition: a KVP key list at its maximum (core M2)', () => {
+  const KEYS_MAX = 10_000
+
+  it('writes one line when the KVP search returns exactly its maximum of keys', async () => {
+    world.convars.delete('omk_access_storage')
+    seedRecords(KEYS_MAX)
+    await world.compose()
+    expect(world.printed).toEqual([english['storage.keysMaybeCut'].replace('{max}', String(KEYS_MAX))])
+  })
+
+  it('writes nothing one key below the maximum', async () => {
+    world.convars.delete('omk_access_storage')
+    seedRecords(KEYS_MAX - 1)
+    await world.compose()
+    expect(world.printed).toEqual([])
+  })
+})
+
 describe('storage at composition: choosing it', () => {
   it.each([['absent', null], ['kvp', 'kvp']])('uses the KVP when omk_access_storage is %s, without calling the database', async (_case, value) => {
     if (value === null) world.convars.delete('omk_access_storage')

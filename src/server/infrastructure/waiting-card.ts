@@ -1,5 +1,5 @@
 import type { WaitingCard, WaitingCardLink } from '../application/queue/ports'
-import { printableText } from './safe-printable'
+import { printable } from '@openmemorykit/core/shared'
 
 export const CARD_VERSION = '1.0'
 export const BAR_CELLS = 10
@@ -11,7 +11,7 @@ const MARKDOWN_SIGNS = /[\\[\]()*_`]/g
 type CardElement = Readonly<Record<string, unknown>>
 
 function harmless(text: string): string {
-  return printableText(text).replace(MARKDOWN_SIGNS, (sign) => `\\${sign}`)
+  return printable(text).replace(MARKDOWN_SIGNS, (sign) => `\\${sign}`)
 }
 
 function textBlock(text: string, style: CardElement): CardElement {

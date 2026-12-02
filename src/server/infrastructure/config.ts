@@ -1,4 +1,4 @@
-import { convarChoice, convarInteger, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
+import { convarChoice, convarInteger, printable, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
 import type { GenericSchema } from 'valibot'
 import { AcceptedKind, DEFAULT_ACCEPTED_KINDS } from '../../shared/accepted-kinds'
 import { QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../../shared/limits'
@@ -6,7 +6,6 @@ import type { AccessConfig } from '../application/ports'
 import type { QueueConfig } from '../application/queue/ports'
 import { parsePriorityLevels } from '../domain/priority-levels'
 import { Locale } from './locale'
-import { printableText } from './safe-printable'
 import { StorageKind } from './storage-kind'
 
 export const Convar = {
@@ -76,6 +75,19 @@ function readStorageKind(source: ConvarSource, warnings: ConfigWarnings): Storag
   return value
 }
 
+interface PolledReading {
+  readonly source: ConvarSource
+  readonly warnings: Pick<ConfigWarnings, 'invalidValue'>
+  readonly memory: PolledWarningMemory
+}
+
+export function readPolled<Value>({ source, warnings, memory }: PolledReading, name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
+  const { value, warning } = readConvar(source, name, schema, fallback)
+  if (warning === null) memory.forget(name)
+  else memory.reportOncePerValue(name, warning.raw, () => { warnings.invalidValue(name, warning.raw) })
+  return value
+}
+
 const CardSwitch = { On: 'on', Off: 'off' } as const
 const LINK_PREFIX = 'https://'
 const QUEUE_LINK_MAX_LENGTH = 200
@@ -85,16 +97,13 @@ type CardConfig = Pick<QueueConfig, 'cardEnabled' | 'cardLink' | 'cardLinkLabel'
 
 function isShowableLink(link: string): boolean {
   const withinBounds = link.length > LINK_PREFIX.length && link.length <= QUEUE_LINK_MAX_LENGTH
-  return link.startsWith(LINK_PREFIX) && withinBounds && printableText(link, QUEUE_LINK_MAX_LENGTH) === link
+  return link.startsWith(LINK_PREFIX) && withinBounds && printable(link, QUEUE_LINK_MAX_LENGTH) === link
 }
 
 function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory: PolledWarningMemory): CardConfig {
   return {
     cardEnabled() {
-      const { value, warning } = readConvar(source, Convar.QueueCard, convarChoice(CardSwitch), CardSwitch.On)
-      if (warning === null) memory.forget(Convar.QueueCard)
-      else memory.reportOncePerValue(Convar.QueueCard, warning.raw, () => { warnings.invalidValue(Convar.QueueCard, warning.raw) })
-      return value === CardSwitch.On
+      return readPolled({ source, warnings, memory }, Convar.QueueCard, convarChoice(CardSwitch), CardSwitch.On) === CardSwitch.On
     },
     cardLink() {
       const link = (source.read(Convar.QueueLink) ?? '').trim()
@@ -104,7 +113,7 @@ function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory
       return showable ? link : null
     },
     cardLinkLabel() {
-      const label = printableText((source.read(Convar.QueueLinkLabel) ?? '').trim(), QUEUE_LINK_LABEL_MAX_LENGTH).trim()
+      const label = printable((source.read(Convar.QueueLinkLabel) ?? '').trim(), QUEUE_LINK_LABEL_MAX_LENGTH).trim()
       return label.length === 0 ? null : label
     },
   }
@@ -113,12 +122,7 @@ function createCardConfig(source: ConvarSource, warnings: ConfigWarnings, memory
 export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Config {
   const memory = createPolledWarningMemory()
 
-  function readNumber<Value extends number | null>(name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
-    const { value, warning } = readConvar(source, name, schema, fallback)
-    if (warning === null) memory.forget(name)
-    else memory.reportOncePerValue(name, warning.raw, () => { warnings.invalidValue(name, warning.raw) })
-    return value
-  }
+  const reading: PolledReading = { source, warnings, memory }
 
   function acceptedKinds(): readonly AcceptedKind[] {
     const raw = source.read(Convar.Identifiers) ?? ''
@@ -140,12 +144,12 @@ export function createConfig(source: ConvarSource, warnings: ConfigWarnings): Co
 
   return {
     acceptedKinds,
-    contactLine: () => printableText(source.read(Convar.Contact) ?? '').trim(),
+    contactLine: () => printable(source.read(Convar.Contact) ?? '').trim(),
     priorityLevels,
     levels: priorityLevels,
-    slots: () => readNumber<number | null>(Convar.QueueSlots, convarInteger(1, QUEUE_SLOTS_MAX), null),
-    extraMessage: () => printableText(source.read(Convar.QueueMessage) ?? '').trim(),
-    reconnectGraceMs: () => readNumber(Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
+    slots: () => readPolled<number | null>(reading, Convar.QueueSlots, convarInteger(1, QUEUE_SLOTS_MAX), null),
+    extraMessage: () => printable(source.read(Convar.QueueMessage) ?? '').trim(),
+    reconnectGraceMs: () => readPolled(reading, Convar.ReconnectGrace, convarInteger(0, SECONDS_MAX), SECONDS_DEFAULT) * MILLISECONDS_PER_SECOND,
     storageKind: () => readStorageKind(source, warnings),
     ...createCardConfig(source, warnings, memory),
   }
