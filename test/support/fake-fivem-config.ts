@@ -34,4 +34,8 @@ export class RecordingWarnings implements ConfigWarnings {
   unknownStorageKind(raw: string): void {
     this.lines.push(`storage ${raw}`)
   }
+
+  invalidLink(raw: string): void {
+    this.lines.push(`link ${raw}`)
+  }
 }

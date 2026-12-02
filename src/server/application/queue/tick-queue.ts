@@ -8,7 +8,7 @@ import { currentRoom } from './current-room'
 import { callDeferral } from './deferral-calls'
 import type { QueuePorts, WaitingDeferral } from './ports'
 import type { QueueContext } from './queue-memory'
-import { positionText } from './queue-texts'
+import { readWaitingSettings, waitingMessage } from './waiting-message'
 
 const UNAVAILABLE: AdmissionDecision = { kind: AdmissionKind.Unavailable }
 
@@ -25,13 +25,13 @@ function levelReader(ports: QueuePorts): (player: WaitingPlayer) => PlayerLevel 
 
 function updatePositions(context: QueueContext, outcome: QueueTick): void {
   const { ports, memory } = context
-  const extra = ports.config.extraMessage()
+  const settings = readWaitingSettings(ports.config, ports.translate)
   outcome.state.waiting.forEach((player) => {
     const place = outcome.positions.get(player.source)
     if (place === undefined) return
-    const text = positionText(ports.translate, player.levelName, place, extra)
+    const message = waitingMessage(ports.translate, settings, player.levelName, place)
     const deferral = memory.heldDeferral(player.source)
-    if (deferral !== undefined && callDeferral(() => deferral.update(text))) return
+    if (deferral !== undefined && callDeferral(() => deferral.show(message))) return
     memory.forgetSource(player.source)
     if (deferral !== undefined) refuseAsUnavailable(ports, deferral)
   })

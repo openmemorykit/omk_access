@@ -13,6 +13,7 @@ const TEXTS: Readonly<Record<Locale, Texts>> = { [Locale.English]: english, [Loc
 
 const PLACEHOLDER = /\{(\w+)\}/g
 const QUEUE_POSITION: MessageKey = 'queue.position'
+const RANK_AND_WAIT_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(['queue.cardRank', 'queue.cardWaited'])
 const MILLISECONDS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
 const HUNDRED = 100
@@ -51,13 +52,16 @@ function countOf(params: Params, name: string): number {
   return Number.isFinite(count) ? count : 0
 }
 
+function rankAndWait(locale: Locale, plain: Translate, params: Params): Params {
+  return { position: ordinal(countOf(params, 'position'), locale), wait: formatDuration(plain, countOf(params, 'waitedMs')) }
+}
+
 function queuePositionText(texts: Texts, locale: Locale, plain: Translate, params: Params): string {
   const level = String(params['level'] ?? '')
   const sentence = fill(texts[QUEUE_POSITION], {
-    position: ordinal(countOf(params, 'position'), locale),
+    ...rankAndWait(locale, plain, params),
     total: countOf(params, 'total'),
     level: level.length === 0 ? texts['queue.level.none'] : level,
-    wait: formatDuration(plain, countOf(params, 'waitedMs')),
   })
   const extra = String(params['extra'] ?? '')
   return extra.length === 0 ? sentence : `${sentence} ${extra}`
@@ -66,7 +70,11 @@ function queuePositionText(texts: Texts, locale: Locale, plain: Translate, param
 export function createTranslate(locale: Locale): Translate {
   const texts = TEXTS[locale]
   const plain: Translate = (key, params = {}) => fill(texts[key], params)
-  return (key, params = {}) => (key === QUEUE_POSITION ? queuePositionText(texts, locale, plain, params) : plain(key, params))
+  return (key, params = {}) => {
+    if (key === QUEUE_POSITION) return queuePositionText(texts, locale, plain, params)
+    if (RANK_AND_WAIT_KEYS.has(key)) return fill(texts[key], { ...params, ...rankAndWait(locale, plain, params) })
+    return plain(key, params)
+  }
 }
 
 function composedRefusal(translate: Translate, contactLine: () => string, decision: AdmissionDecision): string {

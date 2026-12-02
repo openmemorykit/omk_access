@@ -194,3 +194,83 @@ describe('config: storage kind', () => {
     expect(warnings.lines).toEqual(['storage MySQL8'])
   })
 })
+
+describe('config: connection card (task 11)', () => {
+  const HTTPS_LINK = 'https://example.invalid/join'
+
+  function linkOfLength(length: number): string {
+    return `https://${'a'.repeat(length - 'https://'.length)}`
+  }
+
+  it('shows the card by default, without a line', () => {
+    const { config, warnings } = configOf()
+    expect(config.cardEnabled()).toBe(true)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it.each([['on', true], ['off', false]])('reads %s', (raw, expected) => {
+    expect(configOf({ [Convar.QueueCard]: raw }).config.cardEnabled()).toBe(expected)
+  })
+
+  it('keeps the card on with one line for an unknown value, once per value', () => {
+    const { config, warnings } = configOf({ [Convar.QueueCard]: 'yes' })
+    expect(config.cardEnabled()).toBe(true)
+    expect(config.cardEnabled()).toBe(true)
+    expect(warnings.lines).toEqual([`invalid ${Convar.QueueCard} yes`])
+  })
+
+  it('reads a changed switch at the next call', () => {
+    const { config, convars } = configOf()
+    expect(config.cardEnabled()).toBe(true)
+    convars.set(Convar.QueueCard, 'off')
+    expect(config.cardEnabled()).toBe(false)
+  })
+
+  it('has no link without the convar', () => {
+    const { config, warnings } = configOf()
+    expect(config.cardLink()).toBeNull()
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('accepts an https:// address of 200 characters at most, trimmed', () => {
+    expect(configOf({ [Convar.QueueLink]: ` ${HTTPS_LINK} ` }).config.cardLink()).toBe(HTTPS_LINK)
+    expect(configOf({ [Convar.QueueLink]: linkOfLength(200) }).config.cardLink()).toBe(linkOfLength(200))
+  })
+
+  it.each([
+    ['an http:// address', 'http://example.invalid/join'],
+    ['an address of 201 characters', linkOfLength(201)],
+    ['an address with a line break', 'https://example.invalid/\njoin'],
+    ['a bare https://', 'https://'],
+    ['another scheme', 'javascript:alert(1)'],
+  ])('ignores %s with one line, once per value', (_case, raw) => {
+    const { config, warnings } = configOf({ [Convar.QueueLink]: raw })
+    expect(config.cardLink()).toBeNull()
+    expect(config.cardLink()).toBeNull()
+    expect(warnings.lines).toEqual([`link ${raw}`])
+  })
+
+  it('writes a new line when the ignored address changes, and none once it is valid', () => {
+    const { config, convars, warnings } = configOf({ [Convar.QueueLink]: 'http://one.invalid' })
+    config.cardLink()
+    convars.set(Convar.QueueLink, HTTPS_LINK)
+    expect(config.cardLink()).toBe(HTTPS_LINK)
+    convars.set(Convar.QueueLink, 'http://two.invalid')
+    config.cardLink()
+    expect(warnings.lines).toEqual(['link http://one.invalid', 'link http://two.invalid'])
+  })
+
+  it('has no label without the convar, so the application uses its own', () => {
+    expect(configOf().config.cardLinkLabel()).toBeNull()
+    expect(configOf({ [Convar.QueueLinkLabel]: '  \n ' }).config.cardLinkLabel()).toBeNull()
+  })
+
+  it('reads the label neutralised, trimmed and cut at 32 characters', () => {
+    expect(configOf({ [Convar.QueueLinkLabel]: ' Our ^1Discord\n ' }).config.cardLinkLabel()).toBe('Our ^ 1Discord')
+    expect(configOf({ [Convar.QueueLinkLabel]: 'b'.repeat(40) }).config.cardLinkLabel()).toBe('b'.repeat(32))
+  })
+
+  it('names the three convars', () => {
+    expect([Convar.QueueCard, Convar.QueueLink, Convar.QueueLinkLabel]).toEqual(['omk_access_queue_card', 'omk_access_queue_link', 'omk_access_queue_link_label'])
+  })
+})

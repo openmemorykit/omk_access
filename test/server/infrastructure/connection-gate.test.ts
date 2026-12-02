@@ -226,7 +226,7 @@ describe('connection gate: queue answer', () => {
 
   it('leaves a waiting player to the queue: its update, no done from the gate', async () => {
     queue.onJoin = (deferral) => {
-      deferral.update('Queue: 2 of 3')
+      deferral.show({ text: 'Queue: 2 of 3', card: null })
       return { kind: QueueJoinKind.Wait, position: 2, total: 3 }
     }
     const deferrals = await connectAndWait()
@@ -258,7 +258,7 @@ describe('connection gate: queue answer', () => {
       queue.withdrawn.push(source)
     }
     queue.onJoin = (deferral) => {
-      deferral.update('Queue: 1 of 1')
+      deferral.show({ text: 'Queue: 1 of 1', card: null })
       throw new Error('queue broken')
     }
     deferrals = connect(CONNECTING_SOURCE, 'Alex', deferrals)

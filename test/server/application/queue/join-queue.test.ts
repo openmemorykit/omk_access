@@ -32,12 +32,12 @@ describe('join: direct entry', () => {
     expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 0, occupied: 0 })
   })
 
-  it('waits first of one in an empty queue when the server is full: update, no done', () => {
+  it('waits first of one in an empty queue when the server is full: show, no done', () => {
     serverFull(harness)
     const { deferral, result } = joinAs(harness, 7)
     expect(result).toEqual({ kind: QueueJoinKind.Wait, position: 1, total: 1 })
     expect(deferral.dones()).toEqual([])
-    expect(deferral.updates().map((call) => decodeText(call.text))).toEqual([
+    expect(deferral.shows().map((call) => decodeText(call.text))).toEqual([
       { key: 'queue.position', params: { position: 1, total: 1, level: '', waitedMs: 0, extra: '' } },
     ])
   })
@@ -101,7 +101,7 @@ describe('join: one place per source and per identifier (I4)', () => {
     expect(old.deferral.dones().map((call) => decodeText(call.text).key)).toEqual(['queue.replaced'])
     harness.ticker.fire()
     expect(old.deferral.calls).toHaveLength(2)
-    expect(replacing.deferral.updates()).toHaveLength(2)
+    expect(replacing.deferral.shows()).toHaveLength(2)
     expect(harness.log.lines).toContainEqual(['replaced', 'Alex'])
     expect(harness.service.status().waiting).toBe(3)
   })
@@ -113,7 +113,7 @@ describe('join: one place per source and per identifier (I4)', () => {
     expect(replacing.result).toEqual({ kind: QueueJoinKind.Wait, position: 1, total: 1 })
     expect(old.deferral.dones()).toHaveLength(1)
     harness.ticker.fire()
-    expect(replacing.deferral.updates()).toHaveLength(2)
+    expect(replacing.deferral.shows()).toHaveLength(2)
   })
 
   it('keeps two entries for two sources without an identifier', () => {
@@ -133,12 +133,12 @@ describe('join: size', () => {
   })
 })
 
-describe('join: a failing update', () => {
-  it('takes the player out of the queue, then throws, when its first update throws', () => {
+describe('join: a failing show', () => {
+  it('takes the player out of the queue, then throws, when its first show throws', () => {
     serverFull(harness)
     const deferral = new FakeDeferral()
-    deferral.failingUpdates = true
-    expect(() => harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)).toThrow('update refused')
+    deferral.failingShows = true
+    expect(() => harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)).toThrow('show refused')
     harness.ticker.fire()
     expect(deferral.calls).toHaveLength(1)
     expect(harness.service.status().waiting).toBe(0)
@@ -155,7 +155,7 @@ describe('join: a text that throws (risk 3)', () => {
     expect(old.deferral.dones()).toEqual([])
     harness.failingTexts.clear()
     harness.ticker.fire()
-    expect(old.deferral.updates()).toHaveLength(2)
+    expect(old.deferral.shows()).toHaveLength(2)
   })
 })
 

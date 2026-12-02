@@ -39,7 +39,7 @@ export interface ServerWorld {
   adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
   compose(): Promise<void>
-  connect(source: number, identifiers: readonly string[], name?: string): Promise<FakeFivemDeferrals>
+  connect(source: number, identifiers: readonly string[], name?: string, deferrals?: FakeFivemDeferrals): Promise<FakeFivemDeferrals>
   join(temporarySource: number, source: number): void
   leave(source: number): void
   tick(): void
@@ -116,9 +116,8 @@ export function createServerWorld(): ServerWorld {
       })
       await nextTurn()
     },
-    async connect(source: number, identifiers: readonly string[], name = `Player ${source}`): Promise<FakeFivemDeferrals> {
+    async connect(source: number, identifiers: readonly string[], name = `Player ${source}`, deferrals = new FakeFivemDeferrals()): Promise<FakeFivemDeferrals> {
       players.set(source, { name, identifiers, connecting: true })
-      const deferrals = new FakeFivemDeferrals()
       setEventSource(source)
       events.emit('playerConnecting', name, () => undefined, deferrals)
       await nextTurn()

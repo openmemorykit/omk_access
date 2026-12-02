@@ -166,11 +166,13 @@ describe('config warnings', () => {
     warnings.priorityRejected('x:0')
     warnings.kindRejected('ip')
     warnings.unknownStorageKind('MySQL^2')
+    warnings.invalidLink('http://example.invalid^3')
     expect(lines).toEqual([
       'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1',
       'Priority pair rejected: x:0',
       'Identifier kind rejected: ip',
       'Convar omk_access_storage has an unknown value, kvp used: MySQL^ 2',
+      'Convar omk_access_queue_link must be an https:// address of at most 200 characters, ignored: http://example.invalid^ 3',
     ])
   })
 })
