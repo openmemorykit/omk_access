@@ -23,6 +23,7 @@ import { copyKvpToMysql } from './storage-copy'
 import { createStorageFreeze, freezableRepository } from './storage-freeze'
 import type { StorageKind } from './storage-kind'
 import { composeFramework } from './compose-framework'
+import { watchKvpKeys } from './kvp-key-watch'
 
 export interface ServerAdapters {
   readonly convars: ConvarSource
@@ -114,8 +115,9 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   createConnectionGate(() => composed, print)
   const fail = (error: unknown): void => { print(`${COMPOSITION_FAILED_LINE}: ${printable(errorText(error), ERROR_MAX_LENGTH)}`) }
   try {
-    const adapters = createAdapters()
-    const base = prepareComposition(adapters, print)
+    const created = createAdapters()
+    const base = prepareComposition(created, print)
+    const adapters = { ...created, store: watchKvpKeys(created.store, () => { base.log.storageKeysMaybeCut() }) }
     void openRepository(base.storageKind, adapters, base.log)
       .then((opened) => { composed = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print) })
       .catch(fail)

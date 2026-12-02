@@ -80,6 +80,7 @@ export interface AccessLog {
   storageCopyNeeded(): void
   storagePendingAtStop(count: number): void
   storageFrozen(): void
+  storageKeysMaybeCut(): void
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const

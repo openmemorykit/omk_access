@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
-import { createOperationLimiter, printable } from '@openmemorykit/core/shared'
+import { KVP_KEYS_MAX, createOperationLimiter, printable } from '@openmemorykit/core/shared'
 import type { Clock } from '../application/ports'
 import { MYSQL_START_WAIT_MS } from './open-repository'
 import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
@@ -115,7 +115,7 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
   }
 }
 
-type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen'>
+type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen' | 'storageKeysMaybeCut'>
 
 const MILLISECONDS_PER_SECOND = 1000
 const WRITE_RETRY_OPERATION = 'storage.writeRetry'
@@ -136,6 +136,7 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
     storageFrozen: () => { write('storage.frozenAfterCopy') },
+    storageKeysMaybeCut: () => { write('storage.keysMaybeCut', { max: KVP_KEYS_MAX }) },
   }
 }
 
