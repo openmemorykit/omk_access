@@ -41,4 +41,15 @@ describe('the session of the administration screens', () => {
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
     expect(server.requestsOf(RequestKind.QueuePage)).toHaveLength(1)
   })
+
+  it('closes the open screens and removes the entry when a second start finds the player no longer an administrator', async () => {
+    const { ui, server, client } = await startAdmin()
+    server.answerDone(RequestKind.QueuePage, { kind: RequestKind.QueuePage, view: queueView() })
+    ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
+    await settle()
+    server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: false, levels: [] })
+    await client.start()
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([QueuePanel.List])
+    expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+  })
 })
