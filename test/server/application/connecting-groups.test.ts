@@ -75,4 +75,14 @@ describe('ConnectingGroups', () => {
     expect(groups.keepLevelWhileQueued(SOURCE)).toBe('staff')
     expect(groups.keepLevelWhileQueued(SOURCE + 1)).toBeNull()
   })
+
+  it('keeps the level of a source the queue just read, and drops the next-oldest one when the memory is full', () => {
+    const groups = new ConnectingGroups(new ManualClock())
+    for (let offset = 0; offset < QUEUE_MAX; offset += 1) groups.remember(SOURCE + offset, 'vip')
+    expect(groups.keepLevelWhileQueued(SOURCE)).toBe('vip')
+    groups.remember(SOURCE + QUEUE_MAX, 'vip')
+    expect(groups.keepLevelWhileQueued(SOURCE)).toBe('vip')
+    expect(groups.keepLevelWhileQueued(SOURCE + 1)).toBeNull()
+    expect(groups.size()).toBe(QUEUE_MAX)
+  })
 })

@@ -31,6 +31,7 @@ export class ConnectingGroups implements ConnectingGroupLevels {
       this.levels.delete(source)
       return null
     }
+    this.levels.delete(source)
     this.levels.set(source, { level: remembered.level, lastReadAt: now })
     return remembered.level
   }
