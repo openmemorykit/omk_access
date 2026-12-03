@@ -70,7 +70,7 @@ function keepWaiting(context: QueueContext, waiting: WaitingJoin): QueueJoin {
 
 function refuseFull({ ports, memory }: QueueContext, entrant: QueueEntrant, deferral: WaitingDeferral, result: QueueJoin): QueueJoin {
   const text = ports.translate(QueueText.Full)
-  if (memory.firstFullLineOfTheMinute(ports.clock.now(), ports.log)) ports.log.full(entrant.playerName)
+  if (memory.claimFullLineOfTheMinute(ports.clock.now(), ports.log)) ports.log.full(entrant.playerName)
   finishDeferral(deferral, text)
   return result
 }

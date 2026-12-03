@@ -50,7 +50,7 @@ export class QueueMemory {
     this.stateNow = withdraw(this.stateNow, source)
   }
 
-  firstFullLineOfTheMinute(now: number, log: QueueLog): boolean {
+  claimFullLineOfTheMinute(now: number, log: QueueLog): boolean {
     const note = noteLine(this.fullLines, FULL_LINE, now)
     this.fullLines = note.lines
     logRepeatedFull(log, note.closed)

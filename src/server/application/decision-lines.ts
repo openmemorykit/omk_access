@@ -18,7 +18,7 @@ function firstOfTheMinute({ memory }: AccessContext, kind: DecisionLines, key: L
   return note.print
 }
 
-export function decisionLinePrinted(context: AccessContext, decision: AdmissionDecision, now: number): boolean {
+export function claimDecisionLine(context: AccessContext, decision: AdmissionDecision, now: number): boolean {
   switch (decision.kind) {
     case AdmissionKind.Refused:
       return firstOfTheMinute(context, DecisionLines.Refused, decision.shownIdentifier, now)
