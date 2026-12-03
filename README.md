@@ -4,7 +4,7 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server, and so were the ESX bridge (multicharacter `char` form), the MySQL storage (copy, restart, writes; no database outage was tried) and the connection card (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB). The last three are new in 0.2.0. Expect changes before 1.0.
+Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB), and so were the ESX bridge (multicharacter `char` form), the MySQL storage (copy, restart, writes; no database outage was tried) and the connection card. The last three are new in 0.2.0. Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
 - A connection queue, off by default, that only acts when the server is full, with priority levels per player.
@@ -288,7 +288,7 @@ Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open s
 
 ## État
 
-Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement. Le pont ESX (forme `char` du multipersonnage), le stockage MySQL (copie, redémarrage, écritures ; aucune panne de base n'a été essayée) et la carte de connexion l'ont été aussi (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Ces trois derniers sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
+Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Le pont ESX (forme `char` du multipersonnage), le stockage MySQL (copie, redémarrage, écritures ; aucune panne de base n'a été essayée) et la carte de connexion l'ont été aussi. Ces trois derniers sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
 
 - Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
 - Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
