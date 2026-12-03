@@ -1,5 +1,6 @@
 import { ALL_PLAYERS } from '@openmemorykit/core/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
 import { AccessEvent, Outcome, RequestKind } from '../../src/shared'
@@ -86,15 +87,21 @@ describe('the admin status signal and the composed services (D2 N2)', () => {
     expect(signalTargets()).toEqual([])
   })
 
-  it('keeps the services composed, and admits a connection, when sending the signal throws', async () => {
+  it('keeps the services composed, admits a connection, and writes its own line, not the composition failure, when sending the signal throws', async () => {
     world.onSentToClient = () => { throw new Error('emitToClient is unavailable') }
     await world.compose()
-    expect(world.printed).toEqual([`${COMPOSITION_FAILED_LINE}: Error: emitToClient is unavailable`])
+    expect(world.printed).toEqual([english['log.adminStatusSignalFailed'].replace('{error}', 'emitToClient is unavailable')])
     const deferrals = await world.connect(1, [PLAYER_LICENSE])
     expect(deferrals.dones().map((done) => done.args)).toEqual([[]])
   })
 
-  it('has the services composed when the signal goes out: a connection started at that moment is admitted', async () => {
+  it('has the services composed when the signal goes out: a stop of the resource sent at that moment reaches the queue', async () => {
+    world.onSentToClient = () => { world.events.emit('onResourceStop', 'omk_access') }
+    await world.compose()
+    expect(world.printed).toEqual([english['log.queue.restarted'].replace('{count}', '0')])
+  })
+
+  it('signals every player once after a successful composition, and a connection started then is admitted', async () => {
     const connecting: Promise<FakeFivemDeferrals>[] = []
     world.onSentToClient = () => { connecting.push(world.connect(1, [PLAYER_LICENSE])) }
     await world.compose()

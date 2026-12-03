@@ -81,6 +81,7 @@ export interface AccessLog {
   storagePendingAtStop(count: number): void
   storageFrozen(): void
   storageKeysMaybeCut(prefix: string): void
+  adminStatusSignalFailed(error: unknown): void
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const

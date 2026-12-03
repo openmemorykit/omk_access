@@ -117,6 +117,14 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   return { services, identity }
 }
 
+function startSignalsWithoutUndoingComposition({ transport, clock }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
+  try {
+    startAdminStatusSignals({ transport, identity, clock })
+  } catch (error) {
+    base.log.adminStatusSignalFailed(error)
+  }
+}
+
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {
   let composed: GateServices | null = null
   createConnectionGate(() => composed, print)
@@ -129,7 +137,7 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
       .then((opened) => {
         const built = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print)
         composed = built.services
-        startAdminStatusSignals({ transport: adapters.transport, identity: built.identity, clock: adapters.clock })
+        startSignalsWithoutUndoingComposition(adapters, base, built.identity)
       })
       .catch(fail)
   } catch (error) {

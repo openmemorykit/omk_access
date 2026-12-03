@@ -1,5 +1,6 @@
 {
   "framework.unknown": "The convar omk_access_framework has an unknown value: {value}. No framework bridge is used (none).",
+  "log.adminStatusSignalFailed": "The admin status signal could not be sent: {error}. Players already connected are not asked to refresh their Access entry; later group changes still are.",
   "framework.lookupFailed": "Could not read the framework group of a connecting player: {error}. The player gets no group level.",
   "framework.invalidGroup": "The convar {convar} holds an invalid group, ignored: {entry}",
   "framework.unknownLevel": "The pair {pair} of omk_access_group_levels names a level missing from omk_access_priorities, ignored.",

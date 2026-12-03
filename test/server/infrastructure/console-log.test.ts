@@ -209,6 +209,19 @@ describe('storage lines', () => {
     ])
   })
 
+  it('writes the admin status signal failure with its error, once a minute at most', () => {
+    const clock = new ManualClock()
+    const { log, lines } = accessLogging(Locale.English, clock)
+    log.adminStatusSignalFailed(new Error('emitToClient is unavailable'))
+    log.adminStatusSignalFailed(new Error('again'))
+    clock.advance(60_000)
+    log.adminStatusSignalFailed('later')
+    expect(lines).toEqual([
+      'The admin status signal could not be sent: emitToClient is unavailable. Players already connected are not asked to refresh their Access entry; later group changes still are.',
+      'The admin status signal could not be sent: later. Players already connected are not asked to refresh their Access entry; later group changes still are.',
+    ])
+  })
+
   it('writes the storage lines in French', () => {
     const { log, lines } = accessLogging(Locale.French)
     log.storagePendingAtStop(3)
