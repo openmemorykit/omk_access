@@ -4,7 +4,7 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server, and so were the ESX bridge, the MySQL storage and the connection card (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB). The last three are new in 0.2.0. Expect changes before 1.0.
+Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server, and so were the ESX bridge (multicharacter `char` form), the MySQL storage (copy, restart, writes; no database outage was tried) and the connection card (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB). The last three are new in 0.2.0. Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
 - A connection queue, off by default, that only acts when the server is full, with priority levels per player.
@@ -89,7 +89,9 @@ set omk_access_esx_characters 4
 | `omk_access_esx_identifier` | How ESX writes `users.identifier`: `license` (the licence without `license:`) or `char` (multicharacter: `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Number of characters read in the `char` form, 1 to 8. | 4 |
 
-Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. The Access entry appears once the character is chosen, and follows a change of group made in game. After `restart omk_access`, it comes back by itself. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` command, typed in the server console or in the F8 console, only checks the ACE `omk_access.admin`: a group gives the in-game screens, not the command.
+To keep the levels of the groups without giving them the right to administer, set `omk_access_admin_groups ""`.
+
+Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. The Access entry appears once the character is chosen, and follows a change of group made in game. Two group changes less than a second apart may show only the first one until the next character load, reconnection or restart. After `restart omk_access`, it comes back by itself. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
 
 Levels. When the queue is on and `omk_access_group_levels` is not empty, the connection waits for the group after the whitelist check, while the screen still reads "Checking your access". The group is read in the ESX table `users` (columns `identifier` and `group`), with one prepared query: `identifier = ?` in the `license` form, `identifier IN (?, …)` over every character in the `char` form, where the strongest group is kept. The level of the group counts like a level of the record: the player takes the strongest of both. A player refused by the whitelist, or a connection while the queue is off, sends no query.
 
@@ -101,7 +103,7 @@ Without the bridge. ESX also gives each player the ACE principal `group.<group>`
 add_ace group.admin omk_access.admin allow
 ```
 
-It gives no level at connection: the principal does not exist yet then. The Access entry appears once the character is chosen, and follows a change of group made in game. After `restart omk_access`, it comes back by itself.
+It gives no level at connection: the principal does not exist yet then. The Access entry appears once the character is chosen, and follows a change of group made in game. After `restart omk_access`, it comes back by itself. Covered by the tests; not tried in game in 0.2.0.
 
 ## First start without locking yourself out
 
@@ -173,7 +175,7 @@ In the server console, no right is needed. In game, type the command in the F8 c
 
 | Command | Effect |
 |---|---|
-| `omk_access status` | State of the whitelist, of the queue and the priority levels |
+| `omk_access status` | State of the whitelist, of the queue and the priority levels and, with MySQL, the writes still waiting |
 | `omk_access whitelist status` | State of the whitelist, number of records, accepted kinds |
 | `omk_access whitelist on` | Enable the whitelist |
 | `omk_access whitelist off` | Disable the whitelist |
@@ -187,6 +189,7 @@ In the server console, no right is needed. In game, type the command in the F8 c
 | `omk_access queue list [page]` | List the waiting players |
 | `omk_access priority <identifier> <level> [label]` | Give a level to an identifier; `none` takes the level away |
 | `omk_access priority list [page]` | List the records that have a level |
+| `omk_access storage copy` | Copy the KVP records to MySQL (server console only, see MySQL storage) |
 
 An identifier is `license:` followed by 40 hexadecimal characters, `discord:` followed by 17 to 20 digits, or `steam:` followed by 15 hexadecimal characters. It is stored in lower case. The accepted kinds come from `omk_access_identifiers`. There are at most 1000 records.
 
@@ -224,14 +227,16 @@ ensure omk_access
   - `omk_access_settings`, a single row with `id` at 1: `schema_version` (`1`), `whitelist_enabled` and `queue_enabled` (`TINYINT(1)`).
 - Each row read goes through the same checks as a KVP value. A row edited by hand that is too long, of the wrong type or of another schema version makes the access system unavailable, as an unreadable KVP value does. In a `TINYINT(1)` column, 1 means on and any other value means off.
 - Each change applies in memory at once, is written first in the KVP of the resource (keys `pending:<number>`), then goes to the database, one at a time and in order. A failed write is tried again after 1 s, 2 s, 4 s… up to 60 s, and the next ones wait for it. If the resource stops before the database confirms, it prints how many writes wait; they are sent at the next start, before the tables are read.
+- Past 5 000 writes waiting, new changes are refused (unavailable) until the database answers again.
+- Do not empty the tables by hand while `omk_access status` shows writes waiting: they are sent into the empty tables at the next start, and the list comes back partial, with the default switches (whitelist off).
 - `omk_access status` shows how many writes still wait for the database.
-- The `omk_access` command only checks the ACE right `omk_access.admin`: with the ESX bridge, a group gives the in-game screens, not the command.
+- The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
 
 To move the records of the KVP to MySQL:
 
 1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
 2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
-3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was.
+3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was. Going back to `kvp`, on purpose or through an unknown value of `omk_access_storage`, reloads the KVP as the copy left it: changes made in MySQL since then are missing, and a record removed since then comes back.
 
 If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
 
@@ -251,8 +256,8 @@ Read it in this order, on the server side and on the client side:
 2. `domain` (`src/server/domain`, `src/client/domain`): the rules, in pure TypeScript, with no FiveM, no clock and no randomness: admission, identifiers, levels, and the order, join and tick of the queue.
 3. `application` (`src/server/application`, `src/client/application`): the use cases and the ports (interfaces) they need, with no adapter.
 4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`): the adapters to FiveM, to the KVP, to the console, to the kit and to the clock; the convars, the console command and the connection gate are there. Read these three groups of files by feature:
-   - ESX bridge: `framework-config.ts` (its convars), `framework-bridge.ts` (the port and the `none` bridge), `esx-bridge.ts` (the adapter), `compose-framework.ts` (the composition), and on the application side `connecting-groups.ts` and `connecting-group-lookup.ts` (the level kept while a player connects). `domain/group-names.ts` and `domain/group-levels.ts` parse the two convars of groups.
-   - MySQL storage: `storage-kind.ts` (the convar), `open-repository.ts` (the choice and the wait for oxmysql), `oxmysql-client.ts` (the adapter), `mysql-repository.ts` with the `mysql` folder (tables, rows, statements, write journal and ordered write queue), `storage-copy.ts` with `storage-freeze.ts` and `storage-command.ts` (the copy from the KVP).
+   - ESX bridge: `framework-config.ts` (its convars), `esx-bridge.ts` (the adapter; `FrameworkBridge`, the port, is in `application/ports.ts`, and with `none` no bridge is built), `compose-framework.ts` (the composition), `admin-status-signal.ts` (server: asks every client to ask for its status again after the composition and on `esx:playerLoaded`/`esx:setGroup`; client: the listener), and on the application side `connecting-groups.ts` and `connecting-group-lookup.ts` (the level kept while a player connects). `domain/group-names.ts` and `domain/group-levels.ts` parse the two convars of groups.
+   - MySQL storage: `storage-kind.ts` (the convar), `open-repository.ts` (the choice and the wait for oxmysql), `oxmysql-client.ts` (the adapter), `mysql-repository.ts` with the `mysql` folder (tables, rows, statements, write journal and ordered write queue), `storage-copy.ts` with `storage-freeze.ts` and `storage-command.ts` (the copy from the KVP), `kvp-key-watch.ts` (the line when a KVP search may be cut).
    - Connection card: `application/queue/waiting-message.ts` (the texts and the card data), `waiting-card.ts` (the pure rendering of the Adaptive Card), `one-shot-deferral.ts` (the display and its fallback to the sentence).
 5. `main.ts`: the composition only, with no rule.
 
@@ -285,7 +290,7 @@ Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open s
 
 ## État
 
-Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement. Le pont ESX, le stockage MySQL et la carte de connexion l'ont été aussi (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Ces trois derniers sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
+Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement. Le pont ESX (forme `char` du multipersonnage), le stockage MySQL (copie, redémarrage, écritures ; aucune panne de base n'a été essayée) et la carte de connexion l'ont été aussi (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Ces trois derniers sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
 
 - Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
 - Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
@@ -370,7 +375,9 @@ set omk_access_esx_characters 4
 | `omk_access_esx_identifier` | Comment ESX écrit `users.identifier` : `license` (la licence sans `license:`) ou `char` (multipersonnage : `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Nombre de personnages lus dans la forme `char`, de 1 à 8. | 4 |
 
-Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Après `restart omk_access`, elle revient seule. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande `omk_access`, tapée dans la console du serveur ou dans la console F8, ne vérifie que l'ACE `omk_access.admin` : un groupe donne les écrans en jeu, pas la commande.
+Pour garder les niveaux des groupes sans leur donner le droit d'administrer, mets `omk_access_admin_groups ""`.
+
+Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Deux changements de groupe séparés de moins d'une seconde peuvent n'en montrer que le premier jusqu'au prochain chargement de personnage, à la reconnexion ou au redémarrage. Après `restart omk_access`, elle revient seule. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
 
 Niveaux. Quand la file est active et que `omk_access_group_levels` n'est pas vide, la connexion attend le groupe après la vérification de la liste blanche, l'écran affichant toujours « Vérification de ton accès ». Le groupe est lu dans la table `users` d'ESX (colonnes `identifier` et `group`), par une seule requête préparée : `identifier = ?` dans la forme `license`, `identifier IN (?, …)` sur tous les personnages dans la forme `char`, où le groupe le plus fort est gardé. Le niveau du groupe compte comme un niveau de fiche : le joueur prend le plus fort des deux. Un joueur refusé par la liste blanche, ou une connexion pendant que la file est coupée, n'envoie aucune requête.
 
@@ -382,7 +389,7 @@ Sans le pont. ESX donne aussi à chaque joueur le principal ACE `group.<groupe>`
 add_ace group.admin omk_access.admin allow
 ```
 
-Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Après `restart omk_access`, elle revient seule.
+Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Après `restart omk_access`, elle revient seule. Couvert par les tests ; pas essayé en jeu dans la 0.2.0.
 
 ## Première mise en route sans te fermer la porte
 
@@ -454,7 +461,7 @@ Dans la console du serveur, aucun droit n'est nécessaire. En jeu, tape la comma
 
 | Commande | Effet |
 |---|---|
-| `omk_access status` | État de la liste blanche, de la file et des niveaux de priorité |
+| `omk_access status` | État de la liste blanche, de la file et des niveaux de priorité et, avec MySQL, les écritures encore en attente |
 | `omk_access whitelist status` | État de la liste blanche, nombre de fiches, genres acceptés |
 | `omk_access whitelist on` | Active la liste blanche |
 | `omk_access whitelist off` | Coupe la liste blanche |
@@ -468,6 +475,7 @@ Dans la console du serveur, aucun droit n'est nécessaire. En jeu, tape la comma
 | `omk_access queue list [page]` | Liste les joueurs en attente |
 | `omk_access priority <identifiant> <niveau> [libellé]` | Donne un niveau à un identifiant ; `none` retire le niveau |
 | `omk_access priority list [page]` | Liste les fiches qui ont un niveau |
+| `omk_access storage copy` | Copie les fiches du KVP vers MySQL (console du serveur seulement, voir Stockage MySQL) |
 
 Un identifiant est `license:` suivi de 40 caractères hexadécimaux, `discord:` suivi de 17 à 20 chiffres, ou `steam:` suivi de 15 caractères hexadécimaux. Il est stocké en minuscules. Les genres acceptés viennent de `omk_access_identifiers`. Il y a 1000 fiches au plus.
 
@@ -505,14 +513,16 @@ ensure omk_access
   - `omk_access_settings`, une seule ligne, `id` à 1 : `schema_version` (`1`), `whitelist_enabled` et `queue_enabled` (`TINYINT(1)`).
 - Chaque ligne lue passe par les mêmes contrôles qu'une valeur du KVP. Une ligne modifiée à la main, trop longue, d'un mauvais type ou d'une autre version de schéma rend le système d'accès indisponible, comme une valeur illisible du KVP. Dans une colonne `TINYINT(1)`, 1 veut dire activé et toute autre valeur désactivé.
 - Chaque changement s'applique tout de suite en mémoire, s'écrit d'abord dans le KVP de la ressource (clés `pending:<numéro>`), puis part vers la base, un à la fois et dans l'ordre. Une écriture en échec est réessayée après 1 s, 2 s, 4 s… jusqu'à 60 s, et les suivantes l'attendent. Si la ressource s'arrête avant que la base confirme, elle écrit combien d'écritures attendent ; elles partent au démarrage suivant, avant la lecture des tables.
+- Au-delà de 5 000 écritures en attente, les nouveaux changements sont refusés (indisponible) tant que la base ne répond pas.
+- Ne vide pas les tables à la main tant que `omk_access status` montre des écritures en attente : elles partent dans les tables vides au démarrage suivant, et la liste revient partielle, avec les interrupteurs par défaut (liste blanche coupée).
 - `omk_access status` montre combien d'écritures attendent encore la base.
-- La commande `omk_access` ne vérifie que le droit ACE `omk_access.admin` : avec le pont ESX, un groupe donne les écrans en jeu, pas la commande.
+- La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
 
 Pour passer les fiches du KVP à MySQL :
 
 1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
 2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
-3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel.
+3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel. Revenir à `kvp`, exprès ou par une valeur inconnue de `omk_access_storage`, recharge le KVP tel que la copie l'a laissé : les changements faits dans MySQL depuis manquent, et une fiche retirée depuis revient.
 
 Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.
 
@@ -532,8 +542,8 @@ Lis-le dans cet ordre, côté serveur et côté client :
 2. `domain` (`src/server/domain`, `src/client/domain`) : les règles, en TypeScript pur, sans FiveM, sans horloge ni hasard : admission, identifiants, niveaux, et ordre, arrivée et rythme de la file.
 3. `application` (`src/server/application`, `src/client/application`) : les cas d'usage et les ports (interfaces) dont ils ont besoin, sans aucun adaptateur.
 4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`) : les adaptateurs vers FiveM, le KVP, la console, le kit et l'horloge ; les convars, la commande de console et la barrière de connexion y sont. Lis ces trois groupes de fichiers par fonction :
-   - Pont ESX : `framework-config.ts` (ses convars), `framework-bridge.ts` (le port et le pont `none`), `esx-bridge.ts` (l'adaptateur), `compose-framework.ts` (la composition), et côté application `connecting-groups.ts` et `connecting-group-lookup.ts` (le niveau gardé pendant qu'un joueur se connecte). `domain/group-names.ts` et `domain/group-levels.ts` lisent les deux convars de groupes.
-   - Stockage MySQL : `storage-kind.ts` (la convar), `open-repository.ts` (le choix et l'attente d'oxmysql), `oxmysql-client.ts` (l'adaptateur), `mysql-repository.ts` avec le dossier `mysql` (tables, lignes, requêtes, journal d'écritures et file d'écritures ordonnée), `storage-copy.ts` avec `storage-freeze.ts` et `storage-command.ts` (la copie depuis le KVP).
+   - Pont ESX : `framework-config.ts` (ses convars), `esx-bridge.ts` (l'adaptateur ; le port `FrameworkBridge` est dans `application/ports.ts` ; avec `none`, aucun pont n'est construit), `compose-framework.ts` (la composition), `admin-status-signal.ts` (serveur : demande à chaque client de redemander son statut après la composition et sur `esx:playerLoaded`/`esx:setGroup` ; client : l'écouteur), et côté application `connecting-groups.ts` et `connecting-group-lookup.ts` (le niveau gardé pendant qu'un joueur se connecte). `domain/group-names.ts` et `domain/group-levels.ts` lisent les deux convars de groupes.
+   - Stockage MySQL : `storage-kind.ts` (la convar), `open-repository.ts` (le choix et l'attente d'oxmysql), `oxmysql-client.ts` (l'adaptateur), `mysql-repository.ts` avec le dossier `mysql` (tables, lignes, requêtes, journal d'écritures et file d'écritures ordonnée), `storage-copy.ts` avec `storage-freeze.ts` et `storage-command.ts` (la copie depuis le KVP), `kvp-key-watch.ts` (la ligne quand une recherche du KVP a pu être coupée).
    - Carte de connexion : `application/queue/waiting-message.ts` (les textes et les données de la carte), `waiting-card.ts` (le rendu pur de l'Adaptive Card), `one-shot-deferral.ts` (l'affichage et son repli sur la phrase).
 5. `main.ts` : la composition seule, sans aucune règle.
 
