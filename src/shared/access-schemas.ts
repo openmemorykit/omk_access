@@ -175,7 +175,10 @@ const ResponseVariantsSchema: v.GenericSchema<AccessResponse> = v.variant('outco
 export const AccessRequestSchema = refusingReservedKeys(RequestVariantsSchema)
 export const AccessResponseSchema = refusingReservedKeys(ResponseVariantsSchema)
 
+export const AdminStatusStaleSchema = v.null()
+
 export const ACCESS_EVENT_SCHEMAS = {
   [AccessEvent.Request]: AccessRequestSchema,
   [AccessEvent.Response]: AccessResponseSchema,
+  [AccessEvent.AdminStatusStale]: AdminStatusStaleSchema,
 } as const

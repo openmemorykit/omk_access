@@ -7,7 +7,7 @@ export type RadialState = (typeof RadialState)[keyof typeof RadialState]
 
 export interface AdminStatusParts {
   readonly server: AccessServer
-  readonly radial: Pick<AccessRadialEntry, 'add'>
+  readonly radial: Pick<AccessRadialEntry, 'add' | 'remove'>
   readonly log: ClientLog
 }
 
@@ -17,12 +17,17 @@ export class AdminStatus {
   async start(): Promise<RadialState> {
     const { server, radial, log } = this.parts
     const answer = await server.request<typeof RequestKind.AdminStatus>({ kind: RequestKind.AdminStatus })
-    if (answer.outcome === AnswerOutcome.Forbidden) return RadialState.NotAdmin
+    if (answer.outcome === AnswerOutcome.Forbidden) return this.notAdmin()
     if (answer.outcome !== AnswerOutcome.Done || answer.data.kind !== RequestKind.AdminStatus) {
       log.warn(`admin status unavailable: ${answer.outcome}`)
       return RadialState.Unanswered
     }
-    if (!answer.data.admin) return RadialState.NotAdmin
+    if (!answer.data.admin) return this.notAdmin()
     return radial.add() ? RadialState.Added : RadialState.Refused
+  }
+
+  private notAdmin(): RadialState {
+    this.parts.radial.remove()
+    return RadialState.NotAdmin
   }
 }

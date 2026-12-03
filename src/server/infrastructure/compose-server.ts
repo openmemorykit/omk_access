@@ -1,5 +1,6 @@
 import { printable, type ConvarSource, type KvpStore, type ServerEventTransport } from '@openmemorykit/core/shared'
 import { createAccessService, type AccessService } from '../application/access-service'
+import { startAdminStatusSignals } from './admin-status-signal'
 import type { Clock } from '../application/ports'
 import type { AccessLog, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
@@ -107,6 +108,7 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   })
   registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
+  startAdminStatusSignals({ transport, identity, clock })
   return { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
 }
 

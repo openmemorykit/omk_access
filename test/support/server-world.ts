@@ -1,4 +1,5 @@
 import { createFivemKvpStore } from '@openmemorykit/core/server'
+import type { ServerEventTransport } from '@openmemorykit/core/shared'
 import { createEventBus, createKvpFake, createManualClock, createSerializationFake, EmptyTableShape, installNatives, type EventBus, type KvpFake, type ManualClock, type NativeRecorder } from '@openmemorykit/core/testing'
 import { vi } from 'vitest'
 import { composeServer } from '../../src/server/infrastructure/compose-server'
@@ -23,6 +24,28 @@ interface Player {
 
 type CommandHandler = (source: number, args: string[]) => void
 
+export interface SentToClient {
+  readonly target: number
+  readonly name: string
+  readonly payload: unknown
+  readonly requestChannelListening: boolean
+}
+
+function recordingTransport(transport: ServerEventTransport, sent: SentToClient[]): ServerEventTransport {
+  const listened = new Set<string>()
+  return {
+    ...transport,
+    onFromClient: (name, listener) => {
+      listened.add(name)
+      return transport.onFromClient(name, listener)
+    },
+    emitToClient: (target, name, payload) => {
+      sent.push({ target, name, payload, requestChannelListening: listened.has(AccessEvent.Request) })
+      transport.emitToClient(target, name, payload)
+    },
+  }
+}
+
 export interface ServerWorld {
   readonly bus: EventBus
   readonly events: FivemEvents
@@ -34,6 +57,7 @@ export interface ServerWorld {
   readonly printed: string[]
   readonly consoleLines: string[]
   readonly responses: Map<number, AccessResponse[]>
+  readonly sentToClients: SentToClient[]
   failCommandRegistration: boolean
   failAdapters: boolean
   adapterFailure: unknown
@@ -75,6 +99,7 @@ export function createServerWorld(): ServerWorld {
   const printed: string[] = []
   const consoleLines: string[] = []
   const responses = new Map<number, AccessResponse[]>()
+  const sentToClients: SentToClient[] = []
   let command: CommandHandler | null = null
   const world: { failCommandRegistration: boolean, failAdapters: boolean, adapterFailure: unknown } = {
     failCommandRegistration: false,
@@ -95,7 +120,7 @@ export function createServerWorld(): ServerWorld {
   })
 
   return Object.assign(world, {
-    bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses,
+    bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses, sentToClients,
     gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
     async compose(): Promise<void> {
       composeServer({
@@ -107,7 +132,7 @@ export function createServerWorld(): ServerWorld {
             convars: { read: (name: string) => convars.get(name) ?? null },
             store: createFivemKvpStore(),
             sql,
-            transport: bus.server(),
+            transport: recordingTransport(bus.server(), sentToClients),
             ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
             timer,
             clock,
