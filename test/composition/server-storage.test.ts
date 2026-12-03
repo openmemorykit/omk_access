@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
+import { WriteKind } from '../../src/server/infrastructure/mysql/write-operation'
 import { RecordSql } from '../../src/server/infrastructure/mysql/mysql-statements'
 import { MYSQL_SCHEMA_VERSION, MysqlTable } from '../../src/server/infrastructure/mysql/mysql-tables'
 import { DATABASE_NEVER_STARTED, MYSQL_START_POLL_MS, MYSQL_START_WAIT_MS } from '../../src/server/infrastructure/open-repository'
@@ -48,7 +49,14 @@ describe('storage at composition: a KVP key list at its maximum (core M2)', () =
     world.convars.delete('omk_access_storage')
     seedRecords(KEYS_MAX)
     await world.compose()
-    expect(world.printed).toEqual([english['storage.keysMaybeCut'].replace('{max}', String(KEYS_MAX))])
+    expect(world.printed).toEqual([english['storage.keysMaybeCut'].replace('{prefix}', 'player:').replace('{max}', String(KEYS_MAX))])
+  })
+
+  it('names the journal prefix when the KVP search for the pending writes returns its maximum', async () => {
+    const pendingWrite = JSON.stringify({ kind: WriteKind.DeleteRecord, identifier: LICENSE_IDENTIFIER })
+    for (let index = 1; index <= KEYS_MAX; index += 1) world.kvp.setString(`pending:${index}`, pendingWrite)
+    await world.compose()
+    expect(world.printed).toContain(english['storage.keysMaybeCut'].replace('{prefix}', 'pending:').replace('{max}', String(KEYS_MAX)))
   })
 
   it('writes nothing one key below the maximum', async () => {

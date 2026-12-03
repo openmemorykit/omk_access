@@ -136,7 +136,7 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
     storageFrozen: () => { write('storage.frozenAfterCopy') },
-    storageKeysMaybeCut: () => { write('storage.keysMaybeCut', { max: KVP_KEYS_MAX }) },
+    storageKeysMaybeCut: (prefix) => { write('storage.keysMaybeCut', { prefix, max: KVP_KEYS_MAX }) },
   }
 }
 

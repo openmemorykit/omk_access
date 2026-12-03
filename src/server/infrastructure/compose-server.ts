@@ -124,7 +124,7 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   try {
     const created = createAdapters()
     const base = prepareComposition(created, print)
-    const adapters = { ...created, store: watchKvpKeys(created.store, () => { base.log.storageKeysMaybeCut() }) }
+    const adapters = { ...created, store: watchKvpKeys(created.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
     void openRepository(base.storageKind, adapters, base.log)
       .then((opened) => {
         const built = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print)
