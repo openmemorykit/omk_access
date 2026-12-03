@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
+import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
 import { Convar } from '../../src/server/infrastructure/config'
 import { FRAMEWORK_LOOKUP_TIMEOUT_MS } from '../../src/server/infrastructure/esx-bridge'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
+import { MYSQL_START_WAIT_MS } from '../../src/server/infrastructure/open-repository'
 import { UNAVAILABLE_FALLBACK } from '../../src/server/infrastructure/translate'
 import { Outcome, RequestKind } from '../../src/shared'
 import { createGroupDatabase, installEsxExports, NEVER, type FakeEsx, type FakeGroupDatabase } from '../support/fake-esx'
@@ -94,6 +96,25 @@ describe('ESX bridge before the composition is done', () => {
     expect(bypassing.dones().map((done) => done.args)).toEqual([[]])
     expect(esx.calls).toEqual([])
     expect(database.statements).toEqual([])
+  })
+})
+
+describe('ESX bridge when the composition is rejected', () => {
+  it('refuses as unavailable, lets the bypass in, asks neither ESX nor the database, and writes one line', async () => {
+    useEsx({ [FrameworkConvar.GroupLevels]: 'vip:vip', omk_access_storage: 'mysql' })
+    world.sql.started = false
+    await world.compose()
+    world.timer.advance(MYSQL_START_WAIT_MS)
+    await nextTurn()
+    esx.groups.set(1, 'admin')
+    const refused = await world.connect(1, [GROUPED])
+    world.events.aces.set(2, new Set(['omk_access.bypass']))
+    const bypassing = await world.connect(2, [PLAIN])
+    expect(refused.dones().map((done) => done.args)).toEqual([[UNAVAILABLE_FALLBACK]])
+    expect(bypassing.dones().map((done) => done.args)).toEqual([[]])
+    expect(esx.calls).toEqual([])
+    expect(database.statements).toEqual([])
+    expect(world.printed.filter((line) => line.startsWith(COMPOSITION_FAILED_LINE))).toHaveLength(1)
   })
 })
 

@@ -1,11 +1,11 @@
 import { decideAdmission } from '../domain/admission'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { AccessContext } from './access-memory'
-import { closeDecisionLines, decisionLinePrinted } from './decision-lines'
+import { closeDecisionLines, claimDecisionLine } from './decision-lines'
 
 function logDecision(context: AccessContext, decision: AdmissionDecision, playerName: string, now: number): void {
   closeDecisionLines(context, now)
-  if (decisionLinePrinted(context, decision, now)) context.ports.log.decision(decision, playerName)
+  if (claimDecisionLine(context, decision, now)) context.ports.log.decision(decision, playerName)
 }
 
 export function checkConnection(context: AccessContext, source: number, playerName: string): AdmissionDecision {

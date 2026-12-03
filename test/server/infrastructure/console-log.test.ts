@@ -185,14 +185,14 @@ describe('storage lines', () => {
     log.storageCopyNeeded()
     log.storagePendingAtStop(2)
     log.storageFrozen()
-    log.storageKeysMaybeCut()
+    log.storageKeysMaybeCut('pending:')
     expect(lines).toEqual([
       'Waiting for oxmysql to start, at most 30 s.',
       'A database write has not answered within 10 s; the next writes wait for it.',
       'The MySQL tables are empty but the KVP holds data: connections are refused. Set omk_access_storage to kvp, restart omk_access, run omk_access storage copy, set omk_access_storage to mysql, restart omk_access.',
       'Stopped with 2 database writes waiting: they stay in the KVP journal and are sent at the next start.',
       'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.',
-      'The KVP search returned 10000 keys, its maximum: the list may be cut and some entries missing.',
+      'The KVP search for pending: returned 10000 keys, its maximum: the list may be cut and some entries missing.',
     ])
   })
 
@@ -206,6 +206,19 @@ describe('storage lines', () => {
     expect(lines).toEqual([
       'Database write failed, next try in 1 s: Deadlock^ 1 found',
       'Database write failed, next try in 4 s: server has gone away',
+    ])
+  })
+
+  it('writes the admin status signal failure with its error, once a minute at most', () => {
+    const clock = new ManualClock()
+    const { log, lines } = accessLogging(Locale.English, clock)
+    log.adminStatusSignalFailed(new Error('emitToClient is unavailable'))
+    log.adminStatusSignalFailed(new Error('again'))
+    clock.advance(60_000)
+    log.adminStatusSignalFailed('later')
+    expect(lines).toEqual([
+      'The admin status signal could not be sent: emitToClient is unavailable. Players already connected are not asked to refresh their Access entry; later group changes still are.',
+      'The admin status signal could not be sent: later. Players already connected are not asked to refresh their Access entry; later group changes still are.',
     ])
   })
 

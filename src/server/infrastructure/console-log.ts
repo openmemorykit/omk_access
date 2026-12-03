@@ -14,6 +14,7 @@ import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
+const ADMIN_STATUS_SIGNAL_OPERATION = 'adminStatusSignal'
 
 function actorText(translate: Translate, actor: Actor): string {
   if (actor.kind === ActorKind.Console) return translate('log.actor.console')
@@ -65,6 +66,7 @@ function describeFailure(error: unknown): string {
 export function createAccessLog(print: Print, translate: Translate, clock: Clock): AccessLog {
   const write = createLineWriter(print, translate)
   const writeStorageFailure = createLineWriter(print, translate, STORAGE_FAILURE_MAX_LENGTH)
+  const allowsSignalLine = createOperationLimiter(clock)
   return {
     decision(decision, playerName) {
       const [key, values] = decisionLine(decision, playerName, translate('log.identifier.none'))
@@ -82,6 +84,9 @@ export function createAccessLog(print: Print, translate: Translate, clock: Clock
     },
     storageFailure(error) {
       writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
+    },
+    adminStatusSignalFailed(error) {
+      if (allowsSignalLine(ADMIN_STATUS_SIGNAL_OPERATION)) write('log.adminStatusSignalFailed', { error: describeFailure(error) })
     },
     ...createStorageLines(print, translate, clock),
   }
@@ -136,7 +141,7 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
     storageFrozen: () => { write('storage.frozenAfterCopy') },
-    storageKeysMaybeCut: () => { write('storage.keysMaybeCut', { max: KVP_KEYS_MAX }) },
+    storageKeysMaybeCut: (prefix) => { write('storage.keysMaybeCut', { prefix, max: KVP_KEYS_MAX }) },
   }
 }
 

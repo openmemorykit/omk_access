@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FrameworkBridge } from '../../../src/server/application/ports'
 import { createEsxBridge, EsxIdentifierForm, FRAMEWORK_LOOKUP_TIMEOUT_MS, type EsxSettings } from '../../../src/server/infrastructure/esx-bridge'
-import { NO_FRAMEWORK_BRIDGE } from '../../../src/server/infrastructure/framework-bridge'
 import { createFakeTimer, type FakeTimer } from '../../support/fake-timer'
 import { createGroupDatabase, ESX_LICENCE, ESX_LICENSE_IDENTIFIER, installEsxExports, NEVER, sqlClientOf, type FakeEsx, type FakeGroupDatabase } from '../../support/fake-esx'
 import { nextTurn } from '../../support/fake-fivem-connection'
@@ -150,12 +149,5 @@ describe('the ESX bridge: group of a connecting player', () => {
     database.answer = [{ group: 'vip' }]
     await bridge.groupOfConnecting([ESX_LICENSE_IDENTIFIER])
     expect(timer.pending()).toBe(0)
-  })
-})
-
-describe('the neutral bridge', () => {
-  it('knows no group', async () => {
-    expect(NO_FRAMEWORK_BRIDGE.groupOf(PLAYER_SOURCE)).toBeNull()
-    expect(await NO_FRAMEWORK_BRIDGE.groupOfConnecting([ESX_LICENSE_IDENTIFIER])).toBeNull()
   })
 })

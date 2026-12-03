@@ -31,17 +31,20 @@ export interface SentToClient {
   readonly requestChannelListening: boolean
 }
 
-function recordingTransport(transport: ServerEventTransport, sent: SentToClient[]): ServerEventTransport {
+function recordingTransport(transport: ServerEventTransport, sent: SentToClient[], afterSent: (record: SentToClient) => void, failListening: () => boolean): ServerEventTransport {
   const listened = new Set<string>()
   return {
     ...transport,
     onFromClient: (name, listener) => {
+      if (failListening()) throw new Error('onFromClient is unavailable')
       listened.add(name)
       return transport.onFromClient(name, listener)
     },
     emitToClient: (target, name, payload) => {
-      sent.push({ target, name, payload, requestChannelListening: listened.has(AccessEvent.Request) })
+      const record = { target, name, payload, requestChannelListening: listened.has(AccessEvent.Request) }
+      sent.push(record)
       transport.emitToClient(target, name, payload)
+      afterSent(record)
     },
   }
 }
@@ -59,7 +62,9 @@ export interface ServerWorld {
   readonly responses: Map<number, AccessResponse[]>
   readonly sentToClients: SentToClient[]
   failCommandRegistration: boolean
+  failListening: boolean
   failAdapters: boolean
+  onSentToClient: (record: SentToClient) => void
   adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
   compose(): Promise<void>
@@ -101,8 +106,10 @@ export function createServerWorld(): ServerWorld {
   const responses = new Map<number, AccessResponse[]>()
   const sentToClients: SentToClient[] = []
   let command: CommandHandler | null = null
-  const world: { failCommandRegistration: boolean, failAdapters: boolean, adapterFailure: unknown } = {
+  const world: { failCommandRegistration: boolean, failListening: boolean, failAdapters: boolean, onSentToClient: (record: SentToClient) => void, adapterFailure: unknown } = {
     failCommandRegistration: false,
+    failListening: false,
+    onSentToClient: () => undefined,
     failAdapters: false,
     adapterFailure: new Error('adapters unavailable'),
   }
@@ -132,7 +139,7 @@ export function createServerWorld(): ServerWorld {
             convars: { read: (name: string) => convars.get(name) ?? null },
             store: createFivemKvpStore(),
             sql,
-            transport: recordingTransport(bus.server(), sentToClients),
+            transport: recordingTransport(bus.server(), sentToClients, (record) => { world.onSentToClient(record) }, () => world.failListening),
             ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
             timer,
             clock,

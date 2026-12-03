@@ -46,5 +46,6 @@ export function createAccessClient({ ui, server, translate, log }: AccessClientP
     session.closeEverything()
     radial.remove()
   })
-  return { start: () => new AdminStatus({ server, radial, log }).start() }
+  const adminStatus = new AdminStatus({ server, radial, session, log })
+  return { start: () => adminStatus.start() }
 }

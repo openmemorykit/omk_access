@@ -2,7 +2,7 @@ import { printable, type ConvarSource, type KvpStore, type ServerEventTransport 
 import { createAccessService, type AccessService } from '../application/access-service'
 import { startAdminStatusSignals } from './admin-status-signal'
 import type { Clock } from '../application/ports'
-import type { AccessLog, SqlClient, Timer, Translate } from '../application/ports'
+import type { AccessLog, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
 import { createConfig, readLocale } from './config'
@@ -73,7 +73,12 @@ function storagePartsOf({ sql, store }: ServerAdapters, { storageKind, log }: Co
   }
 }
 
-function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print): GateServices {
+interface BuiltServices {
+  readonly services: GateServices
+  readonly identity: PlayerIdentity
+}
+
+function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print): BuiltServices {
   const { transport, ticker, clock } = adapters
   const { translate, config } = base
   const refusalText = createRefusalText(translate, () => config.contactLine())
@@ -108,8 +113,16 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   })
   registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
-  startAdminStatusSignals({ transport, identity, clock })
-  return { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
+  const services = { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
+  return { services, identity }
+}
+
+function startSignalsWithoutUndoingComposition({ transport, clock }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
+  try {
+    startAdminStatusSignals({ transport, identity, clock })
+  } catch (error) {
+    base.log.adminStatusSignalFailed(error)
+  }
 }
 
 export function composeServer({ print, createAdapters }: ServerCompositionParts): void {
@@ -119,9 +132,13 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   try {
     const created = createAdapters()
     const base = prepareComposition(created, print)
-    const adapters = { ...created, store: watchKvpKeys(created.store, () => { base.log.storageKeysMaybeCut() }) }
+    const adapters = { ...created, store: watchKvpKeys(created.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
     void openRepository(base.storageKind, adapters, base.log)
-      .then((opened) => { composed = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print) })
+      .then((opened) => {
+        const built = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print)
+        composed = built.services
+        startSignalsWithoutUndoingComposition(adapters, base, built.identity)
+      })
       .catch(fail)
   } catch (error) {
     fail(error)

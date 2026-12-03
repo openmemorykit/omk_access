@@ -1,3 +1,4 @@
+import { KVP_KEYS_MAX } from '@openmemorykit/core/shared'
 import { SqlCallTimeout, type AccessLog, type SqlClient, type Timer } from '../../application/ports'
 import { statementOf } from './mysql-statements'
 import type { WriteJournal } from './write-journal'
@@ -6,6 +7,9 @@ import type { WriteOperation } from './write-operation'
 export const WRITE_RETRY_FIRST_MS = 1000
 export const WRITE_RETRY_MAX_MS = 60_000
 const RETRY_GROWTH = 2
+const ORPHAN_KEYS_ROOM_DIVISOR = 2
+export const PENDING_WRITES_MAX = KVP_KEYS_MAX / ORPHAN_KEYS_ROOM_DIVISOR
+export const JOURNAL_FULL_ERROR = 'too many writes wait for the database'
 
 export interface WriteQueueParts {
   readonly sql: SqlClient
@@ -87,6 +91,7 @@ export function createWriteQueue(parts: WriteQueueParts): WriteQueue {
   const writes = new OrderedWrites(parts)
   return {
     write(operation) {
+      if (writes.size() >= PENDING_WRITES_MAX) throw new Error(JOURNAL_FULL_ERROR)
       const journalKey = parts.journal.append(operation)
       writes.push({ journalKey, operation })
     },

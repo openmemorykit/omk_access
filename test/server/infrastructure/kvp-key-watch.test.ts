@@ -7,12 +7,12 @@ function keysOf(count: number): readonly string[] {
   return Array.from({ length: count }, (_, index) => `player:${index}`)
 }
 
-function watchedOver(count: number): { calls: () => number, keys: (prefix: string) => readonly string[] } {
+function watchedOver(count: number): { calls: () => number, prefixes: () => readonly string[], keys: (prefix: string) => readonly string[] } {
   const store = createMemoryKvp()
   keysOf(count).forEach((key) => { store.setString(key, '{}') })
-  let calls = 0
-  const watched = watchKvpKeys(store, () => { calls += 1 })
-  return { calls: () => calls, keys: (prefix) => watched.keysWithPrefix(prefix) }
+  const prefixes: string[] = []
+  const watched = watchKvpKeys(store, (prefix) => { prefixes.push(prefix) })
+  return { calls: () => prefixes.length, prefixes: () => prefixes, keys: (prefix) => watched.keysWithPrefix(prefix) }
 }
 
 describe('watched KVP key search (core M2)', () => {
@@ -28,6 +28,12 @@ describe('watched KVP key search (core M2)', () => {
     expect(calls()).toBe(1)
     keys('player:')
     expect(calls()).toBe(2)
+  })
+
+  it('gives the prefix of the search that may be cut', () => {
+    const { prefixes, keys } = watchedOver(KVP_KEYS_MAX)
+    keys('player:')
+    expect(prefixes()).toEqual(['player:'])
   })
 
   it('still reads, writes and deletes through the store', () => {

@@ -1,9 +1,13 @@
+import { KVP_KEYS_MAX } from '@openmemorykit/core/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { COPY_NEEDED_ERROR, createMysqlAccessRepository, type MysqlAccessRepository } from '../../../../src/server/infrastructure/mysql-repository'
 import { RecordSql, SettingsSql, deleteRecordStatement, upsertRecordStatement, upsertSettingsStatement } from '../../../../src/server/infrastructure/mysql/mysql-statements'
 import { CREATE_TABLE_STATEMENTS, MYSQL_SCHEMA_VERSION, MysqlTable } from '../../../../src/server/infrastructure/mysql/mysql-tables'
 import { WriteKind } from '../../../../src/server/infrastructure/mysql/write-operation'
-import { FakeLog, LICENSE_IDENTIFIER, LogLineKind, OTHER_LICENSE, START, recordOf } from '../../../support/fake-ports'
+import { JOURNAL_FULL_ERROR, PENDING_WRITES_MAX } from '../../../../src/server/infrastructure/mysql/write-queue'
+import { createAccessService } from '../../../../src/server/application/access-service'
+import { EntryError } from '../../../../src/shared/access-events'
+import { ADMIN, FakeLog, LICENSE_IDENTIFIER, LogLineKind, OTHER_LICENSE, START, fakePorts, recordOf } from '../../../support/fake-ports'
 import { createFakeSqlClient, SqlMethod, type FakeSqlClient } from '../../../support/fake-sql-client'
 import { createFakeTimer } from '../../../support/fake-timer'
 import { createMemoryKvp, type MemoryKvp } from '../../../support/memory-kvp'
@@ -165,5 +169,46 @@ describe('MySQL repository: writes', () => {
       expect(statement.sql).not.toContain(LICENSE_IDENTIFIER)
     }
     expect(sql.statements()).toContainEqual(upsertSettingsStatement({ whitelistEnabled: false, queueEnabled: true }))
+  })
+})
+
+describe('MySQL repository: a full journal', () => {
+  it('leaves half of a KVP key search to journal keys left behind, so the journal is always read whole', () => {
+    expect(PENDING_WRITES_MAX * 2).toBe(KVP_KEYS_MAX)
+  })
+
+  const openWithHeldWrites = async (): Promise<MysqlAccessRepository> => {
+    sql.holdExecutes = true
+    const opening = open()
+    sql.held.splice(0).forEach((call) => { call.succeed() })
+    await settle()
+    sql.held.splice(0).forEach((call) => { call.succeed() })
+    return opening
+  }
+  const pendingKeys = (): string[] => [...kvp.values.keys()].filter((key) => key.startsWith('pending:'))
+
+  it('refuses the write past the bound, writes no journal key for it, and takes one more once the head is confirmed', async () => {
+    const repository = await openWithHeldWrites()
+    for (let written = 0; written < PENDING_WRITES_MAX; written += 1) repository.saveRecord(recordOf(LICENSE_IDENTIFIER, { label: `n${written}` }))
+    expect(pendingKeys()).toHaveLength(PENDING_WRITES_MAX)
+    const cached = repository.load()
+    expect(() => repository.saveRecord(recordOf(OTHER_LICENSE))).toThrow(JOURNAL_FULL_ERROR)
+    expect(kvp.values.has(`pending:${PENDING_WRITES_MAX + 1}`)).toBe(false)
+    expect(repository.pendingWrites()).toBe(PENDING_WRITES_MAX)
+    expect(repository.load()).toEqual(cached)
+    sql.held.splice(0).forEach((call) => { call.succeed() })
+    await settle()
+    expect(() => repository.saveRecord(recordOf(OTHER_LICENSE))).not.toThrow()
+  })
+
+  it('answers unavailable to addEntry and keeps the cache, when the journal is full', async () => {
+    const repository = await openWithHeldWrites()
+    for (let written = 0; written < PENDING_WRITES_MAX; written += 1) repository.saveSettings({ whitelistEnabled: true, queueEnabled: false })
+    const ports = fakePorts()
+    const service = createAccessService({ ...ports, repository })
+    const before = repository.load()
+    expect(service.addEntry(ADMIN, OTHER_LICENSE, '')).toEqual({ ok: false, error: EntryError.Unavailable })
+    expect(repository.load()).toEqual(before)
+    expect(ports.log.lines.map((line) => line.kind)).toEqual([LogLineKind.StorageFailure])
   })
 })
