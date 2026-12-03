@@ -4,7 +4,7 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server. The ESX bridge, the MySQL storage and the connection card are new in 0.2.0. Expect changes before 1.0.
+Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server. So were the ESX bridge, the MySQL storage and the connection card, on a development server with ESX 1.15.2 and multicharacter, oxmysql 2.14.1 and MariaDB. They are new in 0.2.0. Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
 - A connection queue, off by default, that only acts when the server is full, with priority levels per player.
@@ -165,7 +165,7 @@ The three convars are read at each refresh of the queue, every 5 seconds: a chan
 
 Fallback. If FiveM cannot show the card to a player, that player reads the sentence until the end of their wait, and one line is written (one per minute at most).
 
-Safety. The texts of the card are neutralised: colour codes and control characters are taken out, and the signs the card would read as formatting (`[`, `]`, `(`, `)`, `*`, `_`, the backquote and the backslash) are shown as typed, so the sentence cannot hide a link behind a label. `<` and `>` are not escaped: an address written between them might be shown as a link by the display, which is not checked yet. The sentence comes from you, the administrator, and a link written in it stays visible as typed. The button is the only link the card builds, and only from an `https://` address.
+Safety. The texts of the card are neutralised: colour codes and control characters are taken out, and the signs the card would read as formatting (`[`, `]`, `(`, `)`, `*`, `_`, the backquote and the backslash) are shown as typed, so the sentence cannot hide a link behind a label. `<` and `>` are not escaped: an address written between them stays plain text: the FiveM connection screen shows it without a link (checked in game). The sentence comes from you, the administrator, and a link written in it stays visible as typed. The button is the only link the card builds, and only from an `https://` address.
 
 ## Console commands
 
@@ -285,7 +285,7 @@ Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open s
 
 ## État
 
-Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement. Le pont ESX, le stockage MySQL et la carte de connexion sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
+Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement. Le pont ESX, le stockage MySQL et la carte de connexion l'ont été aussi, sur un serveur de développement avec ESX 1.15.2 et multipersonnage, oxmysql 2.14.1 et MariaDB. Ils sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
 
 - Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
 - Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
@@ -446,7 +446,7 @@ Les trois convars sont lues à chaque rafraîchissement de la file, toutes les 5
 
 Repli. Si FiveM ne peut pas montrer la carte à un joueur, ce joueur lit la phrase jusqu'à la fin de son attente, et une ligne est écrite (une par minute au plus).
 
-Sécurité. Les textes de la carte sont neutralisés : les codes de couleur et les caractères de contrôle sont retirés, et les signes que la carte lirait comme une mise en forme (`[`, `]`, `(`, `)`, `*`, `_`, l'accent grave et la barre oblique inverse) s'affichent tels quels, si bien que la phrase ne peut pas cacher de lien derrière un libellé. `<` et `>` ne sont pas échappés : une adresse écrite entre eux pourrait être montrée comme un lien par l'affichage, ce qui n'est pas encore vérifié. La phrase vient de toi, l'administrateur, et un lien écrit dedans reste visible tel quel. Le bouton est le seul lien que la carte fabrique, et seulement à partir d'une adresse `https://`.
+Sécurité. Les textes de la carte sont neutralisés : les codes de couleur et les caractères de contrôle sont retirés, et les signes que la carte lirait comme une mise en forme (`[`, `]`, `(`, `)`, `*`, `_`, l'accent grave et la barre oblique inverse) s'affichent tels quels, si bien que la phrase ne peut pas cacher de lien derrière un libellé. `<` et `>` ne sont pas échappés : une adresse écrite entre eux reste du texte : l'écran de connexion de FiveM l'affiche sans lien (vérifié en jeu). La phrase vient de toi, l'administrateur, et un lien écrit dedans reste visible tel quel. Le bouton est le seul lien que la carte fabrique, et seulement à partir d'une adresse `https://`.
 
 ## Commandes de console
 
