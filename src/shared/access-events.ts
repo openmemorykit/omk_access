@@ -1,6 +1,6 @@
 import type { ValueOf } from '@openmemorykit/core/shared'
 
-export const AccessEvent = { Request: 'omk_access:request', Response: 'omk_access:response' } as const
+export const AccessEvent = { Request: 'omk_access:request', Response: 'omk_access:response', AdminStatusStale: 'omk_access:adminStatusStale' } as const
 export type AccessEvent = ValueOf<typeof AccessEvent>
 
 export const RequestKind = {

@@ -5,7 +5,7 @@ import french from '../../locales/fr.json'
 import { ACCESS_CLIENT_START_FAILED_LINE, startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
 import type { KitNatives } from '../../src/client/infrastructure/kit-link'
 import { RadialState } from '../../src/client/application/admin-status'
-import { ACCESS_EVENT_SCHEMAS, AccessRadial, RecordItem, RecordPanel, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
+import { ACCESS_EVENT_SCHEMAS, AccessEvent, AccessRadial, RecordItem, RecordPanel, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
 import { settle } from '../support/access-harness'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createFakeUiClient, type FakeUiClient } from '../support/fake-ui-client'
@@ -170,6 +170,15 @@ describe('the client composition: other players and the kit', () => {
     const handle = await world({ admin: false })
     expect(await handle.start()).toBe(RadialState.NotAdmin)
     expect(handle.ui.callsNamed('addRadialEntry')).toEqual([])
+  })
+
+  it('adds the entry when the server signals a new status, without reconnecting (D1)', async () => {
+    const handle = await world({ admin: false })
+    expect(await handle.start()).toBe(RadialState.NotAdmin)
+    handle.server.makeAdmin(PLAYER)
+    handle.server.bus.server().emitToClient(PLAYER, AccessEvent.AdminStatusStale, null)
+    await handle.settle()
+    expect(handle.ui.callsNamed('addRadialEntry')).toHaveLength(1)
   })
 
   it('adds the entry when the kit becomes ready after it refused the first one', async () => {

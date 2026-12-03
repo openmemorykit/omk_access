@@ -41,6 +41,21 @@ describe('the radial entry and the admin status', () => {
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
   })
 
+  it('removes the Access entry when a later status says the player is no longer an administrator (D1)', async () => {
+    const { ui, server, client } = await startAdmin()
+    server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: false, levels: [] })
+    expect(await client.start()).toBe(RadialState.NotAdmin)
+    expect(ui.callsNamed('removeRadialEntry').map((call) => call.args)).toEqual([[AccessRadial.Main]])
+  })
+
+  it('keeps the Access entry when a later status stays unanswered (D1)', async () => {
+    const { ui, server, client, logs } = await startAdmin()
+    server.answer(RequestKind.AdminStatus, TIMEOUT)
+    expect(await client.start()).toBe(RadialState.Unanswered)
+    expect(ui.callsNamed('removeRadialEntry')).toEqual([])
+    expect(logs).toEqual(['admin status unavailable: timeout'])
+  })
+
   it.each([
     ['an expired request', TIMEOUT],
     ['a throttled request', THROTTLED],

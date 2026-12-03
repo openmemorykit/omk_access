@@ -7,6 +7,7 @@ import { errorText } from '../application/error-text'
 import type { ClientLog } from '../application/ports'
 import type { ACCESS_EVENT_SCHEMAS } from '../../shared'
 import { createAccessServer, type RequestTimer } from './access-server'
+import { createAdminStatusStaleSource } from './admin-status-signal'
 import { createAccessUi } from './access-ui'
 import { createClientTranslate } from './client-translate'
 import { createKitReadySource, isKitMissing, type KitNatives } from './kit-link'
@@ -43,5 +44,5 @@ async function startAdministrationWithKit({ createUi, events, timer, convars, ki
     translate: createClientTranslate(convars, log),
     log,
   })
-  return startAdministration(client, createKitReadySource(kit), log)
+  return startAdministration(client, { kit: createKitReadySource(kit), stale: createAdminStatusStaleSource(events) }, log)
 }

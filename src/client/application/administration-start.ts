@@ -7,39 +7,76 @@ export interface KitReadySource {
   onReady(listener: () => void): void
 }
 
+export interface AdminStatusStaleSource {
+  onStale(listener: () => void): void
+}
+
+export interface AdministrationSignals {
+  readonly kit: KitReadySource
+  readonly stale: AdminStatusStaleSource
+}
+
 export const ADMINISTRATION_RETRY_FAILED_LINE = 'the administration retry after the kit became ready failed'
+export const ADMIN_STATUS_REFRESH_FAILED_LINE = 'the admin status request after the server signal failed'
 
 const STATES_A_READY_KIT_CAN_CHANGE: readonly RadialState[] = [RadialState.Refused, RadialState.Unanswered]
 
-export async function startAdministration(client: Pick<AccessClient, 'start'>, kit: KitReadySource, log: ClientLog): Promise<RadialState> {
-  let lastState: RadialState = RadialState.Unanswered
-  let attemptInProgress = false
-  let readyDuringTheAttempt = false
+class AdministrationAttempts {
+  private lastState: RadialState = RadialState.Unanswered
+  private attemptInProgress = false
+  private kitReadyDuringTheAttempt = false
+  private staleDuringTheAttempt = false
 
-  async function attempt(): Promise<RadialState> {
-    attemptInProgress = true
+  constructor(
+    private readonly client: Pick<AccessClient, 'start'>,
+    private readonly log: ClientLog,
+  ) {}
+
+  async attempt(): Promise<RadialState> {
+    this.attemptInProgress = true
     try {
-      lastState = await client.start()
-      return lastState
+      this.lastState = await this.client.start()
+      return this.lastState
     } finally {
-      attemptInProgress = false
-      if (readyDuringTheAttempt) {
-        readyDuringTheAttempt = false
-        retryWhenTheReadyKitCanChangeTheState()
-      }
+      this.attemptInProgress = false
+      this.followUpWhatArrivedDuringTheAttempt()
     }
   }
 
-  function retryWhenTheReadyKitCanChangeTheState(): void {
-    if (attemptInProgress) {
-      readyDuringTheAttempt = true
+  kitBecameReady(): void {
+    if (this.attemptInProgress) {
+      this.kitReadyDuringTheAttempt = true
       return
     }
-    if (!STATES_A_READY_KIT_CAN_CHANGE.includes(lastState)) return
-    attempt().catch((error: unknown) => log.warn(`${ADMINISTRATION_RETRY_FAILED_LINE}: ${errorText(error)}`))
+    if (STATES_A_READY_KIT_CAN_CHANGE.includes(this.lastState)) this.attemptInBackground(ADMINISTRATION_RETRY_FAILED_LINE)
   }
 
-  kit.onReady(retryWhenTheReadyKitCanChangeTheState)
-  const firstAttemptStartedAfterListening = attempt()
+  statusBecameStale(): void {
+    if (this.attemptInProgress) {
+      this.staleDuringTheAttempt = true
+      return
+    }
+    this.attemptInBackground(ADMIN_STATUS_REFRESH_FAILED_LINE)
+  }
+
+  private followUpWhatArrivedDuringTheAttempt(): void {
+    const stale = this.staleDuringTheAttempt
+    const kitReady = this.kitReadyDuringTheAttempt
+    this.staleDuringTheAttempt = false
+    this.kitReadyDuringTheAttempt = false
+    if (stale) this.statusBecameStale()
+    else if (kitReady) this.kitBecameReady()
+  }
+
+  private attemptInBackground(failedLine: string): void {
+    this.attempt().catch((error: unknown) => this.log.warn(`${failedLine}: ${errorText(error)}`))
+  }
+}
+
+export async function startAdministration(client: Pick<AccessClient, 'start'>, { kit, stale }: AdministrationSignals, log: ClientLog): Promise<RadialState> {
+  const attempts = new AdministrationAttempts(client, log)
+  kit.onReady(() => attempts.kitBecameReady())
+  stale.onStale(() => attempts.statusBecameStale())
+  const firstAttemptStartedAfterListening = attempts.attempt()
   return firstAttemptStartedAfterListening
 }
