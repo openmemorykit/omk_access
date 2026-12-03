@@ -89,8 +89,6 @@ set omk_access_esx_characters 4
 | `omk_access_esx_identifier` | How ESX writes `users.identifier`: `license` (the licence without `license:`) or `char` (multicharacter: `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Number of characters read in the `char` form, 1 to 8. | 4 |
 
-To keep the levels of the groups without giving them the right to administer, set `omk_access_admin_groups ""`.
-
 Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. The Access entry appears once the character is chosen, and follows a change of group made in game. Two group changes less than a second apart may show only the first one until the next character load, reconnection or restart. After `restart omk_access`, it comes back by itself. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
 
 Levels. When the queue is on and `omk_access_group_levels` is not empty, the connection waits for the group after the whitelist check, while the screen still reads "Checking your access". The group is read in the ESX table `users` (columns `identifier` and `group`), with one prepared query: `identifier = ?` in the `license` form, `identifier IN (?, …)` over every character in the `char` form, where the strongest group is kept. The level of the group counts like a level of the record: the player takes the strongest of both. A player refused by the whitelist, or a connection while the queue is off, sends no query.
@@ -374,8 +372,6 @@ set omk_access_esx_characters 4
 | `omk_access_group_levels` | Paires `groupe:niveau` séparées par des espaces. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. | aucune |
 | `omk_access_esx_identifier` | Comment ESX écrit `users.identifier` : `license` (la licence sans `license:`) ou `char` (multipersonnage : `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Nombre de personnages lus dans la forme `char`, de 1 à 8. | 4 |
-
-Pour garder les niveaux des groupes sans leur donner le droit d'administrer, mets `omk_access_admin_groups ""`.
 
 Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Deux changements de groupe séparés de moins d'une seconde peuvent n'en montrer que le premier jusqu'au prochain chargement de personnage, à la reconnexion ou au redémarrage. Après `restart omk_access`, elle revient seule. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
 
