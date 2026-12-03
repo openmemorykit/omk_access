@@ -1,5 +1,6 @@
 import { RequestKind } from '../../shared'
 import type { AccessRadialEntry } from './access-radial'
+import type { AccessSession } from './access-session'
 import { AnswerOutcome, type ClientLog, type AccessServer } from './ports'
 
 export const RadialState = { Added: 'added', Refused: 'refused', NotAdmin: 'notAdmin', Unanswered: 'unanswered' } as const
@@ -8,10 +9,13 @@ export type RadialState = (typeof RadialState)[keyof typeof RadialState]
 export interface AdminStatusParts {
   readonly server: AccessServer
   readonly radial: Pick<AccessRadialEntry, 'add' | 'remove'>
+  readonly session: Pick<AccessSession, 'closeEverything'>
   readonly log: ClientLog
 }
 
 export class AdminStatus {
+  private lastState: RadialState = RadialState.Unanswered
+
   constructor(private readonly parts: AdminStatusParts) {}
 
   async start(): Promise<RadialState> {
@@ -23,11 +27,17 @@ export class AdminStatus {
       return RadialState.Unanswered
     }
     if (!answer.data.admin) return this.notAdmin()
-    return radial.add() ? RadialState.Added : RadialState.Refused
+    return this.remembered(radial.add() ? RadialState.Added : RadialState.Refused)
   }
 
   private notAdmin(): RadialState {
+    if (this.lastState === RadialState.Added) this.parts.session.closeEverything()
     this.parts.radial.remove()
-    return RadialState.NotAdmin
+    return this.remembered(RadialState.NotAdmin)
+  }
+
+  private remembered(state: RadialState): RadialState {
+    this.lastState = state
+    return state
   }
 }

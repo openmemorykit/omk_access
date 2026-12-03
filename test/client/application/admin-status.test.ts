@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { AdminStatus, RadialState } from '../../../src/client/application/admin-status'
+import { RequestKind } from '../../../src/shared'
+import { createFakeServer, FORBIDDEN, type FakeServer } from '../../support/fake-server'
+import { LEVELS } from '../../support/shared-fixtures'
+
+const SESSION_CLOSED = 'closeEverything'
+const ENTRY_ADDED = 'add'
+const ENTRY_REMOVED = 'remove'
+
+interface Fixture {
+  readonly server: FakeServer
+  readonly status: AdminStatus
+  readonly calls: string[]
+}
+
+function fixture(): Fixture {
+  const calls: string[] = []
+  const server = createFakeServer()
+  const status = new AdminStatus({
+    server,
+    radial: { add: () => { calls.push(ENTRY_ADDED); return true }, remove: () => { calls.push(ENTRY_REMOVED) } },
+    session: { closeEverything: () => { calls.push(SESSION_CLOSED) } },
+    log: { warn: () => undefined },
+  })
+  return { server, status, calls }
+}
+
+function answerAdmin(server: FakeServer, admin: boolean): void {
+  server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin, levels: admin ? LEVELS : [] })
+}
+
+describe('admin status: a player who stops being an administrator', () => {
+  it('closes the open screens once, before removing the entry, when the entry was added', async () => {
+    const { server, status, calls } = fixture()
+    answerAdmin(server, true)
+    expect(await status.start()).toBe(RadialState.Added)
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED])
+  })
+
+  it('closes nothing at the first start of a player who is not an administrator', async () => {
+    const { server, status, calls } = fixture()
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(calls).toEqual([ENTRY_REMOVED])
+  })
+
+  it('removes the entry, closing the screens, when the server answers forbidden to the status request', async () => {
+    const { server, status, calls } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    server.answer(RequestKind.AdminStatus, FORBIDDEN)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED])
+  })
+
+  it('closes the screens only once when the answer is not an administrator twice in a row', async () => {
+    const { server, status, calls } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    answerAdmin(server, false)
+    await status.start()
+    await status.start()
+    expect(calls.filter((call) => call === SESSION_CLOSED)).toHaveLength(1)
+  })
+})
