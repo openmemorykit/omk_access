@@ -1,3 +1,4 @@
+import { KVP_KEYS_MAX } from '@openmemorykit/core/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { COPY_NEEDED_ERROR, createMysqlAccessRepository, type MysqlAccessRepository } from '../../../../src/server/infrastructure/mysql-repository'
 import { RecordSql, SettingsSql, deleteRecordStatement, upsertRecordStatement, upsertSettingsStatement } from '../../../../src/server/infrastructure/mysql/mysql-statements'
@@ -172,6 +173,10 @@ describe('MySQL repository: writes', () => {
 })
 
 describe('MySQL repository: a full journal', () => {
+  it('leaves half of a KVP key search to journal keys left behind, so the journal is always read whole', () => {
+    expect(PENDING_WRITES_MAX * 2).toBe(KVP_KEYS_MAX)
+  })
+
   const openWithHeldWrites = async (): Promise<MysqlAccessRepository> => {
     sql.holdExecutes = true
     const opening = open()
