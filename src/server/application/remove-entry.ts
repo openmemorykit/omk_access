@@ -1,6 +1,6 @@
 import { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
-import { entryViewOf, isKept } from '../domain/player-record'
+import type { RecordView } from '../../shared/access-types'
+import { recordViewOf, isKept } from '../domain/player-record'
 import { fail, succeed, type Result } from '../domain/results'
 import type { AccessContext } from './access-memory'
 import { identifierToFind } from './identifier-input'
@@ -9,7 +9,7 @@ import { storeOrEraseRecord } from './storage-writes'
 
 export type RemoveEntryError = typeof EntryError.InvalidFormat | typeof EntryError.NotFound | typeof EntryError.Unavailable
 
-export function removeEntry(context: AccessContext, actor: Actor, rawIdentifier: string): Result<EntryView | null, RemoveEntryError> {
+export function removeEntry(context: AccessContext, actor: Actor, rawIdentifier: string): Result<RecordView | null, RemoveEntryError> {
   const identifier = identifierToFind(rawIdentifier)
   if (!identifier.ok) return identifier
   const state = context.memory.loaded()
@@ -19,5 +19,5 @@ export function removeEntry(context: AccessContext, actor: Actor, rawIdentifier:
   const record = { ...existing, allowed: false }
   if (!storeOrEraseRecord(context, state, record)) return fail(EntryError.Unavailable)
   context.ports.log.change(actor, { kind: ChangeKind.Removed, identifier: identifier.value })
-  return succeed(isKept(record) ? entryViewOf(record, context.ports.identity.connectedIdentifiers()) : null)
+  return succeed(isKept(record) ? recordViewOf(record, context.ports.identity.connectedIdentifiers()) : null)
 }

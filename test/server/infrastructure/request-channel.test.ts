@@ -182,6 +182,12 @@ describe('request channel: routes', () => {
     expect(access.callsOf('setPriority')[0]?.[3]).toBe('^ 2Sam ')
   })
 
+  it('answers unavailable to listPage when the access service says the state is unavailable', () => {
+    access.listPage = () => ({ ok: false, error: EntryError.Unavailable })
+    expect(ask(ADMIN_SOURCE, { kind: RequestKind.ListPage, page: 1 })).toEqual({ requestId: REQUEST_ID, outcome: Outcome.Rejected, error: EntryError.Unavailable })
+    expect(lines).toEqual([])
+  })
+
   it('answers unavailable and writes one line when the access service throws', () => {
     access.listPage = () => { throw new Error('^1state\nbroken') }
     expect(ask(ADMIN_SOURCE, { kind: RequestKind.ListPage, page: 1 })).toEqual({ requestId: REQUEST_ID, outcome: Outcome.Rejected, error: EntryError.Unavailable })

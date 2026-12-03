@@ -1,5 +1,5 @@
 import type { ValueOf } from '@openmemorykit/core/shared'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { ENTRY_LABEL_MAX_LENGTH } from '../../shared/limits'
 
 export interface PlayerRecord {
@@ -47,7 +47,7 @@ export function labelOrKept(record: PlayerRecord, label: string | undefined): st
   return label === undefined || label.length === 0 ? record.label : label
 }
 
-export function entryViewOf(record: PlayerRecord, online: ReadonlySet<string>): EntryView {
+export function recordViewOf(record: PlayerRecord, online: ReadonlySet<string>): RecordView {
   return {
     identifier: record.identifier,
     label: record.label,

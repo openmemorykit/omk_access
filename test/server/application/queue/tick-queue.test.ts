@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ADMITTING_HOLD_MS, QUEUE_UPDATE_MS } from '../../../../src/shared'
 import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
-import { createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 
@@ -16,9 +16,9 @@ describe('ticker', () => {
     serverFull(harness)
     const { deferral } = joinAs(harness, 1)
     harness.ticker.fire()
-    expect(deferral.updates()).toHaveLength(2)
+    expect(deferral.shows()).toHaveLength(2)
     harness.service.onTick()
-    expect(deferral.updates()).toHaveLength(3)
+    expect(deferral.shows()).toHaveLength(3)
   })
 
   it('does nothing while the queue is switched off', () => {
@@ -72,22 +72,33 @@ describe('departed sources (D23)', () => {
     harness.capacity.departed.add(2)
     harness.ticker.fire()
     expect(gone.deferral.calls).toHaveLength(1)
-    expect(decodeText(last.deferral.updates()[1]?.text).params).toMatchObject({ position: 2, total: 2 })
+    expect(decodeText(last.deferral.shows()[1]?.text).params).toMatchObject({ position: 2, total: 2 })
     expect(harness.service.view(1).waiting.map((entry) => entry.playerName)).toEqual(['Player1', 'Player3'])
   })
 
-  it('takes out a player whose update throws and still updates the others', () => {
+  it('refuses as unavailable a player whose show throws, once, and still shows the others', () => {
     const first = joinAs(harness, 1)
     const broken = joinAs(harness, 2)
     const last = joinAs(harness, 3)
-    broken.deferral.failing = true
+    broken.deferral.failingShows = true
     harness.ticker.fire()
-    expect(first.deferral.updates()).toHaveLength(2)
-    expect(last.deferral.updates()).toHaveLength(2)
     harness.ticker.fire()
-    expect(broken.deferral.calls).toHaveLength(2)
-    expect(decodeText(last.deferral.updates()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
+    expect(broken.deferral.dones()).toEqual([{ kind: DeferralCallKind.Done, text: 'refusal:unavailable', argumentCount: 1 }])
+    expect(broken.deferral.shows()).toHaveLength(2)
+    expect(first.deferral.shows()).toHaveLength(3)
+    expect(decodeText(last.deferral.shows()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
   })
+
+  it('gives back the place of an admitted player whose done throws', () => {
+    serverFull(harness)
+    const failing = joinAs(harness, 1)
+    failing.deferral.failing = true
+    harness.capacity.presentPlayersValue = 0
+    harness.ticker.fire()
+    expect(failing.deferral.dones()).toHaveLength(1)
+    expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 0 })
+  })
+
 })
 
 describe('capacity', () => {
@@ -109,20 +120,20 @@ describe('capacity', () => {
 })
 
 describe('positions and wait', () => {
-  it('numbers three players 1 to 3 of 3, one update each per tick, and renumbers after an admission', () => {
+  it('numbers three players 1 to 3 of 3, one show each per tick, and renumbers after an admission', () => {
     serverFull(harness)
     const players = [1, 2, 3].map((source) => joinAs(harness, source))
     harness.clock.advance(QUEUE_UPDATE_MS)
     harness.ticker.fire()
-    expect(players.map(({ deferral }) => deferral.updates()).map((updates) => updates.length)).toEqual([2, 2, 2])
-    expect(players.map(({ deferral }) => decodeText(deferral.updates()[1]?.text).params)).toEqual([
+    expect(players.map(({ deferral }) => deferral.shows()).map((shows) => shows.length)).toEqual([2, 2, 2])
+    expect(players.map(({ deferral }) => decodeText(deferral.shows()[1]?.text).params)).toEqual([
       { position: 1, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
       { position: 2, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
       { position: 3, total: 3, level: '', waitedMs: QUEUE_UPDATE_MS, extra: '' },
     ])
     harness.capacity.maxClientsValue = 2
     harness.ticker.fire()
-    expect(decodeText(players[2]?.deferral.updates()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
+    expect(decodeText(players[2]?.deferral.shows()[2]?.text).params).toMatchObject({ position: 2, total: 2 })
   })
 
   it('sends the queue.position key with the level, the wait and the extra message', () => {
@@ -132,7 +143,7 @@ describe('positions and wait', () => {
     harness.config.extra = 'discord.gg/example'
     harness.clock.advance(260_000)
     harness.ticker.fire()
-    expect(decodeText(vip.deferral.updates()[1]?.text)).toEqual({
+    expect(decodeText(vip.deferral.shows()[1]?.text)).toEqual({
       key: 'queue.position',
       params: { position: 3, total: 12, level: 'vip', waitedMs: 260_000, extra: 'discord.gg/example' },
     })
@@ -234,7 +245,7 @@ describe('priorities read again at each tick (D26)', () => {
     harness.ticker.fire()
     expect(playersInOrder()).toEqual(['Player2', 'Player1'])
     expect(waitingNames()).toEqual(['vip', null])
-    expect(decodeText(second.deferral.updates()[1]?.text).params).toMatchObject({ position: 1, total: 2, level: 'vip' })
+    expect(decodeText(second.deferral.shows()[1]?.text).params).toMatchObject({ position: 1, total: 2, level: 'vip' })
   })
 
   it('moves a player back when the level is taken away', () => {
@@ -264,7 +275,7 @@ describe('priorities read again at each tick (D26)', () => {
     harness.ticker.fire()
     expect(playersInOrder()).toEqual(['Player3', 'Player1', 'Player2'])
     expect(waitingNames()).toEqual(['staff', 'vip', null])
-    expect(decodeText(third.deferral.updates()[1]?.text).params).toMatchObject({ position: 1, level: 'staff' })
+    expect(decodeText(third.deferral.shows()[1]?.text).params).toMatchObject({ position: 1, level: 'staff' })
   })
 
   it('keeps the arrival time and the return mark when the level changes', () => {

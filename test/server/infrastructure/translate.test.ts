@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import english from '../../../locales/en.json'
 import french from '../../../locales/fr.json'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 import { UNAVAILABLE_FALLBACK, createRefusalText, createTranslate, formatDuration, ordinal } from '../../../src/server/infrastructure/translate'
 import { LICENSE_IDENTIFIER } from '../../support/fake-ports'
 import type { MessageKey } from '../../../src/shared'
@@ -70,8 +70,10 @@ describe('queue.position (I5, I9)', () => {
     expect(translateEnglish('queue.position', { ...position, extra: 'Join our chat.' }).endsWith('Wait: 4 min 20 s. Join our chat.')).toBe(true)
   })
 
-  it('does not break on missing parameters', () => {
-    expect(() => translateEnglish('queue.position')).not.toThrow()
+  it('renders missing numbers of queue.position as 0, never as NaN', () => {
+    const text = translateEnglish('queue.position')
+    expect(text).not.toContain('NaN')
+    expect(text).toContain('0 s')
   })
 })
 
@@ -84,6 +86,40 @@ describe('queue texts', () => {
   it('renders queue.replaced', () => {
     expect(translateFrench('queue.replaced')).toBe('Ta place a été reprise par une nouvelle connexion avec le même identifiant.')
     expect(translateEnglish('queue.replaced')).toBe('Your place was taken by a new connection with the same identifier.')
+  })
+})
+
+describe('queue card texts (task 11)', () => {
+  it('writes the rank as an ordinal, like queue.position', () => {
+    expect(translateFrench('queue.cardRank', { position: 3 })).toBe('3e')
+    expect(translateFrench('queue.cardRank', { position: 1 })).toBe('1er')
+    expect(translateEnglish('queue.cardRank', { position: 3 })).toBe('3rd')
+    expect(translateEnglish('queue.cardRank', { position: 11 })).toBe('11th')
+  })
+
+  it('writes the wait as a duration, like queue.position', () => {
+    expect(translateFrench('queue.cardWaited', { waitedMs: 260_000 })).toBe('4 min 20 s')
+    expect(translateEnglish('queue.cardWaited', { waitedMs: 45_000 })).toBe('45 s')
+  })
+
+  it('renders missing numbers of the card as 0, never as NaN', () => {
+    expect(translateEnglish('queue.cardRank')).toBe('0th')
+    expect(translateEnglish('queue.cardWaited')).toBe('0 s')
+  })
+
+  it('writes the total after its word', () => {
+    expect(translateFrench('queue.cardOfTotal', { total: 12 })).toBe('sur 12')
+    expect(translateEnglish('queue.cardOfTotal', { total: 12 })).toBe('of 12')
+  })
+
+  it.each([
+    ['queue.cardTitle', "File d'attente", 'Queue'],
+    ['queue.cardLevelLabel', 'Priorité', 'Priority'],
+    ['queue.cardWaitedLabel', 'Attente', 'Waited'],
+    ['queue.cardLinkDefault', 'Ouvrir le lien', 'Open the link'],
+  ] as const)('translates the label %s in French and in English', (key, frenchText, englishText) => {
+    expect(translateFrench(key)).toBe(frenchText)
+    expect(translateEnglish(key)).toBe(englishText)
   })
 })
 

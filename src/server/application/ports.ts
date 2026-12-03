@@ -4,6 +4,7 @@ import type { PriorityLevel } from '../../shared/access-types'
 import type { MessageKey } from '../../shared/message-key'
 import type { AdmissionDecision } from '../domain/admission-decision'
 import type { AccessSettings, PlayerRecord } from '../domain/player-record'
+import type { Result } from '../../shared/result'
 
 export interface Clock {
   now(): number
@@ -70,8 +71,17 @@ export type EntryChange =
 export interface AccessLog {
   decision(decision: AdmissionDecision, playerName: string): void
   repeatedRefusals(shownIdentifier: string | null, count: number): void
+  repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
+  storageWait(): void
+  storageRetry(error: unknown, delayMs: number): void
+  storageSlow(): void
+  storageCopyNeeded(): void
+  storagePendingAtStop(count: number): void
+  storageFrozen(): void
+  storageKeysMaybeCut(prefix: string): void
+  adminStatusSignalFailed(error: unknown): void
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const
@@ -79,13 +89,13 @@ export type StorageStatus = ValueOf<typeof StorageStatus>
 
 export interface StatusView {
   readonly whitelistEnabled: boolean
-  readonly queueEnabled: boolean
   readonly total: number
   readonly prioritized: number
   readonly acceptedKinds: readonly AcceptedKind[]
   readonly levels: readonly PriorityLevel[]
   readonly storage: StorageStatus
   readonly lastDecisions: readonly AdmissionDecision[]
+  readonly pendingWrites: number
 }
 
 export interface AccessPorts {
@@ -96,4 +106,49 @@ export interface AccessPorts {
   readonly queueSwitch: QueueSwitch
   readonly log: AccessLog
   readonly clock: Clock
+  readonly writeBacklog: WriteBacklog
+  readonly groupLevels: ConnectingGroupLevels
+}
+
+export type SqlValue = string | number | boolean | null
+
+export interface SqlStatement {
+  readonly sql: string
+  readonly parameters: readonly SqlValue[]
+}
+
+export interface SqlClient {
+  ready(): boolean
+  query(statement: SqlStatement): Promise<readonly Record<string, unknown>[]>
+  execute(statement: SqlStatement): Promise<number>
+  transaction(statements: readonly SqlStatement[]): Promise<boolean>
+}
+
+export type SqlLateOutcome = Result<unknown, unknown>
+
+const SQL_CALL_TIMEOUT_MESSAGE = 'the database call timed out, its outcome is not known yet'
+
+export class SqlCallTimeout extends Error {
+  override readonly name = 'SqlCallTimeout'
+
+  constructor(readonly lateOutcome: Promise<SqlLateOutcome>) {
+    super(SQL_CALL_TIMEOUT_MESSAGE)
+  }
+}
+
+export interface WriteBacklog {
+  pendingWrites(): number
+}
+
+export interface Timer {
+  after(milliseconds: number, task: () => void): () => void
+}
+
+export interface FrameworkBridge {
+  groupOf(source: number): string | null
+  groupOfConnecting(identifiers: readonly string[]): Promise<string | null>
+}
+
+export interface ConnectingGroupLevels {
+  keepLevelWhileQueued(source: number): string | null
 }

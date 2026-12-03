@@ -26,8 +26,18 @@ const DOCKER_RELEASE = `${DOCKER_PREFIX} 'npx -y npm@11.21.3 ci && npm run relea
 const readme = readSource('README.md')
 const frenchStart = readme.indexOf(`\n${FRENCH_TITLE}\n`)
 const parts = [
-  { name: 'English part', text: readme.slice(0, frenchStart) },
-  { name: 'French part', text: readme.slice(frenchStart) },
+  {
+    name: 'English part',
+    text: readme.slice(0, frenchStart),
+    levelsSentence: `up to ${PRIORITY_LEVELS_MAX} levels`,
+    weightsSentence: `a weight from ${PRIORITY_WEIGHT_MIN} to ${PRIORITY_WEIGHT_MAX}`,
+  },
+  {
+    name: 'French part',
+    text: readme.slice(frenchStart),
+    levelsSentence: `jusqu'à ${PRIORITY_LEVELS_MAX} niveaux`,
+    weightsSentence: `un poids de ${PRIORITY_WEIGHT_MIN} à ${PRIORITY_WEIGHT_MAX}`,
+  },
 ]
 const version = (JSON.parse(readSource('package.json')) as { version: string }).version
 
@@ -79,7 +89,12 @@ describe('the names taken from the code', () => {
   })
 })
 
-describe.each(parts)('$name', ({ text }) => {
+describe.each(parts)('$name', ({ text, levelsSentence, weightsSentence }) => {
+  it('states the levels and weights bounds in their sentence, not as a lone digit (t15 M6)', () => {
+    expect(text).toContain(levelsSentence)
+    expect(text).toContain(weightsSentence)
+  })
+
   it.each(names)('names %s', (name) => {
     expect(text).toContain(name)
   })
@@ -93,6 +108,18 @@ describe.each(parts)('$name', ({ text }) => {
     expect(text).toContain(DOCKER_RELEASE)
   })
 
+  it('starts oxmysql, then es_extended, before omk_access in the server.cfg example (task 13)', () => {
+    const startOrder = codeBlocksOf(text).map((block) => block.split('\n').filter((line) => line.startsWith('ensure ')))
+    const installation = startOrder.find((lines) => lines.includes('ensure omk_access') && lines.includes('ensure es_extended'))
+    expect(installation).toEqual(['ensure oxmysql', 'ensure es_extended', 'ensure omk_access', 'ensure omk_ui'])
+  })
+
+  it('says that < and > are not escaped, and no longer promises that only the button opens a link (t11 M1)', () => {
+    expect(text).toMatch(/`<` (?:and|et) `>`/)
+    expect(text).not.toContain('Only the button opens a link')
+    expect(text).not.toContain('Seul le bouton ouvre un lien')
+  })
+
   it('gives the version of package.json', () => {
     expect(text).toContain(version)
   })
@@ -100,8 +127,6 @@ describe.each(parts)('$name', ({ text }) => {
   it.each([
     ['the size of the queue', QUEUE_MAX],
     ['the highest value of queue places', QUEUE_SLOTS_MAX],
-    ['the highest number of priority levels', PRIORITY_LEVELS_MAX],
-    ['the lowest weight', PRIORITY_WEIGHT_MIN],
     ['the highest weight', PRIORITY_WEIGHT_MAX],
     ['the number of records', MAX_RECORDS],
     ['the length of a label', ENTRY_LABEL_MAX_LENGTH],

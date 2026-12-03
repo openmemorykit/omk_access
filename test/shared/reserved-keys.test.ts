@@ -32,3 +32,12 @@ describe('refusingReservedKeys', () => {
     expect(accepts({ a: { b: { c: { d: { last: { deeper: {} } } } } } })).toBe(false)
   })
 })
+
+describe('refusingReservedKeys: objects that are not plain (t1 Nit 14)', () => {
+  it('refuses an object whose prototype was replaced, at the root or inside', () => {
+    const replaced: unknown = Object.assign(Object.create({ inherited: true }) as object, { name: 'vip' })
+    expect(accepts(replaced)).toBe(false)
+    expect(accepts({ list: [replaced] })).toBe(false)
+    expect(accepts(Object.assign(Object.create(null) as object, { name: 'vip' }))).toBe(true)
+  })
+})

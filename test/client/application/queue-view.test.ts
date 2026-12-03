@@ -72,6 +72,15 @@ describe('the queue view', () => {
     expect((lastPanel(ui, 'updatePanel') as MenuPanel).items[0]).toMatchObject({ value: true })
   })
 
+  it('closes everything on a forbidden toggle, and sends no update to the closed queue', async () => {
+    const { ui, server } = await openQueue()
+    server.answer(RequestKind.SetQueueEnabled, FORBIDDEN)
+    ui.change(QueuePanel.List, QueueItem.Enabled, false)
+    await settle()
+    expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([QueuePanel.List])
+    expect(ui.callsNamed('updatePanel')).toEqual([])
+  })
+
   it('ignores a change that is not the toggle', async () => {
     const { ui, server } = await openQueue()
     ui.change(QueuePanel.List, QueueItem.Refresh, true)

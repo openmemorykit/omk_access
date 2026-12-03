@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { acceptedIdentifiersOf, firstAcceptedIdentifier, normalizeIdentifier } from '../../../src/server/domain/identifier-format'
+import { EVERY_KIND, acceptedIdentifiersOf, firstAcceptedIdentifier, isOfAcceptedKind, normalizeIdentifier } from '../../../src/server/domain/identifier-format'
 import { AcceptedKind, EntryError } from '../../../src/shared'
 
-const ALL_KINDS = Object.values(AcceptedKind)
 const LICENSE_VALUE = 'ab12'.repeat(10)
 const DISCORD_VALUE = '123456789012345678'
 const STEAM_VALUE = '110000112345678'
 
-function accepted(raw: string, kinds: readonly AcceptedKind[] = ALL_KINDS): string {
+function accepted(raw: string, kinds: readonly AcceptedKind[] = EVERY_KIND): string {
   const result = normalizeIdentifier(raw, kinds)
   if (!result.ok) throw new Error(`refused: ${result.error}`)
   return result.value
 }
 
-function refusal(raw: string, kinds: readonly AcceptedKind[] = ALL_KINDS): string {
+function refusal(raw: string, kinds: readonly AcceptedKind[] = EVERY_KIND): string {
   const result = normalizeIdentifier(raw, kinds)
   if (result.ok) throw new Error(`accepted: ${result.value}`)
   return result.error
@@ -85,5 +84,15 @@ describe('accepted identifiers of a player', () => {
     const normalized = [`discord:${DISCORD_VALUE}`, `license:${LICENSE_VALUE}`]
     expect(firstAcceptedIdentifier(normalized, [AcceptedKind.Steam, AcceptedKind.License, AcceptedKind.Discord])).toBe(`license:${LICENSE_VALUE}`)
     expect(firstAcceptedIdentifier(normalized, [AcceptedKind.Steam])).toBeNull()
+  })
+})
+
+const LICENSE = `license:${LICENSE_VALUE}`
+
+describe('isOfAcceptedKind', () => {
+  it('reads the kind of a normalized identifier against the accepted kinds, without normalizing it again', () => {
+    expect(isOfAcceptedKind(LICENSE, [AcceptedKind.License])).toBe(true)
+    expect(isOfAcceptedKind(LICENSE, [AcceptedKind.Discord, AcceptedKind.Steam])).toBe(false)
+    expect(EVERY_KIND).toEqual(Object.values(AcceptedKind))
   })
 })

@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { waitingEntry } from '../../../../src/server/application/queue/join-queue'
 import { QueueJoinKind } from '../../../../src/server/domain/queue/join'
 import { EMPTY_QUEUE_STATE } from '../../../../src/server/domain/queue/queue-state'
+import { LINE_WINDOW_MS } from '../../../../src/server/domain/repeated-lines'
 import { QUEUE_MAX } from '../../../../src/shared'
 import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
 import {
-  FakeDeferral, aWaitingPlayer, createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness,
+  DeferralCallKind, FakeDeferral, aWaitingPlayer, createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness,
 } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
@@ -19,16 +20,24 @@ describe('join: direct entry', () => {
   it('enters an empty queue with a free place: done without text, place held', () => {
     const { deferral, result } = joinAs(harness, 7)
     expect(result).toEqual({ kind: QueueJoinKind.Enter })
-    expect(deferral.calls).toEqual([{ kind: 'done', text: undefined, argumentCount: 0 }])
+    expect(deferral.calls).toEqual([{ kind: DeferralCallKind.Done, text: undefined, argumentCount: 0 }])
     expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 1, occupied: 1 })
   })
 
-  it('waits first of one in an empty queue when the server is full: update, no done', () => {
+  it('does not throw, and gives back the place, when the done of a direct entry throws (M8)', () => {
+    const deferral = new FakeDeferral()
+    deferral.failing = true
+    expect(harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)).toEqual({ kind: QueueJoinKind.Enter })
+    expect(deferral.dones()).toHaveLength(1)
+    expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 0, occupied: 0 })
+  })
+
+  it('waits first of one in an empty queue when the server is full: show, no done', () => {
     serverFull(harness)
     const { deferral, result } = joinAs(harness, 7)
     expect(result).toEqual({ kind: QueueJoinKind.Wait, position: 1, total: 1 })
     expect(deferral.dones()).toEqual([])
-    expect(deferral.updates().map((call) => decodeText(call.text))).toEqual([
+    expect(deferral.shows().map((call) => decodeText(call.text))).toEqual([
       { key: 'queue.position', params: { position: 1, total: 1, level: '', waitedMs: 0, extra: '' } },
     ])
   })
@@ -43,14 +52,6 @@ describe('join: direct entry', () => {
     expect(first.deferral.dones()).toHaveLength(1)
     expect(second.deferral.dones()).toHaveLength(1)
     expect(harness.recheck.checked).toEqual([1, 2])
-  })
-
-  it('does not throw when the deferral of a direct entry fails, and keeps the place held', () => {
-    const deferral = new FakeDeferral()
-    deferral.failing = true
-    expect(harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)).toEqual({ kind: QueueJoinKind.Enter })
-    expect(deferral.dones()).toHaveLength(1)
-    expect(harness.service.status().admitting).toBe(1)
   })
 })
 
@@ -100,7 +101,7 @@ describe('join: one place per source and per identifier (I4)', () => {
     expect(old.deferral.dones().map((call) => decodeText(call.text).key)).toEqual(['queue.replaced'])
     harness.ticker.fire()
     expect(old.deferral.calls).toHaveLength(2)
-    expect(replacing.deferral.updates()).toHaveLength(2)
+    expect(replacing.deferral.shows()).toHaveLength(2)
     expect(harness.log.lines).toContainEqual(['replaced', 'Alex'])
     expect(harness.service.status().waiting).toBe(3)
   })
@@ -112,7 +113,7 @@ describe('join: one place per source and per identifier (I4)', () => {
     expect(replacing.result).toEqual({ kind: QueueJoinKind.Wait, position: 1, total: 1 })
     expect(old.deferral.dones()).toHaveLength(1)
     harness.ticker.fire()
-    expect(replacing.deferral.updates()).toHaveLength(2)
+    expect(replacing.deferral.shows()).toHaveLength(2)
   })
 
   it('keeps two entries for two sources without an identifier', () => {
@@ -127,20 +128,49 @@ describe('join: size', () => {
     for (let source = 1; source <= QUEUE_MAX; source += 1) joinAs(harness, source)
     const late = joinAs(harness, 999, { playerName: 'Late' })
     expect(late.result).toEqual({ kind: QueueJoinKind.Full })
-    expect(late.deferral.calls.map((call) => [call.kind, decodeText(call.text).key])).toEqual([['done', 'queue.full']])
+    expect(late.deferral.calls.map((call) => [call.kind, decodeText(call.text).key])).toEqual([[DeferralCallKind.Done, 'queue.full']])
     expect(harness.log.lines).toContainEqual(['full', 'Late'])
   })
 })
 
-describe('join: a failing update', () => {
-  it('takes the player out of the queue when its first update throws, without a done', () => {
+describe('join: a failing show', () => {
+  it('takes the player out of the queue, then throws, when its first show throws', () => {
     serverFull(harness)
     const deferral = new FakeDeferral()
-    deferral.failing = true
-    harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)
+    deferral.failingShows = true
+    expect(() => harness.service.join(7, { identifier: null, playerName: 'Alex', priorities: [] }, deferral)).toThrow('show refused')
     harness.ticker.fire()
     expect(deferral.calls).toHaveLength(1)
     expect(harness.service.status().waiting).toBe(0)
+  })
+})
+
+describe('join: a text that throws (risk 3)', () => {
+  it.each(['queue.replaced', 'queue.position'] as const)('throws on %s before the state changes, and leaves the old deferral waiting', (key) => {
+    serverFull(harness)
+    const old = joinAs(harness, 2, { identifier: LICENSE_IDENTIFIER })
+    harness.failingTexts.add(key)
+    expect(() => joinAs(harness, 9, { identifier: LICENSE_IDENTIFIER })).toThrow(`text ${key} missing`)
+    expect(harness.service.view(1).waiting.map((entry) => entry.playerName)).toEqual(['Player2'])
+    expect(old.deferral.dones()).toEqual([])
+    harness.failingTexts.clear()
+    harness.ticker.fire()
+    expect(old.deferral.shows()).toHaveLength(2)
+  })
+})
+
+const FULL_LINE_KINDS: ReadonlySet<unknown> = new Set(['full', 'repeatedFull'])
+
+describe('join: lines of a full queue (M12)', () => {
+  it('writes one full line a minute, then the count of the others at the next tick', () => {
+    serverFull(harness)
+    for (let source = 1; source <= QUEUE_MAX; source += 1) joinAs(harness, source)
+    joinAs(harness, 901, { playerName: 'Late1' })
+    joinAs(harness, 902, { playerName: 'Late2' })
+    joinAs(harness, 903, { playerName: 'Late3' })
+    harness.clock.advance(LINE_WINDOW_MS)
+    harness.ticker.fire()
+    expect(harness.log.lines.filter(([kind]) => FULL_LINE_KINDS.has(kind))).toEqual([['full', 'Late1'], ['repeatedFull', 2]])
   })
 })
 
@@ -150,7 +180,7 @@ describe('join: queue switched off', () => {
     serverFull(off)
     const { deferral, result } = joinAs(off, 7)
     expect(result).toEqual({ kind: QueueJoinKind.Enter })
-    expect(deferral.calls).toEqual([{ kind: 'done', text: undefined, argumentCount: 0 }])
+    expect(deferral.calls).toEqual([{ kind: DeferralCallKind.Done, text: undefined, argumentCount: 0 }])
     expect(off.service.status()).toMatchObject({ enabled: false, waiting: 0, admitting: 0 })
   })
 

@@ -1,29 +1,24 @@
 import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
+import { KVP_KEYS_MAX, createOperationLimiter, printable } from '@openmemorykit/core/shared'
+import type { Clock } from '../application/ports'
+import { MYSQL_START_WAIT_MS } from './open-repository'
+import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
 import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
-import { printableText } from './safe-printable'
+import { errorText } from './error-text'
+import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { formatDuration } from './translate'
+import type { FrameworkLookupLog } from './esx-bridge'
+import type { FrameworkWarnings } from './framework-config'
 
-export type Print = (line: string) => void
-
-const LINE_MAX_LENGTH = 400
-const SPACE_RUNS = / {2,}/g
-const VALUE_MAX_LENGTH = 100
-
-export type Values = Readonly<Record<string, string | number>>
-
-export function createLineWriter(print: Print, translate: Translate): (key: MessageKey, values?: Values) => void {
-  return (key, values = {}) => {
-    const neutral = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? printableText(value, VALUE_MAX_LENGTH) : value]))
-    print(printableText(translate(key, neutral), LINE_MAX_LENGTH).replace(SPACE_RUNS, ' ').trim())
-  }
-}
+const STORAGE_FAILURE_MAX_LENGTH = 200
+const ADMIN_STATUS_SIGNAL_OPERATION = 'adminStatusSignal'
 
 function actorText(translate: Translate, actor: Actor): string {
   if (actor.kind === ActorKind.Console) return translate('log.actor.console')
-  return translate('log.actor.player', { name: printableText(actor.name, VALUE_MAX_LENGTH), source: actor.source })
+  return translate('log.actor.player', { name: printable(actor.name, VALUE_MAX_LENGTH), source: actor.source })
 }
 
 function switchKey(enabled: boolean, on: MessageKey, off: MessageKey): MessageKey {
@@ -65,11 +60,13 @@ function decisionLine(decision: AdmissionDecision, player: string, noIdentifier:
 }
 
 function describeFailure(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : errorText(error)
 }
 
-export function createAccessLog(print: Print, translate: Translate): AccessLog {
+export function createAccessLog(print: Print, translate: Translate, clock: Clock): AccessLog {
   const write = createLineWriter(print, translate)
+  const writeStorageFailure = createLineWriter(print, translate, STORAGE_FAILURE_MAX_LENGTH)
+  const allowsSignalLine = createOperationLimiter(clock)
   return {
     decision(decision, playerName) {
       const [key, values] = decisionLine(decision, playerName, translate('log.identifier.none'))
@@ -78,13 +75,20 @@ export function createAccessLog(print: Print, translate: Translate): AccessLog {
     repeatedRefusals(shownIdentifier, count) {
       write('log.repeatedRefusals', { identifier: shownIdentifier ?? translate('log.identifier.none'), count })
     },
+    repeatedUnavailable(count) {
+      write('log.repeatedUnavailable', { count })
+    },
     change(actor, change) {
       const [key, values] = changeLine(change, actorText(translate, actor))
       write(key, values)
     },
     storageFailure(error) {
-      write('log.storageFailure', { error: describeFailure(error) })
+      writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
     },
+    adminStatusSignalFailed(error) {
+      if (allowsSignalLine(ADMIN_STATUS_SIGNAL_OPERATION)) write('log.adminStatusSignalFailed', { error: describeFailure(error) })
+    },
+    ...createStorageLines(print, translate, clock),
   }
 }
 
@@ -98,6 +102,7 @@ export function createQueueLog(print: Print, translate: Translate): QueueLog {
       write('log.queue.admitted', { player: playerName, wait: formatDuration(translate, waitedMs) })
     },
     full: (playerName) => { write('log.queue.full', { player: playerName }) },
+    repeatedFull: (count) => { write('log.queue.fullRepeated', { count }) },
     restarted: (count) => { write('log.queue.restarted', { count }) },
     replaced: (playerName) => { write('log.queue.replaced', { player: playerName }) },
     refusedAtAdmission: (playerName) => { write('log.queue.refusedAtAdmission', { player: playerName }) },
@@ -110,5 +115,49 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
     kindRejected: (kind) => { write('log.config.kindRejected', { kind }) },
+    unknownStorageKind: (raw) => { write('storage.unknownKind', { value: raw }) },
+    invalidLink: (raw) => { write('queue.invalidLink', { value: raw }) },
+  }
+}
+
+type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen' | 'storageKeysMaybeCut'>
+
+const MILLISECONDS_PER_SECOND = 1000
+const WRITE_RETRY_OPERATION = 'storage.writeRetry'
+
+function seconds(milliseconds: number): number {
+  return Math.ceil(milliseconds / MILLISECONDS_PER_SECOND)
+}
+
+function createStorageLines(print: Print, translate: Translate, clock: Clock): StorageLines {
+  const write = createLineWriter(print, translate)
+  const shouldPrint = createOperationLimiter(clock)
+  return {
+    storageWait: () => { write('storage.waitingDatabase', { seconds: seconds(MYSQL_START_WAIT_MS) }) },
+    storageRetry(error, delayMs) {
+      if (shouldPrint(WRITE_RETRY_OPERATION)) write('storage.writeRetry', { seconds: seconds(delayMs), error: describeFailure(error) })
+    },
+    storageSlow: () => { write('storage.writeSlow', { seconds: seconds(MYSQL_CALL_TIMEOUT_MS) }) },
+    storageCopyNeeded: () => { write('storage.copyNeeded') },
+    storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
+    storageFrozen: () => { write('storage.frozenAfterCopy') },
+    storageKeysMaybeCut: (prefix) => { write('storage.keysMaybeCut', { prefix, max: KVP_KEYS_MAX }) },
+  }
+}
+
+const FRAMEWORK_LOOKUP_OPERATION = 'frameworkLookup'
+
+export function createFrameworkLog(print: Print, translate: Translate, clock: Clock): FrameworkWarnings & FrameworkLookupLog {
+  const write = createLineWriter(print, translate)
+  const allowsLookupLine = createOperationLimiter(clock)
+  return {
+    unknownFramework: (raw) => { write('framework.unknown', { value: raw }) },
+    invalidGroup: (convar, entry) => { write('framework.invalidGroup', { convar, entry }) },
+    unknownLevel: (pair) => { write('framework.unknownLevel', { pair }) },
+    invalidIdentifierForm: (raw) => { write('framework.invalidIdentifierForm', { value: raw }) },
+    invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
+    lookupFailed(error) {
+      if (allowsLookupLine(FRAMEWORK_LOOKUP_OPERATION)) write('framework.lookupFailed', { error: describeFailure(error) })
+    },
   }
 }

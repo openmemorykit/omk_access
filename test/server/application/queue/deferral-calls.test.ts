@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callDeferral, finishDeferral } from '../../../../src/server/application/queue/deferral-calls'
-import { FakeDeferral } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, FakeDeferral } from '../../../support/fake-queue-ports'
 
 describe('deferral calls', () => {
   it('reports whether the call went through', () => {
@@ -13,8 +13,8 @@ describe('deferral calls', () => {
     const refused = new FakeDeferral()
     finishDeferral(entering)
     finishDeferral(refused, 'refusal')
-    expect(entering.calls).toEqual([{ kind: 'done', text: undefined, argumentCount: 0 }])
-    expect(refused.calls).toEqual([{ kind: 'done', text: 'refusal', argumentCount: 1 }])
+    expect(entering.calls).toEqual([{ kind: DeferralCallKind.Done, text: undefined, argumentCount: 0 }])
+    expect(refused.calls).toEqual([{ kind: DeferralCallKind.Done, text: 'refusal', argumentCount: 1 }])
   })
 
   it('does nothing without a held deferral and swallows a throwing done', () => {

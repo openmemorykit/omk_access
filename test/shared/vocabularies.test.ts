@@ -1,4 +1,5 @@
 import { IDENTIFIER_PATTERN } from '@openmemorykit/ui/contract'
+import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 import {
   ACCESS_EVENT_SCHEMAS,
@@ -16,6 +17,8 @@ import {
   QUEUE_PAGE_MAX,
   QueueItem,
   QueuePanel,
+  RecordItem,
+  RecordPanel,
   RequestKind,
   WhitelistField,
   WhitelistItem,
@@ -33,6 +36,8 @@ const IDENTIFIER_TABLES = {
   PriorityField,
   QueuePanel,
   QueueItem,
+  RecordPanel,
+  RecordItem,
 }
 
 describe('contract identifiers', () => {
@@ -51,8 +56,8 @@ describe('contract identifiers', () => {
     expect(AccessRadial).toEqual({ Main: 'access.main', Whitelist: 'access.whitelist', Priorities: 'access.priorities', Queue: 'access.queue' })
     expect(PriorityPanel.Add).toBe('priority.add')
     expect(PriorityField).toEqual({ Identifier: 'priority.identifier', Label: 'priority.label', Level: 'priority.new-level' })
-    expect(WhitelistPanel.Entry).toBe('whitelist.entry')
-    expect(WhitelistItem.Remove).toBe('whitelist.remove')
+    expect(RecordPanel).toEqual({ Main: 'record.main' })
+    expect(RecordItem).toEqual({ Allowed: 'record.allowed', Level: 'record.level', UnknownLevel: 'record.unknown-level', AddedAt: 'record.added-at', Remove: 'record.remove' })
     expect(QueueItem.Refresh).toBe('queue.refresh')
   })
 })
@@ -64,9 +69,15 @@ describe('vocabularies', () => {
     expect(Object.values(Outcome)).toEqual(['done', 'rejected', 'forbidden', 'throttled'])
   })
 
-  it('names the two events and routes them to their schema', () => {
-    expect(AccessEvent).toEqual({ Request: 'omk_access:request', Response: 'omk_access:response' })
+  it('names the three events and routes them to their schema', () => {
+    expect(AccessEvent).toEqual({ Request: 'omk_access:request', Response: 'omk_access:response', AdminStatusStale: 'omk_access:adminStatusStale' })
     expect(Object.keys(ACCESS_EVENT_SCHEMAS)).toEqual(Object.values(AccessEvent))
+  })
+
+  it('carries no payload with the admin status signal: null only (D1)', () => {
+    const schema = ACCESS_EVENT_SCHEMAS[AccessEvent.AdminStatusStale]
+    expect(v.safeParse(schema, null).success).toBe(true)
+    expect([undefined, {}, [], { admin: true }, 'admin'].map((payload) => v.safeParse(schema, payload).success)).toEqual([false, false, false, false, false])
   })
 
   it('accepts license, discord and steam, and defaults to license', () => {

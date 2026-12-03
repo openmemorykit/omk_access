@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import { UNREADABLE_ERROR } from '../../../src/server/infrastructure/error-text'
 import { ActorKind, ChangeKind, type Actor } from '../../../src/server/application/ports'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { Locale } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
 import { createAccessLog, createConfigWarnings, createQueueLog } from '../../../src/server/infrastructure/console-log'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
-import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../../support/fake-ports'
+import { LICENSE_IDENTIFIER, ManualClock, OTHER_LICENSE } from '../../support/fake-ports'
 
 const HOSTILE = '^1Evil\nname‮x'
 const NEUTRAL = '^ 1Evil name x'
 const PLAYER_ACTOR: Actor = { kind: ActorKind.Player, source: 7, name: 'Sam' }
 const CONSOLE_ACTOR: Actor = { kind: ActorKind.Console }
 
-function accessLogging(locale: typeof Locale[keyof typeof Locale] = Locale.English): { lines: string[], log: ReturnType<typeof createAccessLog> } {
+function accessLogging(locale: typeof Locale[keyof typeof Locale] = Locale.English, clock = new ManualClock()): { lines: string[], log: ReturnType<typeof createAccessLog> } {
   const lines: string[] = []
-  return { lines, log: createAccessLog((line) => { lines.push(line) }, createTranslate(locale)) }
+  return { lines, log: createAccessLog((line) => { lines.push(line) }, createTranslate(locale), clock) }
 }
 
 function queueLogging(): { lines: string[], log: ReturnType<typeof createQueueLog> } {
@@ -55,6 +56,12 @@ describe('access log: decisions (I6)', () => {
       'no accepted identifier refused again ×2 in the last minute.',
     ])
   })
+
+  it('counts repeated unavailable refusals with the times sign', () => {
+    const { log, lines } = accessLogging()
+    log.repeatedUnavailable(49)
+    expect(lines).toEqual(['Refused again ×49 in the last minute: access control unavailable.'])
+  })
 })
 
 describe('access log: changes (I6)', () => {
@@ -92,6 +99,14 @@ describe('access log: changes (I6)', () => {
     log.storageFailure('boom^1\n')
     expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1'])
   })
+
+  it('keeps the whole key of a storage failure, even for an identifier of the longest kind', () => {
+    const { log, lines } = accessLogging()
+    const key = `player:discord:${'1'.repeat(66)}`
+    log.storageFailure(new Error(`Unreadable value in the KVP, key ${key}`))
+    log.storageFailure(Object.create(null))
+    expect(lines).toEqual([`Storage failure: Unreadable value in the KVP, key ${key}`, `Storage failure: ${UNREADABLE_ERROR}`])
+  })
 })
 
 describe('queue log (I6)', () => {
@@ -100,6 +115,7 @@ describe('queue log (I6)', () => {
     log.waiting('Alex', 3, 12, false)
     log.admitted('Alex', 260_000)
     log.full('Alex')
+    log.repeatedFull(7)
     log.restarted(4)
     log.replaced('Alex')
     log.refusedAtAdmission('Alex')
@@ -107,6 +123,7 @@ describe('queue log (I6)', () => {
       'Alex waits in the queue: 3 of 12.',
       'Alex admitted from the queue after 4 min 20 s.',
       'Alex refused: the queue is full.',
+      'Queue full again ×7 in the last minute.',
       'Queue stopped: 4 waiting players sent back.',
       'Alex replaced an older connection of the same player.',
       'Alex refused at admission by the whitelist.',
@@ -148,10 +165,66 @@ describe('config warnings', () => {
     warnings.invalidValue('omk_access_queue_slots', 'abc^1\n')
     warnings.priorityRejected('x:0')
     warnings.kindRejected('ip')
+    warnings.unknownStorageKind('MySQL^2')
+    warnings.invalidLink('http://example.invalid^3')
     expect(lines).toEqual([
       'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1',
       'Priority pair rejected: x:0',
       'Identifier kind rejected: ip',
+      'Convar omk_access_storage has an unknown value, kvp used: MySQL^ 2',
+      'Convar omk_access_queue_link must be an https:// address of at most 200 characters, ignored: http://example.invalid^ 3',
     ])
+  })
+})
+
+describe('storage lines', () => {
+  it('writes one line per storage event', () => {
+    const { log, lines } = accessLogging()
+    log.storageWait()
+    log.storageSlow()
+    log.storageCopyNeeded()
+    log.storagePendingAtStop(2)
+    log.storageFrozen()
+    log.storageKeysMaybeCut('pending:')
+    expect(lines).toEqual([
+      'Waiting for oxmysql to start, at most 30 s.',
+      'A database write has not answered within 10 s; the next writes wait for it.',
+      'The MySQL tables are empty but the KVP holds data: connections are refused. Set omk_access_storage to kvp, restart omk_access, run omk_access storage copy, set omk_access_storage to mysql, restart omk_access.',
+      'Stopped with 2 database writes waiting: they stay in the KVP journal and are sent at the next start.',
+      'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.',
+      'The KVP search for pending: returned 10000 keys, its maximum: the list may be cut and some entries missing.',
+    ])
+  })
+
+  it('writes a failed database write with its delay and its neutralised error, once a minute at most', () => {
+    const clock = new ManualClock()
+    const { log, lines } = accessLogging(Locale.English, clock)
+    log.storageRetry(new Error('Deadlock^1\nfound'), 1000)
+    log.storageRetry(new Error('Deadlock found'), 2000)
+    clock.advance(60_000)
+    log.storageRetry('server has gone away', 4000)
+    expect(lines).toEqual([
+      'Database write failed, next try in 1 s: Deadlock^ 1 found',
+      'Database write failed, next try in 4 s: server has gone away',
+    ])
+  })
+
+  it('writes the admin status signal failure with its error, once a minute at most', () => {
+    const clock = new ManualClock()
+    const { log, lines } = accessLogging(Locale.English, clock)
+    log.adminStatusSignalFailed(new Error('emitToClient is unavailable'))
+    log.adminStatusSignalFailed(new Error('again'))
+    clock.advance(60_000)
+    log.adminStatusSignalFailed('later')
+    expect(lines).toEqual([
+      'The admin status signal could not be sent: emitToClient is unavailable. Players already connected are not asked to refresh their Access entry; later group changes still are.',
+      'The admin status signal could not be sent: later. Players already connected are not asked to refresh their Access entry; later group changes still are.',
+    ])
+  })
+
+  it('writes the storage lines in French', () => {
+    const { log, lines } = accessLogging(Locale.French)
+    log.storagePendingAtStop(3)
+    expect(lines).toEqual(['Arrêt avec 3 écritures en base en attente : elles restent dans le journal du KVP et partent au prochain démarrage.'])
   })
 })

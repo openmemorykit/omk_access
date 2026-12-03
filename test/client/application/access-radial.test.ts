@@ -30,14 +30,30 @@ describe('the radial entry and the admin status', () => {
     expect(await player.client.start()).toBe(RadialState.NotAdmin)
   })
 
-  it('still removes an entry that was accepted when a second add is refused (kit ready again)', async () => {
+  it('still removes an accepted entry after a second start, which skips the kit since the entry is already there', async () => {
     const { ui, server, client } = await startAdmin()
     ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
     expect(await client.start()).toBe(RadialState.Added)
+    expect(ui.callsNamed('addRadialEntry')).toHaveLength(1)
     server.answer(RequestKind.QueuePage, FORBIDDEN)
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
     await settle()
     expect(ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+  })
+
+  it('removes the Access entry when a later status says the player is no longer an administrator (D1)', async () => {
+    const { ui, server, client } = await startAdmin()
+    server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: false, levels: [] })
+    expect(await client.start()).toBe(RadialState.NotAdmin)
+    expect(ui.callsNamed('removeRadialEntry').map((call) => call.args)).toEqual([[AccessRadial.Main]])
+  })
+
+  it('keeps the Access entry when a later status stays unanswered (D1)', async () => {
+    const { ui, server, client, logs } = await startAdmin()
+    server.answer(RequestKind.AdminStatus, TIMEOUT)
+    expect(await client.start()).toBe(RadialState.Unanswered)
+    expect(ui.callsNamed('removeRadialEntry')).toEqual([])
+    expect(logs).toEqual(['admin status unavailable: timeout'])
   })
 
   it.each([
@@ -86,7 +102,6 @@ describe('the radial entry and the admin status', () => {
     ui.resultByCallName.set('addRadialEntry', refusedCall([{ path: '', code: ContractErrorCode.RadialFull }]))
     server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin: true, levels: LEVELS })
     await client.start()
-    server.answerDone(RequestKind.QueuePage, { kind: RequestKind.QueuePage, view: { enabled: false, capacity: 1, occupied: 0, page: 1, pageCount: 1, total: 0, waiting: [] } })
     server.answer(RequestKind.QueuePage, FORBIDDEN)
     ui.selectRadial(AccessRadial.Main, AccessRadial.Queue)
     await settle()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
-import { AcceptedKind } from '../../../src/shared'
+import { AcceptedKind, EntryError } from '../../../src/shared'
 import {
   DISCORD_IDENTIFIER,
   LEVELS,
@@ -18,8 +18,8 @@ describe('listPage and priorityPage', () => {
     const { service, ports } = serviceWith([...recordsOf(51), recordOf(OTHER_LICENSE, { allowed: false, priority: 'vip' })])
     ports.identity.connected = new Set([recordsOf(51)[50]?.identifier ?? ''])
     const page = service.listPage(9)
-    expect(page).toMatchObject({ whitelistEnabled: true, page: 2, pageCount: 2, total: 51 })
-    expect(page.entries.map((entry) => entry.online)).toEqual([true])
+    expect(page).toMatchObject({ ok: true, value: { whitelistEnabled: true, page: 2, pageCount: 2, total: 51 } })
+    expect(page.ok ? page.value.entries.map((entry) => entry.online) : []).toEqual([true])
   })
 
   it('pages only the records with a level', () => {
@@ -27,9 +27,13 @@ describe('listPage and priorityPage', () => {
     expect(service.priorityPage(1).entries.map((entry) => entry.identifier)).toEqual([OTHER_LICENSE])
   })
 
-  it('shows empty pages while the state is unavailable', () => {
+  it('answers unavailable for the whitelist page while the state is unavailable, instead of a whitelist that reads as off (t2 Minor 5)', () => {
     const { service } = unavailableService()
-    expect(service.listPage(1)).toEqual({ whitelistEnabled: false, page: 1, pageCount: 1, total: 0, entries: [] })
+    expect(service.listPage(1)).toEqual({ ok: false, error: EntryError.Unavailable })
+  })
+
+  it('shows an empty priority page while the state is unavailable', () => {
+    const { service } = unavailableService()
     expect(service.priorityPage(1)).toEqual({ page: 1, pageCount: 1, total: 0, entries: [] })
   })
 })
@@ -71,18 +75,18 @@ describe('status', () => {
     service.checkConnection(PLAYER_SOURCE, 'Sam')
     expect(service.status()).toEqual({
       whitelistEnabled: true,
-      queueEnabled: true,
       total: 2,
       prioritized: 2,
       acceptedKinds: [AcceptedKind.License],
       levels: LEVELS,
       storage: 'ready',
       lastDecisions: [{ kind: AdmissionKind.Admitted, matched: OTHER_LICENSE }],
+      pendingWrites: 0,
     })
   })
 
   it('says the storage is unavailable, with both switches off and no record', () => {
     const { service } = unavailableService()
-    expect(service.status()).toMatchObject({ whitelistEnabled: false, queueEnabled: false, total: 0, prioritized: 0, storage: 'unavailable' })
+    expect(service.status()).toMatchObject({ whitelistEnabled: false, total: 0, prioritized: 0, storage: 'unavailable' })
   })
 })

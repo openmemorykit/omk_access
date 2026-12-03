@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SETTINGS,
   StateKind,
-  entryViewOf,
+  recordViewOf,
   hasLevel,
   isKept,
   labelFits,
@@ -48,7 +48,7 @@ describe('player record', () => {
   })
 
   it('shows a record without its author', () => {
-    const view = entryViewOf(recordOf(LICENSE_IDENTIFIER, { priority: 'vip', addedBy: 'Admin' }), new Set([LICENSE_IDENTIFIER]))
+    const view = recordViewOf(recordOf(LICENSE_IDENTIFIER, { priority: 'vip', addedBy: 'Admin' }), new Set([LICENSE_IDENTIFIER]))
     expect(view).toEqual({ identifier: LICENSE_IDENTIFIER, label: 'Alex', addedAt: START, online: true, allowed: true, priority: 'vip' })
   })
 

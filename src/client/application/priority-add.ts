@@ -2,7 +2,7 @@ import { FormOutcome, NotificationTone, type FieldValue, type FormResult } from 
 import { PriorityFormFields, formRejection } from '../domain/entry-errors'
 import { buildPriorityAddForm } from '../domain/priority-add-form'
 import { priorityOfOption } from '../domain/priority-options'
-import { EntryError, PriorityField, RequestKind, type EntryView, type PriorityLevel } from '../../shared'
+import { EntryError, PriorityField, RequestKind, type RecordView, type PriorityLevel } from '../../shared'
 import { GatewayStatus, type AccessGateway } from './access-gateway'
 import type { AccessSession } from './access-session'
 import { rejectionResult, reopensTheListAfter, textOf } from './form-outcome'
@@ -17,7 +17,7 @@ export interface PriorityAddParts {
 }
 
 export interface ReceivedRecord {
-  readonly entry: EntryView
+  readonly entry: RecordView
   readonly levels: readonly PriorityLevel[]
 }
 

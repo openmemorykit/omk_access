@@ -9,8 +9,32 @@ export interface ServerCapacity {
   stillConnecting(source: number): boolean
 }
 
+export interface WaitingCardLink {
+  readonly label: string
+  readonly url: string
+}
+
+export interface WaitingCard {
+  readonly title: string
+  readonly rank: string
+  readonly ofTotal: string
+  readonly place: number
+  readonly total: number
+  readonly levelLabel: string
+  readonly level: string
+  readonly waitedLabel: string
+  readonly waited: string
+  readonly extra: string
+  readonly link: WaitingCardLink | null
+}
+
+export interface WaitingMessage {
+  readonly text: string
+  readonly card: WaitingCard | null
+}
+
 export interface WaitingDeferral {
-  update(text: string): void
+  show(message: WaitingMessage): void
   done(refusal?: string): void
 }
 
@@ -23,6 +47,9 @@ export interface QueueConfig {
   extraMessage(): string
   reconnectGraceMs(): number
   levels(): readonly PriorityLevel[]
+  cardEnabled(): boolean
+  cardLink(): string | null
+  cardLinkLabel(): string | null
 }
 
 export interface AdmissionRecheck {
@@ -34,6 +61,7 @@ export interface QueueLog {
   waiting(playerName: string, position: number, total: number, returning: boolean): void
   admitted(playerName: string, waitedMs: number): void
   full(playerName: string): void
+  repeatedFull(count: number): void
   restarted(count: number): void
   replaced(playerName: string): void
   refusedAtAdmission(playerName: string): void

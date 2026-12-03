@@ -23,18 +23,18 @@ describe('tools/collect-files', () => {
   it('refuses a link to a file, even one that points outside the folder', () => {
     const root = folderWith(['a.txt'])
     symlinkSync(join(folderWith(['secret.txt']), 'secret.txt'), join(root, 'link.txt'))
-    expect(() => collectFiles(root)).toThrow('lien symbolique')
+    expect(() => collectFiles(root)).toThrow(`${join(root, 'link.txt')}: symbolic link, refused`)
   })
 
   it('refuses a link to a folder below the folder', () => {
     const root = folderWith(['a.txt'])
     symlinkSync(folderWith(['b.txt']), join(root, 'linked'))
-    expect(() => collectFiles(root)).toThrow('lien symbolique')
+    expect(() => collectFiles(root)).toThrow(`${join(root, 'linked')}: symbolic link, refused`)
   })
 
   it('refuses a folder that is itself a link', () => {
     const link = join(mkdtempSync(join(tmpdir(), 'omk-collect-link-')), 'link')
     symlinkSync(folderWith(['a.txt']), link)
-    expect(() => collectFiles(link)).toThrow('lien symbolique')
+    expect(() => collectFiles(link)).toThrow(`${link}: symbolic link, refused`)
   })
 })

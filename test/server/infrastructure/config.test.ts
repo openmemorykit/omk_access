@@ -1,5 +1,8 @@
+import { convarChoice, convarInteger } from '@openmemorykit/core/shared'
 import { describe, expect, it } from 'vitest'
-import { Convar, Locale, createConfig, readLocale, type Config } from '../../../src/server/infrastructure/config'
+import { Convar, createConfig, createPolledWarningMemory, readLocale, readPolled, type Config } from '../../../src/server/infrastructure/config'
+import { Locale } from '../../../src/server/infrastructure/locale'
+import { StorageKind } from '../../../src/server/infrastructure/storage-kind'
 import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
 import { RecordingWarnings, createFakeConvars, type FakeConvars } from '../../support/fake-fivem-config'
 
@@ -169,5 +172,159 @@ describe('readLocale', () => {
     const warnings = new RecordingWarnings()
     expect(readLocale(createFakeConvars({ [Convar.Locale]: 'de' }).source, warnings)).toBe(Locale.English)
     expect(warnings.lines).toEqual([`invalid ${Convar.Locale} de`])
+  })
+})
+
+describe('config: storage kind', () => {
+  it.each([
+    ['absent', {}],
+    ['kvp', { [Convar.Storage]: 'kvp' }],
+  ])('uses the KVP when the convar is %s, without a line', (_case, convars) => {
+    const { config, warnings } = configOf(convars)
+    expect(config.storageKind()).toBe(StorageKind.Kvp)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('uses MySQL when the convar says mysql', () => {
+    expect(configOf({ [Convar.Storage]: 'mysql' }).config.storageKind()).toBe(StorageKind.Mysql)
+  })
+
+  it('falls back to the KVP with one line for an unknown value', () => {
+    const { config, warnings } = configOf({ [Convar.Storage]: 'MySQL8' })
+    expect(config.storageKind()).toBe(StorageKind.Kvp)
+    expect(warnings.lines).toEqual(['storage MySQL8'])
+  })
+})
+
+describe('config: connection card (task 11)', () => {
+  const HTTPS_LINK = 'https://example.invalid/join'
+
+  function linkOfLength(length: number): string {
+    return `https://${'a'.repeat(length - 'https://'.length)}`
+  }
+
+  it('shows the card by default, without a line', () => {
+    const { config, warnings } = configOf()
+    expect(config.cardEnabled()).toBe(true)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it.each([['on', true], ['off', false]])('reads %s', (raw, expected) => {
+    expect(configOf({ [Convar.QueueCard]: raw }).config.cardEnabled()).toBe(expected)
+  })
+
+  it('keeps the card on with one line for an unknown value, once per value', () => {
+    const { config, warnings } = configOf({ [Convar.QueueCard]: 'yes' })
+    expect(config.cardEnabled()).toBe(true)
+    expect(config.cardEnabled()).toBe(true)
+    expect(warnings.lines).toEqual([`invalid ${Convar.QueueCard} yes`])
+  })
+
+  it('reads a changed switch at the next call', () => {
+    const { config, convars } = configOf()
+    expect(config.cardEnabled()).toBe(true)
+    convars.set(Convar.QueueCard, 'off')
+    expect(config.cardEnabled()).toBe(false)
+  })
+
+  it('has no link without the convar', () => {
+    const { config, warnings } = configOf()
+    expect(config.cardLink()).toBeNull()
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('accepts an https:// address of 200 characters at most, trimmed', () => {
+    expect(configOf({ [Convar.QueueLink]: ` ${HTTPS_LINK} ` }).config.cardLink()).toBe(HTTPS_LINK)
+    expect(configOf({ [Convar.QueueLink]: linkOfLength(200) }).config.cardLink()).toBe(linkOfLength(200))
+  })
+
+  it.each([
+    ['an http:// address', 'http://example.invalid/join'],
+    ['an address of 201 characters', linkOfLength(201)],
+    ['an address with a line break', 'https://example.invalid/\njoin'],
+    ['a bare https://', 'https://'],
+    ['another scheme', 'javascript:alert(1)'],
+  ])('ignores %s with one line, once per value', (_case, raw) => {
+    const { config, warnings } = configOf({ [Convar.QueueLink]: raw })
+    expect(config.cardLink()).toBeNull()
+    expect(config.cardLink()).toBeNull()
+    expect(warnings.lines).toEqual([`link ${raw}`])
+  })
+
+  it('writes a new line when the ignored address changes, and none once it is valid', () => {
+    const { config, convars, warnings } = configOf({ [Convar.QueueLink]: 'http://one.invalid' })
+    config.cardLink()
+    convars.set(Convar.QueueLink, HTTPS_LINK)
+    expect(config.cardLink()).toBe(HTTPS_LINK)
+    convars.set(Convar.QueueLink, 'http://two.invalid')
+    config.cardLink()
+    expect(warnings.lines).toEqual(['link http://one.invalid', 'link http://two.invalid'])
+  })
+
+  it('has no label without the convar, so the application uses its own', () => {
+    expect(configOf().config.cardLinkLabel()).toBeNull()
+    expect(configOf({ [Convar.QueueLinkLabel]: '  \n ' }).config.cardLinkLabel()).toBeNull()
+  })
+
+  it('reads the label neutralised, trimmed and cut at 32 characters', () => {
+    expect(configOf({ [Convar.QueueLinkLabel]: ' Our ^1Discord\n ' }).config.cardLinkLabel()).toBe('Our ^ 1Discord')
+    expect(configOf({ [Convar.QueueLinkLabel]: 'b'.repeat(40) }).config.cardLinkLabel()).toBe('b'.repeat(32))
+  })
+
+  it('names the three convars', () => {
+    expect([Convar.QueueCard, Convar.QueueLink, Convar.QueueLinkLabel]).toEqual(['omk_access_queue_card', 'omk_access_queue_link', 'omk_access_queue_link_label'])
+  })
+})
+
+describe('config: polled reading shared by the numbers and the switches (t11 M2)', () => {
+  const NAME = 'omk_access_probe'
+  const FALLBACK = 7
+
+  function probe(initial: Record<string, string> = {}): { read: () => number, convars: FakeConvars, warnings: RecordingWarnings } {
+    const convars = createFakeConvars(initial)
+    const warnings = new RecordingWarnings()
+    const reading = { source: convars.source, warnings, memory: createPolledWarningMemory() }
+    return { read: () => readPolled(reading, NAME, convarInteger(1, 9), FALLBACK), convars, warnings }
+  }
+
+  it('gives the fallback and one line per invalid value, none for a valid or absent one', () => {
+    const { read, convars, warnings } = probe()
+    expect(read()).toBe(FALLBACK)
+    convars.set(NAME, '3')
+    expect(read()).toBe(3)
+    convars.set(NAME, 'x')
+    expect(read()).toBe(FALLBACK)
+    expect(read()).toBe(FALLBACK)
+    expect(warnings.lines).toEqual([`invalid ${NAME} x`])
+  })
+
+  it('writes the same line again once a valid value has been read in between', () => {
+    const { read, convars, warnings } = probe({ [NAME]: 'x' })
+    read()
+    convars.set(NAME, '3')
+    read()
+    convars.set(NAME, 'x')
+    read()
+    expect(warnings.lines).toHaveLength(2)
+  })
+
+  it('reads a choice the same way', () => {
+    const convars = createFakeConvars({ [NAME]: 'maybe' })
+    const warnings = new RecordingWarnings()
+    const reading = { source: convars.source, warnings, memory: createPolledWarningMemory() }
+    expect(readPolled(reading, NAME, convarChoice({ Yes: 'yes', No: 'no' }), 'yes')).toBe('yes')
+    expect(warnings.lines).toEqual([`invalid ${NAME} maybe`])
+  })
+
+  it.each([
+    ['slots', Convar.QueueSlots, (config: Config) => config.slots()],
+    ['card switch', Convar.QueueCard, (config: Config) => config.cardEnabled()],
+  ])('keeps the %s on the same once-per-value rule', (_label, name, read) => {
+    const { config, convars, warnings } = configOf({ [name]: 'zzz' })
+    read(config)
+    read(config)
+    convars.set(name, 'yyy')
+    read(config)
+    expect(warnings.lines).toEqual([`invalid ${name} zzz`, `invalid ${name} yyy`])
   })
 })

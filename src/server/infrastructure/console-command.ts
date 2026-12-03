@@ -1,16 +1,18 @@
-import { CONSOLE_SOURCE, parseCommandLine, type ValueOf } from '@openmemorykit/core/shared'
+import { CONSOLE_SOURCE, parseCommandLine, printable, type ValueOf } from '@openmemorykit/core/shared'
 import { registerAdminCommand, type CommandInvocation } from '@openmemorykit/core/server'
 import type { EntryError } from '../../shared/access-events'
-import type { EntryView } from '../../shared/access-types'
+import type { RecordView } from '../../shared/access-types'
 import { PLAYER_NAME_MAX_LENGTH } from '../../shared/limits'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
 import { ActorKind, StorageStatus, type Actor, type PlayerIdentity, type Translate } from '../application/ports'
+import { identifierToFind } from '../application/identifier-input'
 import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
-import { createLineWriter, type Values } from './console-log'
-import { printableText } from './safe-printable'
+import { createLineWriter, type Values } from './line-writer'
 import { formatDuration } from './translate'
+import { runStorageCopy, type StorageCommand } from './storage-command'
+import { StorageKind } from './storage-kind'
 
 export const COMMAND_NAME = 'omk_access'
 export const ADMIN_PERMISSION = 'omk_access.admin'
@@ -20,6 +22,7 @@ export interface CommandDependencies {
   readonly queue: QueueService
   readonly identity: Pick<PlayerIdentity, 'nameOf'>
   readonly translate: Translate
+  readonly storage: StorageCommand
 }
 
 interface Session extends CommandDependencies {
@@ -32,12 +35,13 @@ interface Session extends CommandDependencies {
 
 type Action = (session: Session) => void
 
-const Subcommand = { Status: 'status', Whitelist: 'whitelist', Queue: 'queue', Priority: 'priority' } as const
+const Subcommand = { Status: 'status', Whitelist: 'whitelist', Queue: 'queue', Priority: 'priority', Storage: 'storage' } as const
 type Subcommand = ValueOf<typeof Subcommand>
 
 const WhitelistAction = { Status: 'status', On: 'on', Off: 'off', Add: 'add', Remove: 'remove', List: 'list', Refused: 'refused' } as const
 const QueueAction = { Status: 'status', On: 'on', Off: 'off', List: 'list' } as const
 const PriorityAction = { List: 'list' } as const
+const StorageAction = { Copy: 'copy' } as const
 
 const FIRST_PAGE = 1
 const LABEL_SEPARATOR = ' '
@@ -45,7 +49,7 @@ const LEVEL_SEPARATOR = ' '
 
 function actorOf(dependencies: CommandDependencies, source: number): Actor {
   if (source === CONSOLE_SOURCE) return { kind: ActorKind.Console }
-  return { kind: ActorKind.Player, source, name: printableText(dependencies.identity.nameOf(source), PLAYER_NAME_MAX_LENGTH) }
+  return { kind: ActorKind.Player, source, name: printable(dependencies.identity.nameOf(source), PLAYER_NAME_MAX_LENGTH) }
 }
 
 function sessionOf(dependencies: CommandDependencies, invocation: CommandInvocation): Session {
@@ -69,7 +73,7 @@ function levelText({ translate }: Session, levelName: string | null): string {
 }
 
 function labelFrom(words: readonly string[]): string {
-  return printableText(words.join(LABEL_SEPARATOR))
+  return printable(words.join(LABEL_SEPARATOR))
 }
 
 function pageFrom(session: Session): number | null {
@@ -89,6 +93,7 @@ function sayWhitelistStatus(session: Session): void {
   const status = session.access.status()
   session.say('console.status.whitelist', { state: stateText(session, status.whitelistEnabled), total: status.total, kinds: status.acceptedKinds.join(', ') })
   if (status.storage === StorageStatus.Unavailable) session.say('console.status.storage')
+  if (session.storage.kind === StorageKind.Mysql) session.say('storage.status', { count: status.pendingWrites })
 }
 
 function sayQueueStatus(session: Session): void {
@@ -123,13 +128,16 @@ function removeFromWhitelist(session: Session): void {
   if (identifier === undefined) return session.sayUsage()
   const result = session.access.removeEntry(session.actor, identifier)
   if (!result.ok) return session.sayError(result.error)
-  session.say('console.whitelist.removed', { identifier })
+  const normalized = identifierToFind(identifier)
+  session.say('console.whitelist.removed', { identifier: normalized.ok ? normalized.value : identifier })
 }
 
 function listWhitelist(session: Session): void {
   const page = pageFrom(session)
   if (page === null) return session.sayUsage()
-  const view = session.access.listPage(page)
+  const listed = session.access.listPage(page)
+  if (!listed.ok) return session.sayError(listed.error)
+  const view = listed.value
   if (view.total === 0) return session.say('console.whitelist.empty')
   view.entries.forEach(({ identifier, label }) => { session.say('console.whitelist.line', { identifier, label }) })
   session.say('console.whitelist.page', { page: view.page, pageCount: view.pageCount, total: view.total })
@@ -183,7 +191,7 @@ function definePriority(session: Session): void {
   sayPriorityOutcome(session, identifier, result.value)
 }
 
-function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: EntryView | null): void {
+function sayPriorityOutcome(session: Session, typedIdentifier: string, entry: RecordView | null): void {
   const recordRemovedWithItsLevel = entry === null
   if (recordRemovedWithItsLevel) return session.say('console.priority.cleared', { identifier: typedIdentifier })
   if (entry.priority === null) return session.say('console.priority.cleared', { identifier: entry.identifier })
@@ -213,11 +221,16 @@ const queueActions: Readonly<Record<ValueOf<typeof QueueAction>, Action>> = {
   [QueueAction.List]: listQueue,
 }
 
+const storageActions: Readonly<Record<ValueOf<typeof StorageAction>, Action>> = {
+  [StorageAction.Copy]: (session) => { runStorageCopy(session.storage, session.actor, (key, values) => { session.say(key, values) }) },
+}
+
 const subcommandActions: Readonly<Record<Subcommand, Action>> = {
   [Subcommand.Status]: sayStatus,
   [Subcommand.Whitelist]: (session) => { dispatch(session, whitelistActions) },
   [Subcommand.Queue]: (session) => { dispatch(session, queueActions) },
   [Subcommand.Priority]: handlePriority,
+  [Subcommand.Storage]: (session) => { dispatch(session, storageActions) },
 }
 
 export const CONSOLE_SUBCOMMANDS: Readonly<Record<Subcommand, readonly string[]>> = {
@@ -225,6 +238,7 @@ export const CONSOLE_SUBCOMMANDS: Readonly<Record<Subcommand, readonly string[]>
   [Subcommand.Whitelist]: Object.keys(whitelistActions),
   [Subcommand.Queue]: Object.keys(queueActions),
   [Subcommand.Priority]: Object.values(PriorityAction),
+  [Subcommand.Storage]: Object.keys(storageActions),
 }
 
 export function registerAccessCommand(dependencies: CommandDependencies): void {
@@ -237,6 +251,7 @@ export function registerAccessCommand(dependencies: CommandDependencies): void {
       [Subcommand.Whitelist]: run(subcommandActions[Subcommand.Whitelist]),
       [Subcommand.Queue]: run(subcommandActions[Subcommand.Queue]),
       [Subcommand.Priority]: run(subcommandActions[Subcommand.Priority]),
+      [Subcommand.Storage]: run(subcommandActions[Subcommand.Storage]),
     },
     onUsage: run((session) => { session.sayUsage() }),
     onDenied: run((session) => { session.say('console.forbidden') }),

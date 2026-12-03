@@ -1,6 +1,6 @@
-import type { EntryView, ListPageData, PriorityPageData } from '../../shared/access-types'
+import type { RecordView, ListPageData, PriorityPageData } from '../../shared/access-types'
 import { PAGE_SIZE } from '../../shared/limits'
-import { entryViewOf, hasLevel, type PlayerRecord } from './player-record'
+import { recordViewOf, hasLevel, type PlayerRecord } from './player-record'
 
 const FIRST_PAGE = 1
 
@@ -8,7 +8,7 @@ interface PageSlice {
   readonly page: number
   readonly pageCount: number
   readonly total: number
-  readonly entries: readonly EntryView[]
+  readonly entries: readonly RecordView[]
 }
 
 function byAddedAtThenIdentifier(left: PlayerRecord, right: PlayerRecord): number {
@@ -27,7 +27,7 @@ function sliceOf(records: readonly PlayerRecord[], page: number, online: Readonl
   const pageCount = Math.max(FIRST_PAGE, Math.ceil(sorted.length / PAGE_SIZE))
   const shownPage = pageWithinBounds(page, pageCount)
   const start = (shownPage - FIRST_PAGE) * PAGE_SIZE
-  const entries = sorted.slice(start, start + PAGE_SIZE).map((record) => entryViewOf(record, online))
+  const entries = sorted.slice(start, start + PAGE_SIZE).map((record) => recordViewOf(record, online))
   return { page: shownPage, pageCount, total: sorted.length, entries }
 }
 

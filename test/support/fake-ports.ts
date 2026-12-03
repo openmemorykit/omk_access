@@ -7,10 +7,12 @@ import {
   type AccessRepository,
   type Actor,
   type Clock,
+  type ConnectingGroupLevels,
   type EntryChange,
   type PlayerIdentity,
   type QueueSwitch,
   type StoredRecords,
+  type WriteBacklog,
 } from '../../src/server/application/ports'
 import type { AdmissionDecision } from '../../src/server/domain/admission-decision'
 import type { AccessSettings, PlayerRecord } from '../../src/server/domain/player-record'
@@ -125,13 +127,40 @@ export class FakeQueueSwitch implements QueueSwitch {
   }
 }
 
-export const LogLineKind = { Decision: 'decision', RepeatedRefusals: 'repeatedRefusals', Change: 'change', StorageFailure: 'storageFailure' } as const
+export class FakeGroupLevels implements ConnectingGroupLevels {
+  readonly levels = new Map<number, string>()
+  keepLevelWhileQueued(source: number): string | null {
+    return this.levels.get(source) ?? null
+  }
+}
+
+export const LogLineKind = {
+  Decision: 'decision',
+  RepeatedRefusals: 'repeatedRefusals',
+  RepeatedUnavailable: 'repeatedUnavailable',
+  Change: 'change',
+  StorageFailure: 'storageFailure',
+  StorageWait: 'storageWait',
+  StorageRetry: 'storageRetry',
+  StorageSlow: 'storageSlow',
+  StorageCopyNeeded: 'storageCopyNeeded',
+  StoragePendingAtStop: 'storagePendingAtStop',
+  StorageFrozen: 'storageFrozen',
+  StorageKeysMaybeCut: 'storageKeysMaybeCut',
+  AdminStatusSignalFailed: 'adminStatusSignalFailed',
+} as const
 
 export type LogLine =
   | { kind: typeof LogLineKind.Decision, decision: AdmissionDecision, playerName: string }
   | { kind: typeof LogLineKind.RepeatedRefusals, shownIdentifier: string | null, count: number }
+  | { kind: typeof LogLineKind.RepeatedUnavailable, count: number }
   | { kind: typeof LogLineKind.Change, actor: Actor, change: EntryChange }
   | { kind: typeof LogLineKind.StorageFailure, error: unknown }
+  | { kind: typeof LogLineKind.StorageWait | typeof LogLineKind.StorageSlow | typeof LogLineKind.StorageCopyNeeded | typeof LogLineKind.StorageFrozen }
+  | { kind: typeof LogLineKind.StorageKeysMaybeCut, prefix: string }
+  | { kind: typeof LogLineKind.AdminStatusSignalFailed, error: unknown }
+  | { kind: typeof LogLineKind.StorageRetry, error: unknown, delayMs: number }
+  | { kind: typeof LogLineKind.StoragePendingAtStop, count: number }
 
 export class FakeLog implements AccessLog {
   readonly lines: LogLine[] = []
@@ -141,11 +170,41 @@ export class FakeLog implements AccessLog {
   repeatedRefusals(shownIdentifier: string | null, count: number): void {
     this.lines.push({ kind: LogLineKind.RepeatedRefusals, shownIdentifier, count })
   }
+  repeatedUnavailable(count: number): void {
+    this.lines.push({ kind: LogLineKind.RepeatedUnavailable, count })
+  }
   change(actor: Actor, change: EntryChange): void {
     this.lines.push({ kind: LogLineKind.Change, actor, change })
   }
   storageFailure(error: unknown): void {
     this.lines.push({ kind: LogLineKind.StorageFailure, error })
+  }
+  storageWait(): void {
+    this.lines.push({ kind: LogLineKind.StorageWait })
+  }
+  storageRetry(error: unknown, delayMs: number): void {
+    this.lines.push({ kind: LogLineKind.StorageRetry, error, delayMs })
+  }
+  storageSlow(): void {
+    this.lines.push({ kind: LogLineKind.StorageSlow })
+  }
+  storageCopyNeeded(): void {
+    this.lines.push({ kind: LogLineKind.StorageCopyNeeded })
+  }
+  storagePendingAtStop(count: number): void {
+    this.lines.push({ kind: LogLineKind.StoragePendingAtStop, count })
+  }
+  storageFrozen(): void {
+    this.lines.push({ kind: LogLineKind.StorageFrozen })
+  }
+  storageKeysMaybeCut(prefix: string): void {
+    this.lines.push({ kind: LogLineKind.StorageKeysMaybeCut, prefix })
+  }
+  adminStatusSignalFailed(error: unknown): void {
+    this.lines.push({ kind: LogLineKind.AdminStatusSignalFailed, error })
+  }
+  kinds(): readonly string[] {
+    return this.lines.map((line) => line.kind)
   }
   changes(): { actor: Actor, change: EntryChange }[] {
     return this.lines.flatMap((line) => (line.kind === LogLineKind.Change ? [{ actor: line.actor, change: line.change }] : []))
@@ -160,6 +219,8 @@ export interface FakePorts extends AccessPorts {
   readonly queueSwitch: FakeQueueSwitch
   readonly log: FakeLog
   readonly clock: ManualClock
+  readonly writeBacklog: FakeWriteBacklog
+  readonly groupLevels: FakeGroupLevels
 }
 
 export function fakePorts(stored: StoredRecords = { records: [], settings: null }): FakePorts {
@@ -171,5 +232,14 @@ export function fakePorts(stored: StoredRecords = { records: [], settings: null 
     queueSwitch: new FakeQueueSwitch(),
     log: new FakeLog(),
     clock: new ManualClock(),
+    writeBacklog: new FakeWriteBacklog(),
+    groupLevels: new FakeGroupLevels(),
+  }
+}
+
+export class FakeWriteBacklog implements WriteBacklog {
+  count = 0
+  pendingWrites(): number {
+    return this.count
   }
 }

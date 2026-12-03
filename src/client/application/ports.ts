@@ -18,6 +18,6 @@ export interface AccessServer {
   request<Kind extends RequestKind>(request: Omit<RequestOf<Kind>, 'requestId'>): Promise<AccessResponse | TimeoutAnswer>
 }
 
-export interface AccessLog {
+export interface ClientLog {
   warn(line: string): void
 }

@@ -1,10 +1,13 @@
 import { createFivemKvpStore } from '@openmemorykit/core/server'
+import type { ServerEventTransport } from '@openmemorykit/core/shared'
 import { createEventBus, createKvpFake, createManualClock, createSerializationFake, EmptyTableShape, installNatives, type EventBus, type KvpFake, type ManualClock, type NativeRecorder } from '@openmemorykit/core/testing'
 import { vi } from 'vitest'
 import { composeServer } from '../../src/server/infrastructure/compose-server'
 import { AccessAce } from '../../src/server/infrastructure/access-control'
 import { AccessEvent, type AccessResponse } from '../../src/shared'
 import { FakeFivemDeferrals, installFivemEvents, nextTurn, setEventSource, type FivemEvents } from './fake-fivem-connection'
+import { createFakeSqlClient, type FakeSqlClient } from './fake-sql-client'
+import { createFakeTimer, type FakeTimer } from './fake-timer'
 
 export const SV_MAX_CLIENTS = 48
 const MAX_CLIENTS_CONVAR = 'sv_maxclients'
@@ -21,20 +24,51 @@ interface Player {
 
 type CommandHandler = (source: number, args: string[]) => void
 
+export interface SentToClient {
+  readonly target: number
+  readonly name: string
+  readonly payload: unknown
+  readonly requestChannelListening: boolean
+}
+
+function recordingTransport(transport: ServerEventTransport, sent: SentToClient[], afterSent: (record: SentToClient) => void, failListening: () => boolean): ServerEventTransport {
+  const listened = new Set<string>()
+  return {
+    ...transport,
+    onFromClient: (name, listener) => {
+      if (failListening()) throw new Error('onFromClient is unavailable')
+      listened.add(name)
+      return transport.onFromClient(name, listener)
+    },
+    emitToClient: (target, name, payload) => {
+      const record = { target, name, payload, requestChannelListening: listened.has(AccessEvent.Request) }
+      sent.push(record)
+      transport.emitToClient(target, name, payload)
+      afterSent(record)
+    },
+  }
+}
+
 export interface ServerWorld {
   readonly bus: EventBus
   readonly events: FivemEvents
   readonly kvp: KvpFake
   readonly convars: Map<string, string>
   readonly clock: ManualClock
+  readonly sql: FakeSqlClient
+  readonly timer: FakeTimer
   readonly printed: string[]
   readonly consoleLines: string[]
   readonly responses: Map<number, AccessResponse[]>
+  readonly sentToClients: SentToClient[]
   failCommandRegistration: boolean
+  failListening: boolean
   failAdapters: boolean
+  onSentToClient: (record: SentToClient) => void
+  adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
-  compose(): void
-  connect(source: number, identifiers: readonly string[], name?: string): Promise<FakeFivemDeferrals>
+  compose(): Promise<void>
+  connect(source: number, identifiers: readonly string[], name?: string, deferrals?: FakeFivemDeferrals): Promise<FakeFivemDeferrals>
   join(temporarySource: number, source: number): void
   leave(source: number): void
   tick(): void
@@ -63,13 +97,22 @@ export function createServerWorld(): ServerWorld {
   const kvp = createKvpFake()
   const convars = new Map<string, string>()
   const clock = createManualClock(1_764_000_000_000)
+  const sql = createFakeSqlClient()
+  const timer = createFakeTimer()
   const players = new Map<number, Player>()
   const tasks: (() => void)[] = []
   const printed: string[] = []
   const consoleLines: string[] = []
   const responses = new Map<number, AccessResponse[]>()
+  const sentToClients: SentToClient[] = []
   let command: CommandHandler | null = null
-  const world = { failCommandRegistration: false, failAdapters: false }
+  const world: { failCommandRegistration: boolean, failListening: boolean, failAdapters: boolean, onSentToClient: (record: SentToClient) => void, adapterFailure: unknown } = {
+    failCommandRegistration: false,
+    failListening: false,
+    onSentToClient: () => undefined,
+    failAdapters: false,
+    adapterFailure: new Error('adapters unavailable'),
+  }
   let gateRegisteredWhenAdaptersBuilt: boolean | null = null
   const playerNatives = installPlayerNatives(players)
   const logSpy = vi.spyOn(console, 'log').mockImplementation((line: string) => void consoleLines.push(line))
@@ -84,25 +127,29 @@ export function createServerWorld(): ServerWorld {
   })
 
   return Object.assign(world, {
-    bus, events, kvp, convars, clock, printed, consoleLines, responses,
+    bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses, sentToClients,
     gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
-    compose: () => composeServer({
-      print: (line: string) => void printed.push(line),
-      createAdapters: () => {
-        gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
-        if (world.failAdapters) throw new Error('adapters unavailable')
-        return {
-          convars: { read: (name: string) => convars.get(name) ?? null },
-          store: createFivemKvpStore(),
-          transport: bus.server(),
-          ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
-          clock,
-        }
-      },
-    }),
-    async connect(source: number, identifiers: readonly string[], name = `Player ${source}`): Promise<FakeFivemDeferrals> {
+    async compose(): Promise<void> {
+      composeServer({
+        print: (line: string) => void printed.push(line),
+        createAdapters: () => {
+          gateRegisteredWhenAdaptersBuilt = events.handlers.has('playerConnecting')
+          if (world.failAdapters) throw world.adapterFailure
+          return {
+            convars: { read: (name: string) => convars.get(name) ?? null },
+            store: createFivemKvpStore(),
+            sql,
+            transport: recordingTransport(bus.server(), sentToClients, (record) => { world.onSentToClient(record) }, () => world.failListening),
+            ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
+            timer,
+            clock,
+          }
+        },
+      })
+      await nextTurn()
+    },
+    async connect(source: number, identifiers: readonly string[], name = `Player ${source}`, deferrals = new FakeFivemDeferrals()): Promise<FakeFivemDeferrals> {
       players.set(source, { name, identifiers, connecting: true })
-      const deferrals = new FakeFivemDeferrals()
       setEventSource(source)
       events.emit('playerConnecting', name, () => undefined, deferrals)
       await nextTurn()

@@ -1,13 +1,16 @@
 import { isPlayerSource, printable } from '@openmemorykit/core/shared'
 import type { MessageKey } from '../../shared/message-key'
 import type { AccessService } from '../application/access-service'
+import type { ConnectingGroupLookup } from '../application/connecting-group-lookup'
 import type { AccessControl, Translate } from '../application/ports'
 import type { QueueService } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import { QueueJoinKind } from '../domain/queue/join'
 import { createAccessControl } from './access-control'
-import { Locale } from './config'
-import { createOneShotDeferral, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
+import { Locale } from './locale'
+import { createServerClock } from './clock'
+import { createCardOutput, createOneShotDeferral, type CardOutput, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
+import { errorText } from './error-text'
 import { displayablePlayerName } from './player-identity'
 import { createTranslate, UNAVAILABLE_FALLBACK, type RefusalText } from './translate'
 
@@ -16,6 +19,7 @@ export interface GateServices {
   readonly queue: QueueService
   readonly refusalText: RefusalText
   readonly translate: Translate
+  readonly groups: ConnectingGroupLookup
 }
 
 export const GateEvent = {
@@ -26,13 +30,13 @@ export const GateEvent = {
 } as const
 
 type LineParams = Record<string, string | number>
-
-export const UNREADABLE_ERROR = 'an error that cannot be turned into text'
+type SetKickReason = (reason: string) => void
 
 interface Gate {
   readonly services: () => GateServices | null
   readonly print: (line: string) => void
   readonly control: AccessControl
+  readonly cards: CardOutput
 }
 
 interface Connection {
@@ -46,58 +50,73 @@ const ADMITTING_KINDS: ReadonlySet<AdmissionKind> = new Set([AdmissionKind.Open,
 const ENGLISH_BEFORE_COMPOSITION = createTranslate(Locale.English)
 
 export function createConnectionGate(services: () => GateServices | null, print: (line: string) => void): void {
-  const gate: Gate = { services, print, control: createAccessControl() }
+  const gate: Gate = { services, print, control: createAccessControl(), cards: createCardOutput(createServerClock()) }
   on(GateEvent.PlayerConnecting, onPlayerConnecting(gate))
   registerQueueEvents(gate)
 }
 
-function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: unknown, deferrals: ConnectionDeferrals) => void {
-  return (name, _setKickReason, deferrals) => {
-    const connection = openConnection(gate, name, deferrals)
+function onPlayerConnecting(gate: Gate): (name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals) => void {
+  return (name, setKickReason, deferrals) => {
+    const connection = openConnection(gate, name, setKickReason, deferrals)
     if (connection === null) return
     try {
       deferrals.defer()
     } catch (error) {
-      failBeforeQueue(gate, currentServices(gate, GateEvent.PlayerConnecting), connection, error)
+      const current = currentServices(gate, GateEvent.PlayerConnecting)
+      reportFailure(gate, current, connection, error)
+      cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
       return
     }
     setImmediate(() => admitOnNextTurn(gate, connection))
   }
 }
 
-function openConnection(gate: Gate, name: unknown, deferrals: ConnectionDeferrals): Connection | null {
+function openConnection(gate: Gate, name: unknown, setKickReason: SetKickReason, deferrals: ConnectionDeferrals): Connection | null {
   try {
     const connectingSource = Number(source)
-    return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print) }
+    return { source: connectingSource, playerName: displayablePlayerName(name), deferral: createOneShotDeferral(deferrals, gate.print, gate.cards) }
   } catch (error) {
-    refuseUnopenedConnection(gate, deferrals, error)
+    refuseUnopenedConnection(gate, setKickReason, deferrals, error)
     return null
   }
 }
 
-function refuseUnopenedConnection(gate: Gate, deferrals: ConnectionDeferrals, error: unknown): void {
+function refuseUnopenedConnection(gate: Gate, setKickReason: SetKickReason, deferrals: ConnectionDeferrals, error: unknown): void {
   const current = currentServices(gate, GateEvent.PlayerConnecting)
   reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
-  const refuse = (): void => {
+  try {
+    deferrals.defer()
+  } catch (deferError) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, deferError)
+    cancelSinceAnUndeferredConnectionWouldEnter(gate, current, setKickReason)
+    return
+  }
+  setImmediate(() => {
     try {
-      deferrals.done(unavailableText(current))
+      deferrals.done(unavailableText(gate, current))
     } catch (refusalError) {
       reportEventFailure(gate, current, GateEvent.PlayerConnecting, refusalError)
     }
+  })
+}
+
+function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateServices | null, setKickReason: SetKickReason): void {
+  try {
+    setKickReason(unavailableText(gate, current))
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
   try {
-    deferrals.defer()
-  } catch {
-    refuse()
-    return
+    CancelEvent()
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
   }
-  setImmediate(refuse)
 }
 
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
   const current = currentServices(gate, GateEvent.PlayerConnecting)
   const queueServices = servicesAfterWhitelist(gate, current, connection)
-  if (queueServices !== null) joinQueue(gate, queueServices, connection)
+  if (queueServices !== null) joinAfterGroupLookup(gate, queueServices, connection)
 }
 
 function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connection: Connection): GateServices | null {
@@ -118,7 +137,27 @@ function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connec
 
 function serveBeforeComposition(gate: Gate, connection: Connection): void {
   if (gate.control.canBypass(connection.source)) connection.deferral.done()
-  else connection.deferral.done(unavailableText(null))
+  else connection.deferral.done(UNAVAILABLE_FALLBACK)
+}
+
+function joinAfterGroupLookup(gate: Gate, current: GateServices, connection: Connection): void {
+  const lookup = startGroupLookup(gate, current, connection)
+  const join = (): void => { joinQueue(gate, current, connection) }
+  if (lookup === null) join()
+  else void lookup.then(join, (error: unknown) => {
+    reportFailure(gate, current, connection, error)
+    join()
+  })
+}
+
+function startGroupLookup(gate: Gate, current: GateServices, connection: Connection): Promise<void> | null {
+  try {
+    current.groups.forget(connection.source)
+    return current.groups.wanted() ? current.groups.lookUp(connection.source) : null
+  } catch (error) {
+    reportFailure(gate, current, connection, error)
+    return null
+  }
 }
 
 function joinQueue(gate: Gate, current: GateServices, connection: Connection): void {
@@ -126,6 +165,7 @@ function joinQueue(gate: Gate, current: GateServices, connection: Connection): v
     const entrant = { ...current.access.queueProfile(connection.source), playerName: connection.playerName }
     const joined = current.queue.join(connection.source, entrant, connection.deferral)
     if (joined.kind === QueueJoinKind.Ignored) report(gate, current, 'gate.ignored', { playerName: connection.playerName })
+    if (joined.kind === QueueJoinKind.Full) current.groups.forget(connection.source)
   } catch (error) {
     failInQueue(gate, current, connection, error)
   }
@@ -140,12 +180,13 @@ function failInQueue(gate: Gate, current: GateServices, connection: Connection, 
   reportFailure(gate, current, connection, error)
   if (connection.deferral.settled()) return
   attempt(gate, current, connection, () => current.queue.withdraw(connection.source))
+  attempt(gate, current, connection, () => current.groups.forget(connection.source))
   refuseIfOpen(gate, current, connection)
 }
 
 function refuseIfOpen(gate: Gate, current: GateServices | null, connection: Connection): void {
   if (connection.deferral.settled()) return
-  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(current)))
+  attempt(gate, current, connection, () => connection.deferral.done(unavailableText(gate, current)))
 }
 
 function attempt(gate: Gate, current: GateServices | null, connection: Connection, action: () => void): void {
@@ -168,12 +209,18 @@ function registerQueueEvents(gate: Gate): void {
   on(GateEvent.PlayerJoining, (temporarySourceOfPlayerConnecting: unknown) => {
     const temporarySource = Number(temporarySourceOfPlayerConnecting)
     if (!isPlayerSource(temporarySource)) return
-    relayToQueue(gate, GateEvent.PlayerJoining, (current) => current.queue.playerJoined(temporarySource))
+    relayToQueue(gate, GateEvent.PlayerJoining, (current) => {
+      current.groups.forget(temporarySource)
+      current.queue.playerJoined(temporarySource)
+    })
   })
   on(GateEvent.PlayerDropped, () => {
     const droppedSource = Number(source)
     if (!isPlayerSource(droppedSource)) return
-    relayToQueue(gate, GateEvent.PlayerDropped, (current) => current.queue.playerLeft(current.access.queueProfile(droppedSource).identifier))
+    relayToQueue(gate, GateEvent.PlayerDropped, (current) => {
+      current.groups.forget(droppedSource)
+      current.queue.playerLeft(current.access.queueProfile(droppedSource).identifier)
+    })
   })
 }
 
@@ -205,20 +252,18 @@ function reportEventFailure(gate: Gate, current: GateServices | null, event: str
   report(gate, current, 'gate.eventFailed', { event, error: errorText(error) })
 }
 
-function errorText(error: unknown): string {
-  try {
-    return String(error)
-  } catch {
-    return UNREADABLE_ERROR
-  }
-}
-
 function textOf(current: GateServices | null, key: MessageKey, params?: LineParams): string {
   return (current?.translate ?? ENGLISH_BEFORE_COMPOSITION)(key, params)
 }
 
-function unavailableText(current: GateServices | null): string {
-  return current === null ? UNAVAILABLE_FALLBACK : current.refusalText(UNAVAILABLE)
+function unavailableText(gate: Gate, current: GateServices | null): string {
+  if (current === null) return UNAVAILABLE_FALLBACK
+  try {
+    return current.refusalText(UNAVAILABLE)
+  } catch (error) {
+    reportEventFailure(gate, current, GateEvent.PlayerConnecting, error)
+    return UNAVAILABLE_FALLBACK
+  }
 }
 
 function report(gate: Gate, current: GateServices | null, key: MessageKey, params: LineParams): void {
