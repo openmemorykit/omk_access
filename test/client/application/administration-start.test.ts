@@ -201,6 +201,26 @@ describe('asking the admin status again when the server says it may have changed
     expect(harness.server.requestsOf(RequestKind.AdminStatus)).toHaveLength(2)
   })
 
+  it('asks exactly once more for a signal received while the follow-up request is in flight', async () => {
+    const stale = staleStub()
+    const finishers: (() => void)[] = []
+    const client = { start: () => new Promise<RadialState>((resolve) => { finishers.push(() => { resolve(RadialState.NotAdmin) }) }) }
+    const started = start(client, readyStub(), { warn: () => undefined }, stale)
+    stale.signal()
+    finishers[0]?.()
+    await started
+    await settle()
+    expect(finishers).toHaveLength(2)
+    stale.signal()
+    finishers[1]?.()
+    await settle()
+    await settle()
+    expect(finishers).toHaveLength(3)
+    finishers[2]?.()
+    await settle()
+    expect(finishers).toHaveLength(3)
+  })
+
   it('asks once for a signal and a kit readiness received together while a request is in flight', async () => {
     const harness = createHarness()
     const stale = staleStub()

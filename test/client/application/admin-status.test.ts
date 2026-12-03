@@ -30,6 +30,15 @@ function answerAdmin(server: FakeServer, admin: boolean): void {
   server.answerDone(RequestKind.AdminStatus, { kind: RequestKind.AdminStatus, admin, levels: admin ? LEVELS : [] })
 }
 
+describe('admin status: first answer', () => {
+  it('removes the entry, closing nothing, when the first answer is forbidden', async () => {
+    const { server, status, calls } = fixture()
+    server.answer(RequestKind.AdminStatus, FORBIDDEN)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(calls).toEqual([ENTRY_REMOVED])
+  })
+})
+
 describe('admin status: a player who stops being an administrator', () => {
   it('closes the open screens once, before removing the entry, when the entry was added', async () => {
     const { server, status, calls } = fixture()
