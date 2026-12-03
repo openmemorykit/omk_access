@@ -6,6 +6,9 @@ import type { WriteOperation } from './write-operation'
 export const WRITE_RETRY_FIRST_MS = 1000
 export const WRITE_RETRY_MAX_MS = 60_000
 const RETRY_GROWTH = 2
+// Half of KVP_KEYS_MAX, so the journal is read back whole at the next start even with orphan keys.
+export const PENDING_WRITES_MAX = 5_000
+export const JOURNAL_FULL_ERROR = 'too many writes wait for the database'
 
 export interface WriteQueueParts {
   readonly sql: SqlClient
@@ -87,6 +90,7 @@ export function createWriteQueue(parts: WriteQueueParts): WriteQueue {
   const writes = new OrderedWrites(parts)
   return {
     write(operation) {
+      if (writes.size() >= PENDING_WRITES_MAX) throw new Error(JOURNAL_FULL_ERROR)
       const journalKey = parts.journal.append(operation)
       writes.push({ journalKey, operation })
     },
