@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ConnectingGroups } from '../../../src/server/application/connecting-groups'
 import type { ConnectingGroupLookup } from '../../../src/server/application/connecting-group-lookup'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
 import { createConnectionGate, GateEvent, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { ManualClock } from '../../support/fake-ports'
 import {
   decodeText,
   echoTranslate,
@@ -26,6 +28,7 @@ class FakeGroupLookup implements ConnectingGroupLookup {
   readonly forgotten: number[] = []
   isWanted = true
   wantedFailure: Error | null = null
+  onForget: (source: number) => void = () => undefined
   private readonly pending: { resolve: () => void, reject: (error: unknown) => void }[] = []
 
   wanted(): boolean {
@@ -40,6 +43,7 @@ class FakeGroupLookup implements ConnectingGroupLookup {
 
   forget(source: number): void {
     this.forgotten.push(source)
+    this.onForget(source)
   }
 
   finish(): void {
@@ -106,6 +110,19 @@ describe('connection gate: waiting for the framework group', () => {
     expect(deferrals.dones()).toHaveLength(1)
   })
 
+  it('places a source without the level kept from an earlier connection once the group levels are no longer wanted', async () => {
+    const remembered = new ConnectingGroups(new ManualClock())
+    remembered.remember(CONNECTING_SOURCE, 'vip')
+    groups.onForget = (source) => { remembered.forget(source) }
+    access.queueProfile = (source) => {
+      const level = remembered.keepLevelWhileQueued(source)
+      return { identifier: null, priorities: level === null ? [] : [level] }
+    }
+    groups.isWanted = false
+    await connectAndWait()
+    expect(queue.joined.map((joined) => joined.entrant.priorities)).toEqual([[]])
+  })
+
   it('still places the player, with one line, when the lookup fails', async () => {
     await connectAndWait()
     groups.fail(new Error('bridge down'))
@@ -140,7 +157,7 @@ describe('connection gate: forgetting the group of a connection', () => {
     queue.onJoin = () => { throw new Error('join broken') }
     await connectAndWait()
     expect(queue.withdrawn).toEqual([CONNECTING_SOURCE])
-    expect(groups.forgotten).toEqual([CONNECTING_SOURCE])
+    expect(groups.forgotten).toEqual([CONNECTING_SOURCE, CONNECTING_SOURCE])
   })
 
   it('forgets the source when the queue is full', async () => {
@@ -150,13 +167,13 @@ describe('connection gate: forgetting the group of a connection', () => {
       return { kind: QueueJoinKind.Full }
     }
     await connectAndWait()
-    expect(groups.forgotten).toEqual([CONNECTING_SOURCE])
+    expect(groups.forgotten).toEqual([CONNECTING_SOURCE, CONNECTING_SOURCE])
   })
 
-  it('keeps the source while the player waits', async () => {
+  it('forgets the source only before the lookup, not again, while the player waits', async () => {
     groups.isWanted = false
     queue.onJoin = () => ({ kind: QueueJoinKind.Wait, position: 1, total: 1 })
     await connectAndWait()
-    expect(groups.forgotten).toEqual([])
+    expect(groups.forgotten).toEqual([CONNECTING_SOURCE])
   })
 })

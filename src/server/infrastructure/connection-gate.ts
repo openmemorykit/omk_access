@@ -152,6 +152,7 @@ function joinAfterGroupLookup(gate: Gate, current: GateServices, connection: Con
 
 function startGroupLookup(gate: Gate, current: GateServices, connection: Connection): Promise<void> | null {
   try {
+    current.groups.forget(connection.source)
     return current.groups.wanted() ? current.groups.lookUp(connection.source) : null
   } catch (error) {
     reportFailure(gate, current, connection, error)
