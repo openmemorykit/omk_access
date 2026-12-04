@@ -7,6 +7,7 @@ export const PAUSE_MAX_MS = 60_000
 const MS_PER_SECOND = 1000
 const NO_PAUSE = 0
 const NO_REQUEST_LEFT = 0
+const RETRY_PAUSE_MIN_MS = 1000
 
 const HttpStatus = { Ok: 200, Unauthorized: 401, Forbidden: 403, NotFound: 404, TooManyRequests: 429 } as const
 const DiscordErrorCode = { UnknownMember: 10007, UnknownUser: 10013 } as const
@@ -52,7 +53,8 @@ function pauseOf(seconds: number | null): number {
 
 function retryPause(json: unknown, headers: HttpReply['headers']): number {
   const body = v.safeParse(RetrySchema, json)
-  return pauseOf(body.success ? body.output.retry_after : headerSeconds(headers, Header.RetryAfter))
+  const pauseMs = pauseOf(body.success ? body.output.retry_after : headerSeconds(headers, Header.RetryAfter))
+  return Math.max(pauseMs, RETRY_PAUSE_MIN_MS)
 }
 
 function bucketPause(headers: HttpReply['headers']): number {

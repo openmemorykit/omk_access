@@ -18,6 +18,7 @@ const ROLE_A = '111111111111111111'
 const ROLE_B = '222222222222222222'
 const SECOND = 1000
 const MINUTE = 60 * SECOND
+const ANSWERS_WITHOUT_LINE = 1
 
 interface SentGet {
   readonly url: string
@@ -192,6 +193,16 @@ describe('Discord roles, rate limits', () => {
     await pausedFor(MINUTE)
   })
 
+  it.each([
+    ['a retry_after of 0', reply(429, { retry_after: 0 })],
+    ['a retry_after under one second', reply(429, { retry_after: 0.2 })],
+    ['a retry-after header of 0', reply(429, '', { 'retry-after': '0' })],
+  ])('waits at least one second after a 429 with %s', async (_label, answer) => {
+    http.next = answer
+    await roles.rolesOf(USER)
+    await pausedFor(SECOND)
+  })
+
   it('pauses until the bucket resets when no request remains, without a 429', async () => {
     http.next = reply(200, { roles: [ROLE_B] }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset-after': '2' })
     expect(await roles.rolesOf(USER)).toEqual([ROLE_B])
@@ -257,7 +268,9 @@ describe('Discord roles, secret', () => {
   it('never writes the token, in any line, errors included', async () => {
     const answers: readonly Answer[] = [
       reply(401, { message: `401: Unauthorized ${FAKE_TOKEN}` }),
+      reply(403, { message: `Missing Access ${FAKE_TOKEN}` }, { 'retry-after': FAKE_TOKEN }),
       reply(404, FAKE_TOKEN),
+      reply(429, { message: `Rate limited ${FAKE_TOKEN}`, retry_after: FAKE_TOKEN }, { 'retry-after': FAKE_TOKEN }),
       reply(500, FAKE_TOKEN),
       reply(200, { roles: [FAKE_TOKEN] }),
       null,
@@ -268,7 +281,7 @@ describe('Discord roles, secret', () => {
       http.next = answer
       expect(await roles.rolesOf(USER)).toBeNull()
     }
-    expect(lines.length).toBeGreaterThanOrEqual(answers.length)
+    expect(lines.length).toBeGreaterThanOrEqual(answers.length - ANSWERS_WITHOUT_LINE)
     expect(lines.filter((line) => line.includes(FAKE_TOKEN) || line.includes('FAKE-test-token'))).toEqual([])
   })
 })

@@ -212,7 +212,7 @@
   "storage.pendingReplayedRemovalsEmpty": "Only removals were replayed, so the tables stay empty; the KVP is empty too, so the next start is empty and the whitelist will start OFF. After the restart, run omk_access whitelist on.",
   "storage.statusJournal": "Storage refused: {count} keys in the KVP journal (pending:). List them: omk_access storage pending.",
   "storage.pendingFailed": "Journal command failed, nothing more done: {error}",
-  "discord.invalidGuild": "The convar omk_access_discord_guild is not a Discord server ID (17 to 20 digits): {value}. Discord roles are off.",
+  "discord.invalidGuild": "The convar omk_access_discord_guild is not a Discord server ID (17 to 20 digits). Discord roles are off.",
   "discord.invalidToken": "The convar omk_access_discord_token is not a valid bot token (letters, digits, dot, dash, underscore; no \"Bot \" prefix). Discord roles are off.",
   "discord.invalidRole": "The convar omk_access_discord_role_levels holds an invalid pair, ignored: {entry}",
   "discord.unknownLevel": "The pair {pair} of omk_access_discord_role_levels names a level missing from omk_access_priorities, ignored.",

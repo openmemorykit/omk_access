@@ -212,7 +212,7 @@
   "storage.pendingReplayedRemovalsEmpty": "Seuls des retraits ont été rejoués, les tables restent donc vides ; le KVP est vide aussi, le prochain démarrage est donc vide et la liste blanche démarrera coupée. Après le redémarrage, lance omk_access whitelist on.",
   "storage.statusJournal": "Stockage refusé : {count} clés dans le journal du KVP (pending:). Liste-les : omk_access storage pending.",
   "storage.pendingFailed": "La commande du journal a échoué, rien de plus n'a été fait : {error}",
-  "discord.invalidGuild": "La convar omk_access_discord_guild n'est pas un identifiant de serveur Discord (17 à 20 chiffres) : {value}. Les rôles Discord sont coupés.",
+  "discord.invalidGuild": "La convar omk_access_discord_guild n'est pas un identifiant de serveur Discord (17 à 20 chiffres). Les rôles Discord sont coupés.",
   "discord.invalidToken": "La convar omk_access_discord_token n'est pas un jeton de robot valide (lettres, chiffres, point, tiret, tiret bas ; sans le préfixe « Bot »). Les rôles Discord sont coupés.",
   "discord.invalidRole": "La convar omk_access_discord_role_levels contient une paire invalide, ignorée : {entry}",
   "discord.unknownLevel": "La paire {pair} de omk_access_discord_role_levels nomme un niveau absent de omk_access_priorities, ignorée.",

@@ -175,7 +175,7 @@ export function createDiscordLog(print: Print, translate: Translate, clock: Cloc
   const write = createLineWriter(print, translate)
   const allowsReplyLine = createOperationLimiter(clock)
   return {
-    invalidGuild: (raw) => { write('discord.invalidGuild', { value: raw }) },
+    invalidGuild: () => { write('discord.invalidGuild') },
     invalidToken: () => { write('discord.invalidToken') },
     invalidRole: (entry) => { write('discord.invalidRole', { entry }) },
     unknownLevel: (pair) => { write('discord.unknownLevel', { pair }) },

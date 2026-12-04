@@ -10,7 +10,7 @@ export const DiscordConvar = {
 } as const
 
 export interface DiscordWarnings {
-  invalidGuild(raw: string): void
+  invalidGuild(): void
   invalidToken(): void
   invalidRole(entry: string): void
   unknownLevel(pair: string): void
@@ -63,7 +63,7 @@ function readLevelOfRole(reading: Reading, known: readonly PriorityLevel[]): Rea
 }
 
 function readSettings(reading: Reading, known: readonly PriorityLevel[]): DiscordSettings | null {
-  const guild = readChecked(reading, DiscordConvar.Guild, isDiscordId, (raw) => { reading.warnings.invalidGuild(raw) })
+  const guild = readChecked(reading, DiscordConvar.Guild, isDiscordId, () => { reading.warnings.invalidGuild() })
   const token = readChecked(reading, DiscordConvar.Token, (raw) => TOKEN_PATTERN.test(raw), () => { reading.warnings.invalidToken() })
   const levelOfRole = readLevelOfRole(reading, known)
   if (guild === null || token === null || levelOfRole.size === 0) return null

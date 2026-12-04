@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createDiscordLog } from '../../../src/server/infrastructure/console-log'
 import { createDiscordConfig, DiscordConvar, type DiscordConfig, type DiscordWarnings } from '../../../src/server/infrastructure/discord-config'
 import type { PriorityLevel } from '../../../src/shared'
+import { Locale } from '../../../src/server/infrastructure/locale'
+import { createTranslate } from '../../../src/server/infrastructure/translate'
+import { ManualClock } from '../../support/fake-ports'
 import { createFakeConvars, type FakeConvars } from '../../support/fake-fivem-config'
 
 const LEVELS: readonly PriorityLevel[] = [{ name: 'staff', weight: 100 }, { name: 'vip', weight: 50 }]
@@ -11,8 +15,8 @@ const ROLE_B = '222222222222222222'
 
 class RecordingDiscordWarnings implements DiscordWarnings {
   readonly lines: string[] = []
-  invalidGuild(raw: string): void {
-    this.lines.push(`guild ${raw}`)
+  invalidGuild(): void {
+    this.lines.push('guild')
   }
   invalidToken(): void {
     this.lines.push('token')
@@ -78,7 +82,7 @@ describe('Discord convars', () => {
     convars.set(DiscordConvar.Guild, raw)
     expect(config.settings()).toBeNull()
     expect(config.settings()).toBeNull()
-    expect(warnings.lines).toEqual([`guild ${raw}`])
+    expect(warnings.lines).toEqual(['guild'])
   })
 
   it.each([
@@ -110,7 +114,7 @@ describe('Discord convars', () => {
     expect(config.settings()).not.toBeNull()
     convars.set(DiscordConvar.Guild, 'two')
     config.settings()
-    expect(warnings.lines).toEqual(['guild one', 'guild two', 'guild two'])
+    expect(warnings.lines).toEqual(['guild', 'guild', 'guild'])
   })
 })
 
@@ -144,5 +148,18 @@ describe('omk_access_discord_role_levels', () => {
     configureAll()
     convars.set(DiscordConvar.RoleLevels, `${ROLE_B}:gold`)
     expect(config.settings()).toBeNull()
+  })
+})
+
+describe('Discord convars, secret', () => {
+  it.each([DiscordConvar.Guild, DiscordConvar.Token])('never writes the token put by mistake in %s', (name) => {
+    const lines: string[] = []
+    const log = createDiscordLog((line) => { lines.push(line) }, createTranslate(Locale.English), new ManualClock())
+    const loggedConfig = createDiscordConfig(convars.source, () => levels, log)
+    configureAll()
+    convars.set(name, `${FAKE_TOKEN}!`)
+    expect(loggedConfig.settings()).toBeNull()
+    expect(lines).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('FAKE-test-token'))).toEqual([])
   })
 })
