@@ -52,7 +52,6 @@ class OrderedWrites {
     void this.parts.sql.execute(statementOf(head.operation)).then(() => { this.confirmed(head) }, (error: unknown) => { this.failed(head, error) })
   }
 
-  // The head leaves the queue only once its journal key is gone: a key left behind would be replayed after newer writes (t10 M2).
   private confirmed(head: QueuedWrite): void {
     if (this.waiting[0] !== head) return
     try {
