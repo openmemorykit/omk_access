@@ -310,7 +310,7 @@ describe('queue', () => {
 describe('storage', () => {
   function storageAnswering(report: CopyReport, kind: StorageKind = StorageKind.Kvp): StorageCommand & { actors: unknown[] } {
     const actors: unknown[] = []
-    return { kind, actors, copy: (actor) => { actors.push(actor); return Promise.resolve(report) } }
+    return { kind, actors, copy: (actor) => { actors.push(actor); return Promise.resolve(report) }, pending: kvpStorage.pending }
   }
 
   const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -334,6 +334,20 @@ describe('storage', () => {
     expect(storage.actors).toEqual([{ kind: ActorKind.Player, source: PLAYER, name: `Player ${PLAYER}` }])
   })
 
+  it('hands the player and the words after pending to the journal command, which answers him', async () => {
+    const calls: unknown[] = []
+    const pending: StorageCommand['pending'] = {
+      count: () => 0,
+      run: (actor, args, say) => { calls.push({ actor, args }); say('storage.pendingRefusedPlayer'); return Promise.resolve() },
+    }
+    recorder.restore()
+    setup([], undefined, translateEnglish, { ...kvpStorage, pending })
+    run('storage pending drop 1', PLAYER)
+    await settle()
+    expect(calls).toEqual([{ actor: { kind: ActorKind.Player, source: PLAYER, name: `Player ${PLAYER}` }, args: ['drop', '1'] }])
+    expect(lines).toEqual(['The journal commands run from the server console only.'])
+  })
+
   it.each<[CopyReport, string]>([
     [{ outcome: CopyOutcome.RefusedPlayer }, 'The copy runs from the server console only.'],
     [{ outcome: CopyOutcome.RefusedAlreadyMysql }, 'Copy refused: the storage is already mysql. Run the copy with omk_access_storage set to kvp.'],
@@ -353,7 +367,7 @@ describe('storage', () => {
 
   it('says a copy that throws as a failed copy', async () => {
     recorder.restore()
-    setup([], undefined, translateEnglish, { kind: StorageKind.Kvp, copy: () => Promise.reject(new Error('GetResourceState failed')) })
+    setup([], undefined, translateEnglish, { kind: StorageKind.Kvp, copy: () => Promise.reject(new Error('GetResourceState failed')), pending: kvpStorage.pending })
     run('storage copy')
     await settle()
     expect(lines).toEqual(['Copy failed, nothing written: Error: GetResourceState failed. Writes are open again.'])

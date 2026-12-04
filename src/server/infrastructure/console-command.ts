@@ -10,7 +10,7 @@ import type { QueueService } from '../application/queue/ports'
 import { NO_LEVEL_NAME } from '../domain/priority-levels'
 import { createLineWriter, type Values } from './line-writer'
 import { formatDuration } from './translate'
-import { runStorageCopy, sayStorageStatus, type StorageCommand } from './storage-command'
+import { runStorageCopy, runStoragePending, sayStorageStatus, type StorageCommand } from './storage-command'
 
 export const COMMAND_NAME = 'omk_access'
 export const ADMIN_PERMISSION = 'omk_access.admin'
@@ -39,7 +39,7 @@ type Subcommand = ValueOf<typeof Subcommand>
 const WhitelistAction = { Status: 'status', On: 'on', Off: 'off', Add: 'add', Remove: 'remove', List: 'list', Refused: 'refused' } as const
 const QueueAction = { Status: 'status', On: 'on', Off: 'off', List: 'list' } as const
 const PriorityAction = { List: 'list' } as const
-const StorageAction = { Copy: 'copy' } as const
+const StorageAction = { Copy: 'copy', Pending: 'pending' } as const
 
 const FIRST_PAGE = 1
 const LABEL_SEPARATOR = ' '
@@ -220,6 +220,7 @@ const queueActions: Readonly<Record<ValueOf<typeof QueueAction>, Action>> = {
 
 const storageActions: Readonly<Record<ValueOf<typeof StorageAction>, Action>> = {
   [StorageAction.Copy]: (session) => { runStorageCopy(session.storage, session.actor, (key, values) => { session.say(key, values) }) },
+  [StorageAction.Pending]: (session) => { runStoragePending(session.storage, session.actor, session.args, (key, values) => { session.say(key, values) }) },
 }
 
 const subcommandActions: Readonly<Record<Subcommand, Action>> = {

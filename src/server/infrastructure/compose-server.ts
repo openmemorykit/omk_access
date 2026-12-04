@@ -22,6 +22,7 @@ import { reportPendingWritesAtStop } from './pending-at-stop'
 import type { StorageCommand } from './storage-command'
 import { copyKvpToMysql } from './storage-copy'
 import { createStorageFreeze, freezableRepository } from './storage-freeze'
+import { createPendingCommand } from './pending-command'
 import type { StorageKind } from './storage-kind'
 import { composeFramework } from './compose-framework'
 import { watchKvpKeys } from './kvp-key-watch'
@@ -69,7 +70,11 @@ function storagePartsOf({ sql, store }: ServerAdapters, { storageKind, log }: Co
   reportPendingWritesAtStop(opened, log)
   return {
     repository: freezableRepository(opened, freeze),
-    command: { kind: storageKind, copy: (actor) => copyKvpToMysql({ kind: storageKind, sql, store, freeze }, actor) },
+    command: {
+      kind: storageKind,
+      copy: (actor) => copyKvpToMysql({ kind: storageKind, sql, store, freeze }, actor),
+      pending: createPendingCommand({ startState: opened.startState, store, sql }),
+    },
   }
 }
 

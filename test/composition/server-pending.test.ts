@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { WriteKind } from '../../src/server/infrastructure/mysql/write-operation'
 import { CREATE_TABLE_STATEMENTS } from '../../src/server/infrastructure/mysql/mysql-tables'
-import { type FakeFivemDeferrals } from '../support/fake-fivem-connection'
+import { nextTurn, type FakeFivemDeferrals } from '../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE, START, recordOf } from '../support/fake-ports'
 import { SqlMethod } from '../support/fake-sql-client'
 import { createServerWorld, type ServerWorld } from '../support/server-world'
@@ -77,5 +77,78 @@ describe('pending journal at startup', () => {
     expect(world.printed[0]).toBe(english['storage.pendingUnreadable'].replaceAll('{unreadable}', '1').replace('{readable}', '1'))
     expect(world.sql.sqlOf(SqlMethod.Execute)).toEqual(CREATE_SQL)
     await expectRefusedButBypassAdmitted()
+  })
+})
+
+const STORED_ROW = { identifier: LICENSE_IDENTIFIER, label: 'Alex', allowed: true, priority: null, added_by: 'console', added_at: START }
+const journalStatus = (count: number): string => english['storage.statusJournal'].replace('{count}', String(count))
+const notOnEmptyTables = english['storage.pendingNotOnEmptyTables']
+
+async function consoleSettled(line: string): Promise<readonly string[]> {
+  world.console(line)
+  await nextTurn()
+  await nextTurn()
+  return [...world.consoleLines]
+}
+
+describe('storage pending from the console', () => {
+  it('lists the journal, replays it, and the status shows the journal count rather than 0', async () => {
+    world.kvp.setString('pending:1', SAVE)
+    world.kvp.setString('pending:2', REMOVAL)
+    await world.compose()
+    expect(world.console('status')).toContain(journalStatus(2))
+    expect(world.console('storage pending')[0]).toBe(english['storage.pendingCount'].replace('{count}', '2'))
+    expect(await consoleSettled('storage pending replay 2')).toContain(english['storage.pendingReplayed'].replace('{count}', '2'))
+    expect(pendingKeys()).toEqual([])
+    expect(world.console('status')).toContain(journalStatus(0))
+  })
+
+  it('says the command failed when the journal cannot be read', async () => {
+    world.kvp.setString('pending:1', SAVE)
+    await world.compose()
+    world.kvp.failFind(true)
+    expect((await consoleSettled('storage pending drop 1')).at(-1)).toContain(english['storage.pendingFailed'].split('{error}')[0])
+  })
+
+  it('reads the journal with an unknown storage kind, and refuses drop and replay', async () => {
+    world.convars.set('omk_access_storage', 'mysqll')
+    world.kvp.setString('pending:1', REMOVAL)
+    await world.compose()
+    expect(world.console('storage pending')).toHaveLength(3)
+    expect(await consoleSettled('storage pending drop 1')).toEqual([notOnEmptyTables])
+    expect(world.console('status')).toContain(journalStatus(1))
+    expect(world.sql.calls).toEqual([])
+    expect(pendingKeys()).toEqual(['pending:1'])
+  })
+
+  it('refuses drop and replay with the kvp storage', async () => {
+    world.convars.set('omk_access_storage', 'kvp')
+    world.kvp.setString('pending:1', REMOVAL)
+    await world.compose()
+    expect(await consoleSettled('storage pending drop 1')).toEqual([notOnEmptyTables])
+    expect(await consoleSettled('storage pending replay 1')).toEqual([notOnEmptyTables])
+    expect(pendingKeys()).toEqual(['pending:1'])
+  })
+
+  it('refuses drop and replay while the storage lives with the database down and a removal waiting', async () => {
+    world.sql.database.records.set(LICENSE_IDENTIFIER, STORED_ROW)
+    await world.compose()
+    world.sql.started = false
+    world.console(`whitelist remove ${LICENSE_IDENTIFIER}`)
+    expect(pendingKeys()).toEqual(['pending:1'])
+    expect(await consoleSettled('storage pending drop 1')).toEqual([notOnEmptyTables])
+    expect(await consoleSettled('storage pending replay 1')).toEqual([notOnEmptyTables])
+    expect(pendingKeys()).toEqual(['pending:1'])
+  })
+
+  it('refuses drop and replay when the tables were emptied while the storage lives: the state is fixed at startup', async () => {
+    world.sql.database.records.set(LICENSE_IDENTIFIER, STORED_ROW)
+    await world.compose()
+    world.sql.holdExecutes = true
+    world.console(`whitelist remove ${LICENSE_IDENTIFIER}`)
+    world.sql.database.records.clear()
+    expect(await consoleSettled('storage pending drop 1')).toEqual([notOnEmptyTables])
+    expect(await consoleSettled('storage pending replay 1')).toEqual([notOnEmptyTables])
+    expect(pendingKeys()).toEqual(['pending:1'])
   })
 })

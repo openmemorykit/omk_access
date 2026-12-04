@@ -1,13 +1,15 @@
 import type { MessageKey } from '../../shared/message-key'
-import type { Actor, StatusView } from '../application/ports'
+import { StorageStatus, type Actor, type StatusView } from '../application/ports'
 import { errorText } from './error-text'
 import type { Values } from './line-writer'
+import type { PendingCommand } from './pending-command'
 import { CopyOutcome, type CopyReport, type PlainOutcome } from './storage-copy'
 import { ALLOWED_STORAGE_KINDS, StorageKind } from './storage-kind'
 
 export interface StorageCommand {
   readonly kind: StorageKind
   copy(actor: Actor): Promise<CopyReport>
+  readonly pending: PendingCommand
 }
 
 type Say = (key: MessageKey, values?: Values) => void
@@ -47,7 +49,20 @@ export function runStorageCopy(storage: StorageCommand, actor: Actor, say: Say):
   )
 }
 
+export function runStoragePending(storage: StorageCommand, actor: Actor, args: readonly string[], say: Say): void {
+  void storage.pending.run(actor, args, say).catch((error: unknown) => { say('storage.pendingFailed', { error: errorText(error) }) })
+}
+
+function sayJournalStatus(storage: StorageCommand, say: Say): void {
+  say('storage.statusJournal', { count: storage.pending.count() })
+}
+
 export function sayStorageStatus(storage: StorageCommand, status: StatusView, say: Say): void {
-  if (storage.kind === StorageKind.Unknown) return sayUnknownKind(say)
-  if (storage.kind === StorageKind.Mysql) say('storage.status', { count: status.pendingWrites })
+  if (storage.kind === StorageKind.Unknown) {
+    sayUnknownKind(say)
+    return sayJournalStatus(storage, say)
+  }
+  if (storage.kind !== StorageKind.Mysql) return
+  if (status.storage === StorageStatus.Unavailable) return sayJournalStatus(storage, say)
+  say('storage.status', { count: status.pendingWrites })
 }
