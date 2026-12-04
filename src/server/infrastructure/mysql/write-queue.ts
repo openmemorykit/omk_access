@@ -31,7 +31,7 @@ interface QueuedWrite {
 
 class OrderedWrites {
   private readonly waiting: QueuedWrite[] = []
-  private sending = false
+  private headUnsettled = false
   private retryDelay = WRITE_RETRY_FIRST_MS
 
   constructor(private readonly parts: WriteQueueParts) {}
@@ -47,8 +47,8 @@ class OrderedWrites {
 
   private sendHead(): void {
     const head = this.waiting[0]
-    if (this.sending || head === undefined) return
-    this.sending = true
+    if (this.headUnsettled || head === undefined) return
+    this.headUnsettled = true
     void this.parts.sql.execute(statementOf(head.operation)).then(() => { this.confirmed(head) }, (error: unknown) => { this.failed(head, error) })
   }
 
@@ -56,7 +56,7 @@ class OrderedWrites {
     this.waiting.shift()
     this.retryDelay = WRITE_RETRY_FIRST_MS
     this.forget(head)
-    this.sending = false
+    this.headUnsettled = false
     this.sendHead()
   }
 
@@ -74,7 +74,7 @@ class OrderedWrites {
     this.retryDelay = Math.min(delay * RETRY_GROWTH, WRITE_RETRY_MAX_MS)
     this.parts.log.storageRetry(error, delay)
     this.parts.timer.after(delay, () => {
-      this.sending = false
+      this.headUnsettled = false
       this.sendHead()
     })
   }

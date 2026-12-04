@@ -24,7 +24,7 @@ export const CopyOutcome = {
 } as const
 export type CopyOutcome = ValueOf<typeof CopyOutcome>
 
-type PlainOutcome = Exclude<CopyOutcome, typeof CopyOutcome.Done | typeof CopyOutcome.RefusedTooLong | typeof CopyOutcome.Failed>
+export type PlainOutcome = Exclude<CopyOutcome, typeof CopyOutcome.Done | typeof CopyOutcome.RefusedTooLong | typeof CopyOutcome.Failed>
 
 export type CopyReport =
   | { readonly outcome: typeof CopyOutcome.Done, readonly count: number }

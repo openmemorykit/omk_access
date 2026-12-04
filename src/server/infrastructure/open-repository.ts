@@ -1,5 +1,5 @@
 import type { KvpStore } from '@openmemorykit/core/shared'
-import type { AccessLog, AccessRepository, SqlClient, Timer, WriteBacklog } from '../application/ports'
+import { NO_PENDING_WRITES, type AccessLog, type AccessRepository, type SqlClient, type Timer, type WriteBacklog } from '../application/ports'
 import { createKvpAccessRepository } from './kvp-repository'
 import { createMysqlAccessRepository } from './mysql-repository'
 import { StorageKind } from './storage-kind'
@@ -7,8 +7,6 @@ import { StorageKind } from './storage-kind'
 export const MYSQL_START_WAIT_MS = 30_000
 export const MYSQL_START_POLL_MS = 500
 export const DATABASE_NEVER_STARTED = 'oxmysql did not start within the wait'
-
-const NO_PENDING_WRITES = 0
 
 export type StorageRepository = AccessRepository & WriteBacklog
 

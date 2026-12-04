@@ -1,5 +1,5 @@
 import type { KvpStore } from '@openmemorykit/core/shared'
-import type { AccessLog, AccessRepository, SqlClient, StoredRecords, Timer, WriteBacklog } from '../application/ports'
+import { NO_PENDING_WRITES, type AccessLog, type AccessRepository, type SqlClient, type StoredRecords, type Timer, type WriteBacklog } from '../application/ports'
 import type { AccessSettings, PlayerRecord } from '../domain/player-record'
 import { kvpHoldsData } from './mysql/kvp-holds-data'
 import { createTables, isEmpty, readTables } from './mysql/read-tables'
@@ -11,8 +11,6 @@ import { createWriteQueue, type WriteQueue } from './mysql/write-queue'
 export type MysqlAccessRepository = AccessRepository & WriteBacklog
 
 export const COPY_NEEDED_ERROR = 'the MySQL tables are empty while the KVP holds data: copy the KVP first'
-
-const NO_PENDING_WRITES = 0
 
 function unreadableRepository(error: Error): MysqlAccessRepository {
   const refuse = (): never => { throw error }

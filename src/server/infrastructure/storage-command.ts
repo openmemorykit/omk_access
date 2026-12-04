@@ -2,7 +2,7 @@ import type { MessageKey } from '../../shared/message-key'
 import type { Actor } from '../application/ports'
 import { errorText } from './error-text'
 import type { Values } from './line-writer'
-import { CopyOutcome, type CopyReport } from './storage-copy'
+import { CopyOutcome, type CopyReport, type PlainOutcome } from './storage-copy'
 import type { StorageKind } from './storage-kind'
 
 export interface StorageCommand {
@@ -12,7 +12,7 @@ export interface StorageCommand {
 
 type Say = (key: MessageKey, values?: Values) => void
 
-const PLAIN_OUTCOME_KEYS: Readonly<Record<Exclude<CopyOutcome, typeof CopyOutcome.Done | typeof CopyOutcome.RefusedTooLong | typeof CopyOutcome.Failed>, MessageKey>> = {
+const PLAIN_OUTCOME_KEYS: Readonly<Record<PlainOutcome, MessageKey>> = {
   [CopyOutcome.RefusedPlayer]: 'storage.copyRefusedPlayer',
   [CopyOutcome.RefusedAlreadyMysql]: 'storage.copyRefusedAlreadyMysql',
   [CopyOutcome.RefusedNoDatabase]: 'storage.copyRefusedNoDatabase',

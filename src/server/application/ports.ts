@@ -139,6 +139,8 @@ export interface WriteBacklog {
   pendingWrites(): number
 }
 
+export const NO_PENDING_WRITES = 0
+
 export interface Timer {
   after(milliseconds: number, task: () => void): () => void
 }
