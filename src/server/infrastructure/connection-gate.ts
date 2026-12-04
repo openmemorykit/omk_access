@@ -172,9 +172,9 @@ function failBeforeQueue(gate: Gate, current: GateServices | null, connection: C
 
 function failInQueue(gate: Gate, current: GateServices, connection: Connection, error: unknown): void {
   reportFailure(gate, current, connection, error)
+  attempt(gate, current, connection, () => current.groups.forget(connection.source))
   if (connection.deferral.settled()) return
   attempt(gate, current, connection, () => current.queue.withdraw(connection.source))
-  attempt(gate, current, connection, () => current.groups.forget(connection.source))
   refuseIfOpen(gate, current, connection)
 }
 

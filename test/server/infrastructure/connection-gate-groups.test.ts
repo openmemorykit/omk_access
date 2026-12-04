@@ -161,6 +161,16 @@ describe('connection gate: forgetting the group of a connection', () => {
     expect(groups.forgotten).toEqual([CONNECTING_SOURCE, CONNECTING_SOURCE])
   })
 
+  it('forgets the source when the join throws after the deferral was already settled (t9 Nit 5)', async () => {
+    groups.isWanted = false
+    queue.onJoin = (deferral) => {
+      deferral.done()
+      throw new Error('join broken after done')
+    }
+    await connectAndWait()
+    expect(groups.forgotten).toEqual([CONNECTING_SOURCE, CONNECTING_SOURCE])
+  })
+
   it('forgets the source when the queue is full', async () => {
     groups.isWanted = false
     queue.onJoin = (deferral) => {
