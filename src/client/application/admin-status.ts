@@ -30,6 +30,12 @@ export class AdminStatus {
     return this.remembered(radial.add() ? RadialState.Added : RadialState.Refused)
   }
 
+  forbidden(): void {
+    this.parts.session.closeEverything()
+    this.parts.radial.remove()
+    this.remembered(RadialState.NotAdmin)
+  }
+
   private notAdmin(): RadialState {
     if (this.lastState === RadialState.Added) this.parts.session.closeEverything()
     this.parts.radial.remove()

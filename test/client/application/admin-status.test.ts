@@ -75,3 +75,16 @@ describe('admin status: a player who stops being an administrator', () => {
     expect(calls.filter((call) => call === SESSION_CLOSED)).toHaveLength(1)
   })
 })
+
+describe('admin status: a forbidden answer to another request (fin-access N1)', () => {
+  it('closes the screens and removes the entry, then remembers that the player is no longer an administrator', async () => {
+    const { server, status, calls } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED])
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED, ENTRY_REMOVED])
+  })
+})
