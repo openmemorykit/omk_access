@@ -10,6 +10,7 @@ import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './l
 import { formatDuration } from './translate'
 import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
+import { ALLOWED_STORAGE_KINDS } from './storage-kind'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
 const ADMIN_STATUS_SIGNAL_OPERATION = 'adminStatusSignal'
@@ -113,7 +114,7 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     priorityRejected: (pair) => { write('log.config.priorityRejected', { pair }) },
     kindRejected: (kind) => { write('log.config.kindRejected', { kind }) },
-    unknownStorageKind: (raw) => { write('storage.unknownKind', { value: raw }) },
+    unknownStorageKind: (raw) => { write('storage.unknownKind', { value: raw, allowed: ALLOWED_STORAGE_KINDS }) },
     invalidLink: (raw) => { write('queue.invalidLink', { value: raw }) },
   }
 }

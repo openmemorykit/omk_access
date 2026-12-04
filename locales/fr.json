@@ -163,7 +163,7 @@
   "gate.endpointFailed": "Impossible de lire si le joueur {source} est encore en connexion : {error}. Gardé dans la file.",
   "channel.throttled": "Trop de requêtes du joueur {source} : refusées un moment.",
   "channel.failed": "La requête {kind} du joueur {source} a échoué : {error}",
-  "storage.unknownKind": "La convar omk_access_storage a une valeur inconnue, kvp utilisé : {value}",
+  "storage.unknownKind": "La convar omk_access_storage a une valeur inconnue : {value}. Valeurs admises : {allowed}. Les connexions sont refusées tant qu'elle n'est pas corrigée et omk_access redémarré.",
   "storage.waitingDatabase": "Attente du démarrage d'oxmysql, {seconds} s au plus.",
   "storage.writeRetry": "Échec d'une écriture en base, nouvel essai dans {seconds} s : {error}",
   "storage.writeSlow": "Une écriture en base n'a pas répondu en {seconds} s ; les écritures suivantes l'attendent.",
@@ -180,5 +180,6 @@
   "storage.copyRefusedFrozen": "Copie refusée : une copie précédente a gelé le stockage jusqu'au redémarrage d'omk_access.",
   "storage.keysMaybeCut": "La recherche dans le KVP pour {prefix} a rendu {max} clés, son maximum : la liste a pu être coupée et des entrées manquer.",
   "storage.status": "Stockage : mysql, {count} écritures en base en attente.",
-  "storage.copyRefusedPending": "Copie refusée, rien d'écrit : le KVP garde des écritures en attente dans son journal (clés pending:). Repasse omk_access_storage à mysql et redémarre omk_access pour que le journal parte, puis relance la copie."
+  "storage.copyRefusedPending": "Copie refusée, rien d'écrit : le KVP garde des écritures en attente dans son journal (clés pending:). Repasse omk_access_storage à mysql et redémarre omk_access pour que le journal parte, puis relance la copie.",
+  "storage.unknownKindRefused": "Stockage refusé : omk_access_storage a une valeur inconnue. Valeurs admises : {allowed}. Corrige-la, puis redémarre omk_access."
 }

@@ -163,7 +163,7 @@
   "gate.endpointFailed": "Could not read whether player {source} is still connecting: {error}. Kept in the queue.",
   "channel.throttled": "Too many requests from player {source}: refused for a moment.",
   "channel.failed": "Request {kind} from player {source} failed: {error}",
-  "storage.unknownKind": "Convar omk_access_storage has an unknown value, kvp used: {value}",
+  "storage.unknownKind": "Convar omk_access_storage has an unknown value: {value}. Allowed values: {allowed}. Connections are refused until it is fixed and omk_access restarts.",
   "storage.waitingDatabase": "Waiting for oxmysql to start, at most {seconds} s.",
   "storage.writeRetry": "Database write failed, next try in {seconds} s: {error}",
   "storage.writeSlow": "A database write has not answered within {seconds} s; the next writes wait for it.",
@@ -180,5 +180,6 @@
   "storage.copyRefusedFrozen": "Copy refused: an earlier copy froze the storage until omk_access restarts.",
   "storage.keysMaybeCut": "The KVP search for {prefix} returned {max} keys, its maximum: the list may be cut and some entries missing.",
   "storage.status": "Storage: mysql, {count} database writes waiting.",
-  "storage.copyRefusedPending": "Copy refused, nothing written: the KVP still holds database writes waiting in its journal (pending: keys). Set omk_access_storage to mysql and restart omk_access so the journal is sent, then run the copy again."
+  "storage.copyRefusedPending": "Copy refused, nothing written: the KVP still holds database writes waiting in its journal (pending: keys). Set omk_access_storage to mysql and restart omk_access so the journal is sent, then run the copy again.",
+  "storage.unknownKindRefused": "Storage refused: omk_access_storage has an unknown value. Allowed values: {allowed}. Fix it, then restart omk_access."
 }

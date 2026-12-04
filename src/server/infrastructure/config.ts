@@ -1,4 +1,5 @@
 import { convarChoice, convarInteger, printable, readConvar, type ConvarSource } from '@openmemorykit/core/shared'
+import * as v from 'valibot'
 import type { GenericSchema } from 'valibot'
 import { AcceptedKind, DEFAULT_ACCEPTED_KINDS } from '../../shared/accepted-kinds'
 import { QUEUE_SLOTS_MAX, RECONNECT_GRACE_DEFAULT_MS, RECONNECT_GRACE_MAX_MS } from '../../shared/limits'
@@ -6,7 +7,7 @@ import type { AccessConfig } from '../application/ports'
 import type { QueueConfig } from '../application/queue/ports'
 import { parsePriorityLevels } from '../domain/priority-levels'
 import { Locale } from './locale'
-import { StorageKind } from './storage-kind'
+import { ChoosableStorageKind, StorageKind } from './storage-kind'
 
 export const Convar = {
   Identifiers: 'omk_access_identifiers',
@@ -69,10 +70,19 @@ export function readLocale(source: ConvarSource, warnings: ConfigWarnings): Loca
   return value
 }
 
+const BLANK = ''
+
+const STORAGE_KIND_SCHEMA: GenericSchema<string, StorageKind> = v.pipe(
+  v.string(), v.trim(), v.toLowerCase(),
+  v.transform((value) => (value === BLANK ? StorageKind.Kvp : value)),
+  v.picklist(Object.values(ChoosableStorageKind)),
+)
+
 function readStorageKind(source: ConvarSource, warnings: ConfigWarnings): StorageKind {
-  const { value, warning } = readConvar<StorageKind>(source, Convar.Storage, convarChoice(StorageKind), StorageKind.Kvp)
-  if (warning !== null) warnings.unknownStorageKind(warning.raw)
-  return value
+  const { value, warning } = readConvar<StorageKind>(source, Convar.Storage, STORAGE_KIND_SCHEMA, StorageKind.Kvp)
+  if (warning === null) return value
+  warnings.unknownStorageKind(warning.raw)
+  return StorageKind.Unknown
 }
 
 interface PolledReading {

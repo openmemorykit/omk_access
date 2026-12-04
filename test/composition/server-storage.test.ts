@@ -23,6 +23,7 @@ beforeEach(() => {
 afterEach(() => world.restore())
 
 const BYPASSING = 2
+const ALLOWED_KINDS = 'kvp, mysql'
 const STORED_RECORD = JSON.stringify({ label: 'Alex', allowed: true, priority: null, addedBy: 'console', addedAt: START })
 const ROW = { identifier: LICENSE_IDENTIFIER, label: 'Alex', allowed: true, priority: null, added_by: 'console', added_at: START }
 
@@ -80,11 +81,26 @@ describe('storage at composition: choosing it', () => {
     expect(world.sql.calls).toEqual([])
   })
 
-  it('uses the KVP with one line when omk_access_storage has an unknown value', async () => {
-    world.convars.set('omk_access_storage', 'postgres')
+  it('refuses connections with one line giving the allowed values when omk_access_storage has an unknown value (J7-D13)', async () => {
+    world.convars.set('omk_access_storage', 'mysqll')
+    world.kvp.setString(`player:${LICENSE_IDENTIFIER}`, STORED_RECORD)
     await world.compose()
     expect(world.sql.calls).toEqual([])
-    expect(world.printed).toEqual([english['storage.unknownKind'].replace('{value}', 'postgres')])
+    expect(world.printed[0]).toBe(english['storage.unknownKind'].replace('{value}', 'mysqll').replace('{allowed}', ALLOWED_KINDS))
+    await expectRefusedButBypassAdmitted(english['refusal.unavailable'])
+  })
+
+  it('refuses the copy and shows the unknown value in the status, with the allowed values', async () => {
+    world.convars.set('omk_access_storage', 'mysqll')
+    world.kvp.setString(`player:${LICENSE_IDENTIFIER}`, STORED_RECORD)
+    await world.compose()
+    const refused = english['storage.unknownKindRefused'].replace('{allowed}', ALLOWED_KINDS)
+    world.console('storage copy')
+    await nextTurn()
+    expect(world.consoleLines.at(-1)).toBe(refused)
+    expect(world.sql.calls).toEqual([])
+    expect(world.kvp.getString(`player:${LICENSE_IDENTIFIER}`)).toBe(STORED_RECORD)
+    expect(world.console('status')).toContain(refused)
   })
 })
 

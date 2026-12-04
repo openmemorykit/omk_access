@@ -178,6 +178,8 @@ describe('readLocale', () => {
 describe('config: storage kind', () => {
   it.each([
     ['absent', {}],
+    ['empty', { [Convar.Storage]: '' }],
+    ['blank', { [Convar.Storage]: '  ' }],
     ['kvp', { [Convar.Storage]: 'kvp' }],
   ])('uses the KVP when the convar is %s, without a line', (_case, convars) => {
     const { config, warnings } = configOf(convars)
@@ -185,14 +187,16 @@ describe('config: storage kind', () => {
     expect(warnings.lines).toEqual([])
   })
 
-  it('uses MySQL when the convar says mysql', () => {
-    expect(configOf({ [Convar.Storage]: 'mysql' }).config.storageKind()).toBe(StorageKind.Mysql)
+  it.each(['mysql', 'MySQL', ' mysql '])('uses MySQL when the convar says %j, compared trimmed and without case', (value) => {
+    const { config, warnings } = configOf({ [Convar.Storage]: value })
+    expect(config.storageKind()).toBe(StorageKind.Mysql)
+    expect(warnings.lines).toEqual([])
   })
 
-  it('falls back to the KVP with one line for an unknown value', () => {
-    const { config, warnings } = configOf({ [Convar.Storage]: 'MySQL8' })
-    expect(config.storageKind()).toBe(StorageKind.Kvp)
-    expect(warnings.lines).toEqual(['storage MySQL8'])
+  it('gives the unknown kind with one line for an unknown value, instead of the KVP (J7-D13)', () => {
+    const { config, warnings } = configOf({ [Convar.Storage]: 'mysqll' })
+    expect(config.storageKind()).toBe(StorageKind.Unknown)
+    expect(warnings.lines).toEqual(['storage mysqll'])
   })
 })
 

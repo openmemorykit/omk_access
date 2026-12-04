@@ -171,7 +171,7 @@ describe('config warnings', () => {
       'Convar omk_access_queue_slots has an invalid value, default used: abc^ 1',
       'Priority pair rejected: x:0',
       'Identifier kind rejected: ip',
-      'Convar omk_access_storage has an unknown value, kvp used: MySQL^ 2',
+      'Convar omk_access_storage has an unknown value: MySQL^ 2. Allowed values: kvp, mysql. Connections are refused until it is fixed and omk_access restarts.',
       'Convar omk_access_queue_link must be an https:// address of at most 200 characters, ignored: http://example.invalid^ 3',
     ])
   })
