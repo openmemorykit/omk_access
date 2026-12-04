@@ -26,6 +26,7 @@ import {
 import type { AccessService } from '../application/access-service'
 import { ActorKind, type AccessControl, type Actor, type Clock, type PlayerIdentity, type Translate } from '../application/ports'
 import type { QueueService } from '../application/queue/ports'
+import { FivemEvent } from './fivem-events'
 
 export interface ChannelDependencies {
   readonly access: AccessService
@@ -37,8 +38,6 @@ export interface ChannelDependencies {
   readonly translate: Translate
   readonly print: (line: string) => void
 }
-
-export const ChannelEvent = { PlayerDropped: 'playerDropped' } as const
 
 type Answer = { readonly ok: true, readonly data: ResponseData } | { readonly ok: false, readonly error: EntryError }
 type RoutedKind = Exclude<RequestKind, typeof RequestKind.AdminStatus>
@@ -141,5 +140,5 @@ export function createRequestChannel(dependencies: ChannelDependencies): void {
       reportFailure(request, source, error)
     }
   })
-  on(ChannelEvent.PlayerDropped, () => limiter.forget(Number(source)))
+  on(FivemEvent.PlayerDropped, () => limiter.forget(Number(source)))
 }

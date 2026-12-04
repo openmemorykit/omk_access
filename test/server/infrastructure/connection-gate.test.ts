@@ -4,7 +4,8 @@ import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
 import { AccessAce } from '../../../src/server/infrastructure/access-control'
-import { createConnectionGate, GateEvent, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { createConnectionGate, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { FivemEvent } from '../../../src/server/infrastructure/fivem-events'
 import { UNREADABLE_ERROR } from '../../../src/server/infrastructure/error-text'
 import { UNAVAILABLE_FALLBACK } from '../../../src/server/infrastructure/translate'
 import { PLAYER_NAME_MAX_LENGTH } from '../../../src/shared'
@@ -76,7 +77,7 @@ afterEach(() => events.restore())
 
 function connect(source = CONNECTING_SOURCE, name: unknown = 'Alex', deferrals = new FakeFivemDeferrals(), setKickReason: (reason: string) => void = () => undefined): FakeFivemDeferrals {
   setEventSource(source)
-  events.emit(GateEvent.PlayerConnecting, name, setKickReason, deferrals)
+  events.emit(FivemEvent.PlayerConnecting, name, setKickReason, deferrals)
   return deferrals
 }
 
@@ -88,7 +89,7 @@ async function connectAndWait(source = CONNECTING_SOURCE, name: unknown = 'Alex'
 
 describe('connection gate: first turn', () => {
   it('registers the four events it serves', () => {
-    expect([...events.handlers.keys()].sort()).toEqual([GateEvent.ResourceStop, GateEvent.PlayerConnecting, GateEvent.PlayerDropped, GateEvent.PlayerJoining].sort())
+    expect([...events.handlers.keys()].sort()).toEqual([FivemEvent.ResourceStop, FivemEvent.PlayerConnecting, FivemEvent.PlayerDropped, FivemEvent.PlayerJoining].sort())
   })
 
   it('defers first, and answers nothing in the same turn', async () => {
@@ -213,8 +214,8 @@ describe('connection gate: an error that cannot be turned into text', () => {
 
   it('writes one line when the queue throws it on a resource stop', () => {
     queue.stop = () => { throw unprintable() }
-    expect(() => events.emit(GateEvent.ResourceStop, OWN_RESOURCE)).not.toThrow()
-    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.ResourceStop, error: UNREADABLE_ERROR } }])
+    expect(() => events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)).not.toThrow()
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: FivemEvent.ResourceStop, error: UNREADABLE_ERROR } }])
   })
 })
 
@@ -333,7 +334,7 @@ describe('connection gate: failures before defer (D5)', () => {
     expect(deferrals.dones()).toEqual([{ kind: FivemCallKind.Done, args: [refusalTextOf(UNAVAILABLE)] }])
     expect(access.calls).toEqual([])
     expect(queue.joined).toEqual([])
-    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error } }])
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error } }])
   })
 
   it('lets nothing escape when the refusal throws as well', async () => {
@@ -399,7 +400,7 @@ describe('connection gate: defer that throws, cancelled in the same turn', () =>
     expect(deferrals.dones()).toEqual([])
     expect(lines.map((line) => decodeText(line))).toEqual([
       { key: 'gate.failed', params: { playerName: 'Alex', error: 'Error: no defer' } },
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: kick reason closed' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: kick reason closed' } },
     ])
   })
 
@@ -420,8 +421,8 @@ describe('connection gate: defer that throws, cancelled in the same turn', () =>
     await nextTurn()
     expect(deferrals.dones()).toEqual([])
     expect(lines.map((line) => decodeText(line))).toEqual([
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: no defer' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: no defer' } },
     ])
   })
 
@@ -452,9 +453,9 @@ describe('connection gate: defer that throws, cancelled in the same turn', () =>
     await nextTurn()
     expect(deferrals?.dones()).toEqual([])
     expect(lines.map((line) => decodeText(line))).toEqual([
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: no defer' } },
-      { key: 'gate.eventFailed', params: { event: GateEvent.PlayerConnecting, error: 'Error: cancel closed' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: deferral unavailable' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: no defer' } },
+      { key: 'gate.eventFailed', params: { event: FivemEvent.PlayerConnecting, error: 'Error: cancel closed' } },
     ])
   })
 })
@@ -494,9 +495,9 @@ describe('connection gate before the composition', () => {
 
   it('ignores the resource stop, the joining and the dropping of a player', () => {
     setEventSource(PLAYER_SOURCE)
-    events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
-    events.emit(GateEvent.PlayerJoining, String(CONNECTING_SOURCE))
-    events.emit(GateEvent.PlayerDropped, 'Exiting')
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
+    events.emit(FivemEvent.PlayerJoining, String(CONNECTING_SOURCE))
+    events.emit(FivemEvent.PlayerDropped, 'Exiting')
     expect(lines).toEqual([])
   })
 })
@@ -533,74 +534,74 @@ describe('connection gate when reading the services throws', () => {
   it('lets nothing escape from the queue events, with one line each', () => {
     setEventSource(PLAYER_SOURCE)
     expect(() => {
-      events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
-      events.emit(GateEvent.PlayerJoining, String(CONNECTING_SOURCE))
-      events.emit(GateEvent.PlayerDropped, 'Exiting')
+      events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
+      events.emit(FivemEvent.PlayerJoining, String(CONNECTING_SOURCE))
+      events.emit(FivemEvent.PlayerDropped, 'Exiting')
     }).not.toThrow()
-    expect(lines).toEqual([GateEvent.ResourceStop, GateEvent.PlayerJoining, GateEvent.PlayerDropped].map((event) => `Event ${event} failed: Error: composition broken`))
+    expect(lines).toEqual([FivemEvent.ResourceStop, FivemEvent.PlayerJoining, FivemEvent.PlayerDropped].map((event) => `Event ${event} failed: Error: composition broken`))
   })
 })
 
 describe('connection gate: resource stop (D22)', () => {
   it('stops the queue when the engine stops this resource', () => {
-    events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
     expect(queue.stopped).toBe(1)
   })
 
   it('takes an empty invoker for the engine', () => {
     events.invoker = ''
-    events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
     expect(queue.stopped).toBe(1)
   })
 
   it('ignores the stop of another resource', () => {
-    events.emit(GateEvent.ResourceStop, 'omk_ui')
+    events.emit(FivemEvent.ResourceStop, 'omk_ui')
     expect(queue.stopped).toBe(0)
   })
 
   it('ignores a stop of this resource triggered by another resource', () => {
     events.invoker = 'omk_ui'
-    events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
     expect(queue.stopped).toBe(0)
   })
 
   it('writes one line when the queue fails to stop', () => {
     queue.stop = () => { throw new Error('stop broken') }
-    events.emit(GateEvent.ResourceStop, OWN_RESOURCE)
-    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: GateEvent.ResourceStop, error: 'Error: stop broken' } }])
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
+    expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: FivemEvent.ResourceStop, error: 'Error: stop broken' } }])
   })
 })
 
 describe('connection gate: joining and dropping (C1)', () => {
   it('relays oldId, the temporary source, as a number, not the global source', () => {
     setEventSource(PLAYER_SOURCE)
-    events.emit(GateEvent.PlayerJoining, '65537')
+    events.emit(FivemEvent.PlayerJoining, '65537')
     expect(queue.playersJoined).toEqual([65_537])
   })
 
   it('ignores an oldId that is not a player source', () => {
-    events.emit(GateEvent.PlayerJoining, undefined)
-    events.emit(GateEvent.PlayerJoining, 'abc')
+    events.emit(FivemEvent.PlayerJoining, undefined)
+    events.emit(FivemEvent.PlayerJoining, 'abc')
     expect(queue.playersJoined).toEqual([])
   })
 
   it('lets nothing escape when the queue fails on a joining player', () => {
     queue.playerJoined = () => { throw new Error('unknown source') }
-    expect(() => events.emit(GateEvent.PlayerJoining, '65537')).not.toThrow()
+    expect(() => events.emit(FivemEvent.PlayerJoining, '65537')).not.toThrow()
     expect(lines.map((line) => decodeText(line).key)).toEqual(['gate.eventFailed'])
   })
 
   it('relays a dropped player to the queue with the identifier of queueProfile', () => {
     access.profile = { identifier: LICENSE_IDENTIFIER, priorities: ['vip'] }
     setEventSource(PLAYER_SOURCE)
-    events.emit(GateEvent.PlayerDropped, 'Exiting')
+    events.emit(FivemEvent.PlayerDropped, 'Exiting')
     expect(access.callsOf('queueProfile')).toEqual([[PLAYER_SOURCE]])
     expect(queue.playersLeft).toEqual([LICENSE_IDENTIFIER])
   })
 
   it('ignores a drop without a player source', () => {
     setEventSource(0)
-    events.emit(GateEvent.PlayerDropped, 'Exiting')
+    events.emit(FivemEvent.PlayerDropped, 'Exiting')
     expect(queue.playersLeft).toEqual([])
   })
 })

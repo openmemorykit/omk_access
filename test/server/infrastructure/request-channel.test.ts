@@ -2,7 +2,8 @@ import { createEventBus, createManualClock, createSerializationFake, EmptyTableS
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ActorKind, type PlayerIdentity } from '../../../src/server/application/ports'
 import { AccessAce, createAccessControl } from '../../../src/server/infrastructure/access-control'
-import { ChannelEvent, createRequestChannel } from '../../../src/server/infrastructure/request-channel'
+import { FivemEvent } from '../../../src/server/infrastructure/fivem-events'
+import { createRequestChannel } from '../../../src/server/infrastructure/request-channel'
 import { AccessEvent, EntryError, Outcome, RequestKind, REQUEST_WINDOW_MS, REQUESTS_PER_WINDOW, type AccessResponse, type PriorityLevel } from '../../../src/shared'
 import { aRecordView, decodeText, echoTranslate, FakeAccess, FakeQueue, installFivemEvents, setEventSource, type FivemEvents } from '../../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER } from '../../support/fake-ports'
@@ -293,7 +294,7 @@ describe('request channel: guards', () => {
   it('forgets the limit of a player who drops', () => {
     for (let index = 0; index <= REQUESTS_PER_WINDOW; index += 1) ask(PLAYER_SOURCE, { kind: RequestKind.AdminStatus })
     setEventSource(PLAYER_SOURCE)
-    events.emit(ChannelEvent.PlayerDropped, 'Exiting')
+    events.emit(FivemEvent.PlayerDropped, 'Exiting')
     expect(ask(PLAYER_SOURCE, { kind: RequestKind.AdminStatus })?.outcome).toBe(Outcome.Done)
   })
 })

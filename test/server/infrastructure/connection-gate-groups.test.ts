@@ -3,7 +3,8 @@ import { ConnectingGroups } from '../../../src/server/application/connecting-gro
 import type { ConnectingGroupLookup } from '../../../src/server/application/connecting-group-lookup'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
-import { createConnectionGate, GateEvent, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { createConnectionGate, type GateServices } from '../../../src/server/infrastructure/connection-gate'
+import { FivemEvent } from '../../../src/server/infrastructure/fivem-events'
 import { ManualClock } from '../../support/fake-ports'
 import {
   decodeText,
@@ -76,7 +77,7 @@ afterEach(() => events.restore())
 async function connectAndWait(source = CONNECTING_SOURCE): Promise<FakeFivemDeferrals> {
   const deferrals = new FakeFivemDeferrals()
   setEventSource(source)
-  events.emit(GateEvent.PlayerConnecting, 'Alex', () => undefined, deferrals)
+  events.emit(FivemEvent.PlayerConnecting, 'Alex', () => undefined, deferrals)
   await nextTurn()
   return deferrals
 }
@@ -141,14 +142,14 @@ describe('connection gate: waiting for the framework group', () => {
 
 describe('connection gate: forgetting the group of a connection', () => {
   it('forgets the temporary source at playerJoining', () => {
-    events.emit(GateEvent.PlayerJoining, String(CONNECTING_SOURCE))
+    events.emit(FivemEvent.PlayerJoining, String(CONNECTING_SOURCE))
     expect(groups.forgotten).toEqual([CONNECTING_SOURCE])
     expect(queue.playersJoined).toEqual([CONNECTING_SOURCE])
   })
 
   it('forgets the source at playerDropped', () => {
     setEventSource(PLAYER_SOURCE)
-    events.emit(GateEvent.PlayerDropped, 'Exiting')
+    events.emit(FivemEvent.PlayerDropped, 'Exiting')
     expect(groups.forgotten).toEqual([PLAYER_SOURCE])
   })
 

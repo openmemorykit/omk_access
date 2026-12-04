@@ -1,7 +1,7 @@
 import { ALL_PLAYERS, createServerEvents, isPlayerSource, type RejectionHandler, type ServerEventTransport } from '@openmemorykit/core/shared'
 import { ACCESS_EVENT_SCHEMAS, AccessEvent } from '../../shared'
 import type { Clock, PlayerIdentity } from '../application/ports'
-import { ChannelEvent } from './request-channel'
+import { FivemEvent } from './fivem-events'
 
 export const FrameworkPlayerEvent = { CharacterLoaded: 'esx:playerLoaded', GroupChanged: 'esx:setGroup' } as const
 
@@ -48,6 +48,6 @@ export function startAdminStatusSignals({ transport, identity, clock }: AdminSta
     events.emitToClient(playerId, AccessEvent.AdminStatusStale, NO_PAYLOAD)
   }
   Object.values(FrameworkPlayerEvent).forEach((event) => on(event, signalPlayer))
-  on(ChannelEvent.PlayerDropped, () => limiter.forget(Number(source)))
+  on(FivemEvent.PlayerDropped, () => limiter.forget(Number(source)))
   events.emitToClient(ALL_PLAYERS, AccessEvent.AdminStatusStale, NO_PAYLOAD)
 }
