@@ -117,9 +117,9 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   return { services, identity }
 }
 
-function startSignalsWithoutUndoingComposition({ transport, clock }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
+function startSignalsWithoutUndoingComposition({ transport, clock, timer }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
   try {
-    startAdminStatusSignals({ transport, identity, clock })
+    startAdminStatusSignals({ transport, identity, clock, timer })
   } catch (error) {
     base.log.adminStatusSignalFailed(error)
   }

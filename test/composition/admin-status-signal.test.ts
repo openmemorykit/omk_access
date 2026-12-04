@@ -38,6 +38,11 @@ function signalTargetsAfterStart(): number[] {
   return signalTargets().filter((target) => target !== ALL_PLAYERS)
 }
 
+function elapse(milliseconds: number): void {
+  world.clock.advance(milliseconds)
+  world.timer.advance(milliseconds)
+}
+
 async function seat(temporarySource: number, source: number, identifier: string): Promise<void> {
   await world.connect(temporarySource, [identifier])
   world.join(temporarySource, source)
@@ -147,6 +152,39 @@ describe('the admin status signal on the ESX events (D1)', () => {
     world.clock.advance(1)
     world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
     expect(signalTargetsAfterStart()).toEqual([PLAYER, OTHER_PLAYER, PLAYER])
+  })
+
+  it('sends a group change held in the window once, at the end of the window, never a third time (D1 M1)', async () => {
+    await composeWithSeatedPlayers('esx')
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
+    elapse(300)
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'user', 'admin')
+    elapse(300)
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
+    expect(signalTargetsAfterStart()).toEqual([PLAYER])
+    elapse(ONE_SECOND_MS - 600)
+    expect(signalTargetsAfterStart()).toEqual([PLAYER, PLAYER])
+    elapse(5 * ONE_SECOND_MS)
+    expect(signalTargetsAfterStart()).toEqual([PLAYER, PLAYER])
+  })
+
+  it('arms no deferred send when no event was held', async () => {
+    await composeWithSeatedPlayers('esx')
+    const pendingBefore = world.timer.pending()
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
+    expect(world.timer.pending()).toBe(pendingBefore)
+    elapse(5 * ONE_SECOND_MS)
+    expect(signalTargetsAfterStart()).toEqual([PLAYER])
+  })
+
+  it('cancels the deferred send of a player who leaves during the window', async () => {
+    await composeWithSeatedPlayers('esx')
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
+    elapse(300)
+    world.events.emit(ESX_SET_GROUP, PLAYER, 'user', 'admin')
+    world.leave(PLAYER)
+    elapse(5 * ONE_SECOND_MS)
+    expect(signalTargetsAfterStart()).toEqual([PLAYER])
   })
 
   it('forgets a player who left: a new player under the same id is signalled at once', async () => {
