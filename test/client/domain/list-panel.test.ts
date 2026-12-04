@@ -2,7 +2,7 @@ import { BadgeTone, IDENTIFIER_PATTERN, ItemKind, MenuPanelSchema, type Item } f
 import { describe, expect, it } from 'vitest'
 import { buildListPanel } from '../../../src/client/domain/list-panel'
 import { PAGE_SIZE, WhitelistItem, WhitelistPanel } from '../../../src/shared'
-import { LONG_LABEL, entriesOf, entryNumber, listPage } from '../../support/client-fixtures'
+import { LONG_LABEL, recordViewsOf, recordViewNumber, listPage } from '../../support/client-fixtures'
 import { identifiersOf, refusalsOf } from '../../support/contract-check'
 import { LOCALES, createTranslate, translateEnglish } from '../../support/translate'
 
@@ -28,21 +28,21 @@ describe('buildListPanel', () => {
   })
 
   it('shows the label, or the identifier when there is no label, and the kind of identifier as value', () => {
-    const entries = [entryNumber(1), entryNumber(2, { label: '' })]
+    const entries = [recordViewNumber(1), recordViewNumber(2, { label: '' })]
     const [first, second] = buildListPanel(listPage({ entries }), translateEnglish).items.slice(3)
     expect(first).toMatchObject({ label: 'Player 1', value: 'license' })
     expect(second).toMatchObject({ label: entries[1]?.identifier, value: 'license' })
   })
 
   it('adds the Online badge, success tone, for a connected player only', () => {
-    const entries = [entryNumber(1, { online: true }), entryNumber(2, { online: false })]
+    const entries = [recordViewNumber(1, { online: true }), recordViewNumber(2, { online: false })]
     const [online, offline] = buildListPanel(listPage({ entries }), translateEnglish).items.slice(3)
     expect(online).toMatchObject({ badge: { tone: BadgeTone.Success, label: 'Online' } })
     expect(offline).not.toHaveProperty('badge')
   })
 
   it('shows the whole identifier as value when it has no kind', () => {
-    const panel = buildListPanel(listPage({ entries: [entryNumber(1, { identifier: 'nokind' })] }), translateEnglish)
+    const panel = buildListPanel(listPage({ entries: [recordViewNumber(1, { identifier: 'nokind' })] }), translateEnglish)
     expect(panel.items[3]).toMatchObject({ value: 'nokind' })
   })
 
@@ -52,13 +52,13 @@ describe('buildListPanel', () => {
   })
 
   it('has only the Next page link on page 1 of 3, valued with the target page', () => {
-    const items = buildListPanel(listPage({ page: 1, pageCount: 3, total: 120, entries: entriesOf(PAGE_SIZE) }), translateEnglish).items
+    const items = buildListPanel(listPage({ page: 1, pageCount: 3, total: 120, entries: recordViewsOf(PAGE_SIZE) }), translateEnglish).items
     expect(ids(items).filter((id) => id.startsWith('whitelist.page'))).toEqual([WhitelistItem.NextPage])
     expect(items.at(-1)).toMatchObject({ id: WhitelistItem.NextPage, label: 'Next page', value: '2/3' })
   })
 
   it('has both links on page 2 of 3, Previous first and Next last', () => {
-    const items = buildListPanel(listPage({ page: 2, pageCount: 3, total: 120, entries: entriesOf(PAGE_SIZE) }), translateEnglish).items
+    const items = buildListPanel(listPage({ page: 2, pageCount: 3, total: 120, entries: recordViewsOf(PAGE_SIZE) }), translateEnglish).items
     expect(ids(items).slice(0, 4)).toEqual([WhitelistItem.Enabled, WhitelistItem.Add, WhitelistItem.Refused, WhitelistItem.PreviousPage])
     expect(items[3]).toMatchObject({ label: 'Previous page', value: '1/3' })
     expect(items.at(-1)).toMatchObject({ id: WhitelistItem.NextPage, value: '3/3' })
@@ -70,7 +70,7 @@ describe('buildListPanel', () => {
   })
 
   it.each(Object.entries(LOCALES))('passes the contract schema with a full page, in %s', (_language, texts) => {
-    const entries = entriesOf(PAGE_SIZE).map((entry) => ({ ...entry, label: LONG_LABEL }))
+    const entries = recordViewsOf(PAGE_SIZE).map((record) => ({ ...record, label: LONG_LABEL }))
     const panel = buildListPanel(listPage({ page: 2, pageCount: 20, total: 1000, entries }), createTranslate(texts))
     expect(refusalsOf(MenuPanelSchema, panel)).toBe('')
     expect(identifiersOf(panel).every((id) => IDENTIFIER_PATTERN.test(id))).toBe(true)
@@ -78,7 +78,7 @@ describe('buildListPanel', () => {
 
   it('cuts an identifier that does not fit a label or a value of the contract', () => {
     const identifier = `custom:${'x'.repeat(74)}`
-    const panel = buildListPanel(listPage({ entries: [entryNumber(1, { identifier, label: '' })] }), translateEnglish)
+    const panel = buildListPanel(listPage({ entries: [recordViewNumber(1, { identifier, label: '' })] }), translateEnglish)
     expect(refusalsOf(MenuPanelSchema, panel)).toBe('')
   })
 

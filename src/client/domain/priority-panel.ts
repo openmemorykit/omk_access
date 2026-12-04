@@ -1,6 +1,6 @@
 import { ActionVariant, ContractVersion, IconName, ItemKind, PanelKind, type Item, type MenuPanel } from '@openmemorykit/ui/contract'
 import { PriorityItem, PriorityPanel, type PriorityLevel, type PriorityPageData } from '../../shared'
-import { entryRow, sectionRow } from './display'
+import { recordRow, sectionRow } from './display'
 import { pageLinks } from './page-links'
 import { RowPrefix, SectionId, rowId } from './row-ids'
 import type { Translate } from './translate'
@@ -12,7 +12,7 @@ function addRows(levels: readonly PriorityLevel[], translate: Translate): Item[]
 
 export function buildPriorityPanel(view: PriorityPageData, levels: readonly PriorityLevel[], translate: Translate): MenuPanel {
   const links = pageLinks({ previous: PriorityItem.PreviousPage, next: PriorityItem.NextPage }, view, translate)
-  const rows = view.entries.map((entry, index) => entryRow(entry, rowId(RowPrefix.PriorityEntry, index), entry.priority ?? '', translate))
+  const rows = view.entries.map((record, index) => recordRow(record, rowId(RowPrefix.PriorityEntry, index), record.priority ?? '', translate))
   return {
     version: ContractVersion.V1,
     kind: PanelKind.Menu,

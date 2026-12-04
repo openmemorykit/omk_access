@@ -17,7 +17,7 @@ export interface PriorityAddParts {
 }
 
 export interface ReceivedRecord {
-  readonly entry: RecordView
+  readonly record: RecordView
   readonly levels: readonly PriorityLevel[]
 }
 
@@ -46,8 +46,8 @@ export class PriorityAdd {
     })
     if (reply.status !== GatewayStatus.Data) return rejectionResult(reply, PriorityFormFields, translate)
     notifier.say(NotificationTone.Success, 'ui.notify.priorityAdded')
-    const { entry, levels } = reply.data
-    rememberRecordToShow(entry === null ? undefined : { entry, levels })
+    const { entry: record, levels } = reply.data
+    rememberRecordToShow(record === null ? undefined : { record, levels })
     return { outcome: FormOutcome.Accepted }
   }
 }

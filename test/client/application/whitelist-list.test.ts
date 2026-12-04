@@ -1,7 +1,7 @@
 import { CloseReason, ItemKind, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { AccessRadial, EntryError, PAGE_SIZE, RecordPanel, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
-import { entriesOf, entryNumber } from '../../support/client-fixtures'
+import { recordViewsOf, recordViewNumber } from '../../support/client-fixtures'
 import { answerList, createHarness, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
 import { LEVELS } from '../../support/shared-fixtures'
 import { FORBIDDEN, TIMEOUT, rejected } from '../../support/fake-server'
@@ -31,8 +31,8 @@ describe('the whitelist list', () => {
   })
 
   it('goes to the next page: asks the server for it, then updates the panel', async () => {
-    const { ui, server } = await started({ page: 1, pageCount: 3, total: 120, entries: entriesOf(PAGE_SIZE) })
-    answerList(server, { page: 2, pageCount: 3, total: 120, entries: entriesOf(PAGE_SIZE) })
+    const { ui, server } = await started({ page: 1, pageCount: 3, total: 120, entries: recordViewsOf(PAGE_SIZE) })
+    answerList(server, { page: 2, pageCount: 3, total: 120, entries: recordViewsOf(PAGE_SIZE) })
     ui.select(WhitelistPanel.List, WhitelistItem.NextPage)
     await settle()
     expect(server.requests.at(-1)).toEqual({ kind: RequestKind.ListPage, page: 2 })
@@ -127,7 +127,7 @@ describe('the whitelist list', () => {
   })
 
   it('opens the record of the chosen row, with the levels of the page that was just answered', async () => {
-    const entries = [entryNumber(1), entryNumber(2, { priority: 'staff' })]
+    const entries = [recordViewNumber(1), recordViewNumber(2, { priority: 'staff' })]
     const { ui } = await started({ entries, total: 2 })
     ui.select(WhitelistPanel.List, 'whitelist.entry-1')
     const [pushed] = ui.callsNamed('pushMenu')

@@ -13,7 +13,7 @@ export function levelsOf(count: number): PriorityLevel[] {
   return Array.from({ length: count }, (_, index) => ({ name: `level${index}`, weight: index + 1 }))
 }
 
-export const ENTRY: RecordView = {
+export const RECORD_VIEW: RecordView = {
   identifier: LICENSE_IDENTIFIER,
   label: 'Alex',
   addedAt: 1_764_000_000_000,

@@ -2,8 +2,8 @@ import { CloseReason, FormOutcome, type FormPanel } from '@openmemorykit/ui/cont
 import { describe, expect, it } from 'vitest'
 import { RadialState } from '../../../src/client/application/admin-status'
 import { AccessRadial, EntryError, RequestKind, WhitelistField, WhitelistItem, WhitelistPanel } from '../../../src/shared'
-import { answerEntry, answerList, createHarness, lastPanel, notificationTitles, settle } from '../../support/access-harness'
-import { entryNumber } from '../../support/client-fixtures'
+import { answerRecordView, answerList, createHarness, lastPanel, notificationTitles, settle } from '../../support/access-harness'
+import { recordViewNumber } from '../../support/client-fixtures'
 import { FORBIDDEN, THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
 import { LEVELS, LICENSE_IDENTIFIER } from '../../support/shared-fixtures'
 
@@ -23,7 +23,7 @@ const VALUES = { [WhitelistField.Identifier]: ` ${LICENSE_IDENTIFIER} `, [Whitel
 describe('the whitelist add form', () => {
   it('sends the trimmed identifier and the label, then accepts', async () => {
     const { ui, server } = await openForm()
-    answerEntry(server, RequestKind.AddEntry, entryNumber(1))
+    answerRecordView(server, RequestKind.AddEntry, recordViewNumber(1))
     expect(await ui.submit(WhitelistPanel.Add, VALUES)).toEqual({ outcome: FormOutcome.Accepted })
     expect(server.requests.at(-1)).toEqual({ kind: RequestKind.AddEntry, identifier: LICENSE_IDENTIFIER, label: 'Alex' })
     expect(notificationTitles(ui)).toEqual(['Added to the whitelist'])
@@ -31,7 +31,7 @@ describe('the whitelist add form', () => {
 
   it('goes back to the list once the form is closed after the acceptance', async () => {
     const { ui, server } = await openForm()
-    answerEntry(server, RequestKind.AddEntry, entryNumber(1))
+    answerRecordView(server, RequestKind.AddEntry, recordViewNumber(1))
     await ui.submit(WhitelistPanel.Add, VALUES)
     ui.closeFromKit(WhitelistPanel.Add, CloseReason.ClosedByOwner)
     await settle()
@@ -101,7 +101,7 @@ describe('the whitelist add form', () => {
     ui.selectRadial(AccessRadial.Main, AccessRadial.Whitelist)
     await settle()
     ui.select(WhitelistPanel.List, WhitelistItem.Add)
-    answerEntry(server, RequestKind.AddEntry, entryNumber(1))
+    answerRecordView(server, RequestKind.AddEntry, recordViewNumber(1))
     await ui.submit(WhitelistPanel.Add, VALUES)
     ui.closeFromKit(WhitelistPanel.Add, CloseReason.ClosedByOwner)
     await settle()

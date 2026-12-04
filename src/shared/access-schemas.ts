@@ -71,7 +71,7 @@ export const RecordViewSchema: v.GenericSchema<RecordView> = v.strictObject({
   priority: NullableLevelNameSchema,
 })
 
-const EntriesSchema = readonlyList(RecordViewSchema, PAGE_SIZE)
+const RecordListSchema = readonlyList(RecordViewSchema, PAGE_SIZE)
 
 export const RefusalViewSchema: v.GenericSchema<RefusalView> = v.strictObject({
   identifier: IdentifierSchema,
@@ -84,14 +84,14 @@ export const ListPageDataSchema: v.GenericSchema<ListPageData> = v.strictObject(
   page: PageSchema,
   pageCount: PageSchema,
   total: integerBetween(NONE, MAX_RECORDS),
-  entries: EntriesSchema,
+  entries: RecordListSchema,
 })
 
 export const PriorityPageDataSchema: v.GenericSchema<PriorityPageData> = v.strictObject({
   page: PageSchema,
   pageCount: PageSchema,
   total: integerBetween(NONE, MAX_RECORDS),
-  entries: EntriesSchema,
+  entries: RecordListSchema,
 })
 
 const WaitingViewSchema: v.GenericSchema<WaitingView> = v.strictObject({
@@ -146,16 +146,16 @@ const RequestVariantsSchema: v.GenericSchema<AccessRequest> = v.variant('kind', 
   requestOf(RequestKind.RemoveRecord, { identifier: IdentifierSchema }),
 ])
 
-const NullableEntrySchema = v.nullable(RecordViewSchema)
+const NullableRecordSchema = v.nullable(RecordViewSchema)
 
 export const ResponseDataSchema: v.GenericSchema<ResponseData> = v.variant('kind', [
   dataOf(RequestKind.ListPage, { page: ListPageDataSchema, levels: LevelsSchema }),
   dataOf(RequestKind.AddEntry, { entry: RecordViewSchema, levels: LevelsSchema }),
-  dataOf(RequestKind.RemoveEntry, { entry: NullableEntrySchema, levels: LevelsSchema }),
+  dataOf(RequestKind.RemoveEntry, { entry: NullableRecordSchema, levels: LevelsSchema }),
   dataOf(RequestKind.SetWhitelistEnabled, { enabled: v.boolean() }),
   dataOf(RequestKind.RecentRefusals, { refusals: readonlyList(RefusalViewSchema, RECENT_REFUSALS_MAX) }),
   dataOf(RequestKind.PriorityPage, { page: PriorityPageDataSchema, levels: LevelsSchema }),
-  dataOf(RequestKind.SetPriority, { entry: NullableEntrySchema, levels: LevelsSchema }),
+  dataOf(RequestKind.SetPriority, { entry: NullableRecordSchema, levels: LevelsSchema }),
   dataOf(RequestKind.QueuePage, { view: QueueViewSchema }),
   dataOf(RequestKind.SetQueueEnabled, { enabled: v.boolean() }),
   dataOf(RequestKind.AdminStatus, { admin: v.boolean(), levels: LevelsSchema }),
