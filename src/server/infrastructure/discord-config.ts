@@ -1,7 +1,8 @@
 import type { ConvarSource } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
-import { isDiscordId, parseRoleLevels } from '../domain/role-levels'
+import { isDiscordId } from '../domain/role-levels'
 import { createPolledWarningMemory, type PolledWarningMemory } from './config'
+import { readLevelPairs } from './level-pairs-config'
 
 export const DiscordConvar = {
   Guild: 'omk_access_discord_guild',
@@ -30,7 +31,6 @@ export interface DiscordConfig {
 }
 
 const TOKEN_PATTERN = /^[A-Za-z0-9._-]{1,200}$/
-const LEVEL_NAMES_SEPARATOR = '\u0000'
 
 interface Reading {
   readonly source: ConvarSource
@@ -49,17 +49,10 @@ function readChecked(reading: Reading, name: string, isValid: (raw: string) => b
 }
 
 function readLevelOfRole(reading: Reading, known: readonly PriorityLevel[]): ReadonlyMap<string, string> {
-  const name = DiscordConvar.RoleLevels
-  const raw = reading.source.read(name) ?? ''
-  const { levelOfRole, invalid, unknownLevel } = parseRoleLevels(raw, known)
-  if (invalid.length + unknownLevel.length === 0) reading.memory.forget(name)
-  else {
-    reading.memory.reportOncePerValue(name, [raw, ...known.map((level) => level.name)].join(LEVEL_NAMES_SEPARATOR), () => {
-      invalid.forEach((pair) => { reading.warnings.invalidRole(pair) })
-      unknownLevel.forEach((pair) => { reading.warnings.unknownLevel(pair) })
-    })
-  }
-  return levelOfRole
+  return readLevelPairs(reading, DiscordConvar.RoleLevels, known, isDiscordId, {
+    invalid: (pair) => { reading.warnings.invalidRole(pair) },
+    unknownLevel: (pair) => { reading.warnings.unknownLevel(pair) },
+  })
 }
 
 function readSettings(reading: Reading, known: readonly PriorityLevel[]): DiscordSettings | null {
