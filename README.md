@@ -149,7 +149,7 @@ Limits of the queue:
 
 ## Connection card
 
-While a player waits in the queue, their connection screen shows a card (an Adaptive Card) instead of the sentence: the title, the rank in large type, the number waiting, the level when the player has one, a bar of ten cells that fills up as the player moves forward, the time waited, the sentence of `omk_access_queue_message`, and an optional button that opens a link. Every text is translated, except the sentence and the button label. The card is on by default.
+While a player waits in the queue, their connection screen shows a card (an Adaptive Card) instead of the sentence: the title, the rank in large type, the number waiting, the level when the player has one, a bar of ten cells that fills up as the player moves forward, the time waited, the sentence of `omk_access_queue_message`, and an optional button that opens a link. Every text is translated, except the sentence and a button label set with `omk_access_queue_link_label`. The card is on by default.
 
 ```
 set omk_access_queue_card off
@@ -433,7 +433,7 @@ Limites de la file :
 
 ## Carte de connexion
 
-Pendant qu'un joueur attend dans la file, son écran de connexion montre une carte (une Adaptive Card) à la place de la phrase : le titre, le rang en grand, le nombre de joueurs en attente, le niveau quand le joueur en a un, une barre de dix cases qui se remplit à mesure qu'il avance, le temps d'attente, la phrase de `omk_access_queue_message`, et un bouton facultatif qui ouvre un lien. Tous les textes sont traduits, sauf la phrase et le libellé du bouton. La carte est active par défaut.
+Pendant qu'un joueur attend dans la file, son écran de connexion montre une carte (une Adaptive Card) à la place de la phrase : le titre, le rang en grand, le nombre de joueurs en attente, le niveau quand le joueur en a un, une barre de dix cases qui se remplit à mesure qu'il avance, le temps d'attente, la phrase de `omk_access_queue_message`, et un bouton facultatif qui ouvre un lien. Tous les textes sont traduits, sauf la phrase et un libellé de bouton donné par `omk_access_queue_link_label`. La carte est active par défaut.
 
 ```
 set omk_access_queue_card off

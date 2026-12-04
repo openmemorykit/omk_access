@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WaitingCard } from '../../../../src/server/application/queue/ports'
-import { createQueueHarness, decodeText, echoTranslate, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+import { createQueueHarness, decodeText, echoTranslate, joinAs, serverFull, type DeferralCall, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 
@@ -10,7 +10,7 @@ beforeEach(() => {
   serverFull(harness)
 })
 
-function lastCard(shows: ReturnType<ReturnType<typeof joinAs>['deferral']['shows']>): WaitingCard | null | undefined {
+function lastCard(shows: readonly DeferralCall[]): WaitingCard | null | undefined {
   return shows.at(-1)?.card
 }
 

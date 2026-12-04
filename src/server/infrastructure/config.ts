@@ -99,7 +99,7 @@ export function readPolled<Value>(reading: PolledReading, name: string, schema: 
 }
 
 const CardSwitch = { On: 'on', Off: 'off' } as const
-const LINK_PREFIX = 'https://'
+export const LINK_PREFIX = 'https://'
 const QUEUE_LINK_MAX_LENGTH = 200
 const QUEUE_LINK_LABEL_MAX_LENGTH = 32
 

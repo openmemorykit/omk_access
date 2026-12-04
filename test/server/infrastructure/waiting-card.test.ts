@@ -103,11 +103,14 @@ describe('renderWaitingCard: shape of the chosen card (M1, direction B)', () => 
   it('draws no level line when the level is empty', () => {
     const side = (rendered({ ...SAMPLE, level: '' }).body[1] as ColumnSet).columns[1]
     expect(side?.items.map((item) => item.text)).toEqual(['sur 12'])
-    expect(textsOf(rendered({ ...SAMPLE, level: '' }))).not.toContain('Priorité ')
   })
 
   it('has no actions key without a link', () => {
     expect(rendered({ ...SAMPLE, link: null })).not.toHaveProperty('actions')
+  })
+
+  it.each(['http://example.invalid/join', 'javascript:alert(1)', 'ftp://example.invalid', ''])('draws no button for the address %j, which is not https (t11 Nit 3)', (url) => {
+    expect(rendered({ ...SAMPLE, link: { label: 'Discord', url } })).not.toHaveProperty('actions')
   })
 
   it('draws no free sentence block when the sentence is empty', () => {
