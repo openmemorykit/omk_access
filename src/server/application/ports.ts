@@ -74,9 +74,9 @@ export interface AccessLog {
   repeatedUnavailable(count: number): void
   change(actor: Actor, change: EntryChange): void
   storageFailure(error: unknown): void
-  storageWait(): void
+  storageWait(waitMs: number): void
   storageRetry(error: unknown, delayMs: number): void
-  storageSlow(): void
+  storageSlow(timeoutMs: number): void
   storageCopyNeeded(): void
   storagePendingAtStop(count: number): void
   storageFrozen(): void

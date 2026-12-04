@@ -156,7 +156,9 @@ export type LogLine =
   | { kind: typeof LogLineKind.RepeatedUnavailable, count: number }
   | { kind: typeof LogLineKind.Change, actor: Actor, change: EntryChange }
   | { kind: typeof LogLineKind.StorageFailure, error: unknown }
-  | { kind: typeof LogLineKind.StorageWait | typeof LogLineKind.StorageSlow | typeof LogLineKind.StorageCopyNeeded | typeof LogLineKind.StorageFrozen }
+  | { kind: typeof LogLineKind.StorageCopyNeeded | typeof LogLineKind.StorageFrozen }
+  | { kind: typeof LogLineKind.StorageWait, waitMs: number }
+  | { kind: typeof LogLineKind.StorageSlow, timeoutMs: number }
   | { kind: typeof LogLineKind.StorageKeysMaybeCut, prefix: string }
   | { kind: typeof LogLineKind.AdminStatusSignalFailed, error: unknown }
   | { kind: typeof LogLineKind.StorageRetry, error: unknown, delayMs: number }
@@ -179,14 +181,14 @@ export class FakeLog implements AccessLog {
   storageFailure(error: unknown): void {
     this.lines.push({ kind: LogLineKind.StorageFailure, error })
   }
-  storageWait(): void {
-    this.lines.push({ kind: LogLineKind.StorageWait })
+  storageWait(waitMs: number): void {
+    this.lines.push({ kind: LogLineKind.StorageWait, waitMs })
   }
   storageRetry(error: unknown, delayMs: number): void {
     this.lines.push({ kind: LogLineKind.StorageRetry, error, delayMs })
   }
-  storageSlow(): void {
-    this.lines.push({ kind: LogLineKind.StorageSlow })
+  storageSlow(timeoutMs: number): void {
+    this.lines.push({ kind: LogLineKind.StorageSlow, timeoutMs })
   }
   storageCopyNeeded(): void {
     this.lines.push({ kind: LogLineKind.StorageCopyNeeded })

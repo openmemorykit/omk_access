@@ -20,7 +20,7 @@ export interface StorageAdapters {
 
 function waitForDatabase(sql: SqlClient, timer: Timer, log: AccessLog): Promise<void> {
   if (sql.ready()) return Promise.resolve()
-  log.storageWait()
+  log.storageWait(MYSQL_START_WAIT_MS)
   return new Promise((resolve, reject) => {
     let waitedMs = 0
     const check = (): void => {

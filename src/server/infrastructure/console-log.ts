@@ -2,8 +2,6 @@ import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
 import { KVP_KEYS_MAX, createOperationLimiter, printable } from '@openmemorykit/core/shared'
 import type { Clock } from '../application/ports'
-import { MYSQL_START_WAIT_MS } from './open-repository'
-import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
 import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
@@ -133,11 +131,11 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
   const write = createLineWriter(print, translate)
   const shouldPrint = createOperationLimiter(clock)
   return {
-    storageWait: () => { write('storage.waitingDatabase', { seconds: seconds(MYSQL_START_WAIT_MS) }) },
+    storageWait: (waitMs) => { write('storage.waitingDatabase', { seconds: seconds(waitMs) }) },
     storageRetry(error, delayMs) {
       if (shouldPrint(WRITE_RETRY_OPERATION)) write('storage.writeRetry', { seconds: seconds(delayMs), error: describeFailure(error) })
     },
-    storageSlow: () => { write('storage.writeSlow', { seconds: seconds(MYSQL_CALL_TIMEOUT_MS) }) },
+    storageSlow: (timeoutMs) => { write('storage.writeSlow', { seconds: seconds(timeoutMs) }) },
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
     storageFrozen: () => { write('storage.frozenAfterCopy') },

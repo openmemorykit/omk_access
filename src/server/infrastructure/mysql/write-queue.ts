@@ -1,5 +1,6 @@
 import { KVP_KEYS_MAX } from '@openmemorykit/core/shared'
 import { SqlCallTimeout, type AccessLog, type SqlClient, type Timer } from '../../application/ports'
+import { MYSQL_CALL_TIMEOUT_MS } from '../oxmysql-client'
 import { statementOf } from './mysql-statements'
 import type { WriteJournal } from './write-journal'
 import type { WriteOperation } from './write-operation'
@@ -61,7 +62,7 @@ class OrderedWrites {
 
   private failed(head: QueuedWrite, error: unknown): void {
     if (!(error instanceof SqlCallTimeout)) return this.retryLater(error)
-    this.parts.log.storageSlow()
+    this.parts.log.storageSlow(MYSQL_CALL_TIMEOUT_MS)
     void error.lateOutcome.then((late) => {
       if (late.ok) this.confirmed(head)
       else this.retryLater(late.error)

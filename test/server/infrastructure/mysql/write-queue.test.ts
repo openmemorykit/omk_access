@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { deleteRecordStatement, upsertRecordStatement, upsertSettingsStatement } from '../../../../src/server/infrastructure/mysql/mysql-statements'
+import { MYSQL_CALL_TIMEOUT_MS } from '../../../../src/server/infrastructure/oxmysql-client'
 import { createWriteJournal } from '../../../../src/server/infrastructure/mysql/write-journal'
 import { WriteKind, type WriteOperation } from '../../../../src/server/infrastructure/mysql/write-operation'
 import { WRITE_RETRY_FIRST_MS, WRITE_RETRY_MAX_MS, createWriteQueue, type WriteQueue } from '../../../../src/server/infrastructure/mysql/write-queue'
@@ -116,7 +117,7 @@ describe('write queue: failures', () => {
     queue.write(DELETE)
     const late = nextHeld().timeOut()
     await settle()
-    expect(log.kinds()).toEqual([LogLineKind.StorageSlow])
+    expect(log.lines).toEqual([{ kind: LogLineKind.StorageSlow, timeoutMs: MYSQL_CALL_TIMEOUT_MS }])
     timer.advance(WRITE_RETRY_MAX_MS * 10)
     await settle()
     expect(executed()).toHaveLength(1)
