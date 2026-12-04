@@ -23,7 +23,7 @@ import type { StorageCommand } from './storage-command'
 import { copyKvpToMysql } from './storage-copy'
 import { createStorageFreeze, freezableRepository } from './storage-freeze'
 import type { StorageKind } from './storage-kind'
-import { composeFramework } from './compose-framework'
+import { composeFramework, type FrameworkParts } from './compose-framework'
 import { watchKvpKeys } from './kvp-key-watch'
 
 export interface ServerAdapters {
@@ -78,12 +78,11 @@ interface BuiltServices {
   readonly identity: PlayerIdentity
 }
 
-function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print): BuiltServices {
+function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print, framework: FrameworkParts): BuiltServices {
   const { transport, ticker, clock } = adapters
   const { translate, config } = base
   const refusalText = createRefusalText(translate, () => config.contactLine())
   const identity = createPlayerIdentity()
-  const framework = composeFramework(adapters, { print, translate, levels: () => config.priorityLevels() })
   const { control } = framework
   let composedAccess: AccessService | null = null
   const accessOnceComposed = (): AccessService => {
@@ -133,9 +132,10 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
     const createdAdapters = createAdapters()
     const base = prepareComposition(createdAdapters, print)
     const watchedAdapters = { ...createdAdapters, store: watchKvpKeys(createdAdapters.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
+    const frameworkReadBeforeTheStorageWait = composeFramework(watchedAdapters, { print, translate: base.translate, levels: () => base.config.priorityLevels() })
     void openRepository(base.storageKind, watchedAdapters, base.log)
       .then((opened) => {
-        const built = buildServicesAndRegisterAdministration(watchedAdapters, base, storagePartsOf(watchedAdapters, base, opened), print)
+        const built = buildServicesAndRegisterAdministration(watchedAdapters, base, storagePartsOf(watchedAdapters, base, opened), print, frameworkReadBeforeTheStorageWait)
         composed = built.services
         startSignalsWithoutUndoingComposition(watchedAdapters, base, built.identity)
       })
