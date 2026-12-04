@@ -1,8 +1,8 @@
 import { CloseReason, FormOutcome, type FormPanel, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { AccessRadial, EntryError, PAGE_SIZE, PriorityField, PriorityItem, PriorityPanel, RecordItem, RecordPanel, RequestKind } from '../../../src/shared'
-import { answerEntry, answerPriorities, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
-import { entriesOf, entryNumber } from '../../support/client-fixtures'
+import { answerRecordView, answerPriorities, lastPanel, notificationTitles, panelsOf, settle, startAdmin } from '../../support/access-harness'
+import { recordViewsOf, recordViewNumber } from '../../support/client-fixtures'
 import { FORBIDDEN, THROTTLED, TIMEOUT, rejected } from '../../support/fake-server'
 import { LEVELS, LICENSE_IDENTIFIER, levelsOf } from '../../support/shared-fixtures'
 
@@ -33,8 +33,8 @@ describe('the priorities list', () => {
   })
 
   it('pages through the server', async () => {
-    const { ui, server } = await openPriorities({ page: 1, pageCount: 2, total: 60, entries: entriesOf(PAGE_SIZE) })
-    answerPriorities(server, { page: 2, pageCount: 2, total: 60, entries: entriesOf(10) })
+    const { ui, server } = await openPriorities({ page: 1, pageCount: 2, total: 60, entries: recordViewsOf(PAGE_SIZE) })
+    answerPriorities(server, { page: 2, pageCount: 2, total: 60, entries: recordViewsOf(10) })
     ui.select(PriorityPanel.List, PriorityItem.NextPage)
     await settle()
     expect(server.requests.at(-1)).toEqual({ kind: RequestKind.PriorityPage, page: 2 })
@@ -59,7 +59,7 @@ describe('the priorities list', () => {
   it('opens the record only when the list could be opened again', async () => {
     const { ui, server } = await openPriorities()
     ui.select(PriorityPanel.List, PriorityItem.Add)
-    answerEntry(server, RequestKind.SetPriority, entryNumber(1, { priority: 'staff' }))
+    answerRecordView(server, RequestKind.SetPriority, recordViewNumber(1, { priority: 'staff' }))
     await ui.submit(PriorityPanel.Add, VALUES)
     server.answer(RequestKind.PriorityPage, TIMEOUT)
     ui.closeFromKit(PriorityPanel.Add, CloseReason.ClosedByOwner)
@@ -70,7 +70,7 @@ describe('the priorities list', () => {
   it('accepts a form whose answer holds no record, and opens only the list', async () => {
     const { ui, server } = await openPriorities()
     ui.select(PriorityPanel.List, PriorityItem.Add)
-    answerEntry(server, RequestKind.SetPriority, null)
+    answerRecordView(server, RequestKind.SetPriority, null)
     expect(await ui.submit(PriorityPanel.Add, VALUES)).toEqual({ outcome: FormOutcome.Accepted })
     ui.closeFromKit(PriorityPanel.Add, CloseReason.ClosedByOwner)
     await settle()
@@ -106,7 +106,7 @@ describe('the priority add form', () => {
   it('sends setPriority with identifier, level and label, then accepts', async () => {
     const { ui, server } = await openPriorities()
     ui.select(PriorityPanel.List, PriorityItem.Add)
-    answerEntry(server, RequestKind.SetPriority, entryNumber(1, { priority: 'staff' }))
+    answerRecordView(server, RequestKind.SetPriority, recordViewNumber(1, { priority: 'staff' }))
     expect(await ui.submit(PriorityPanel.Add, VALUES)).toEqual({ outcome: FormOutcome.Accepted })
     expect(server.requests.at(-1)).toEqual({ kind: RequestKind.SetPriority, identifier: LICENSE_IDENTIFIER, priority: 'staff', label: 'Alex' })
     expect(notificationTitles(ui)).toEqual(['Priority added'])
@@ -115,7 +115,7 @@ describe('the priority add form', () => {
   it('opens the list again and the record received once the form is closed after the acceptance', async () => {
     const { ui, server } = await openPriorities()
     ui.select(PriorityPanel.List, PriorityItem.Add)
-    answerEntry(server, RequestKind.SetPriority, entryNumber(1, { priority: 'level1' }), levelsOf(2))
+    answerRecordView(server, RequestKind.SetPriority, recordViewNumber(1, { priority: 'level1' }), levelsOf(2))
     await ui.submit(PriorityPanel.Add, VALUES)
     ui.closeFromKit(PriorityPanel.Add, CloseReason.ClosedByOwner)
     await settle()

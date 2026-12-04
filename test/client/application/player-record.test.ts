@@ -1,17 +1,17 @@
 import { ItemKind, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { AccessRadial, EntryError, RecordItem, RecordPanel, RequestKind, WhitelistPanel } from '../../../src/shared'
-import { answerEntry, answerList, answerPriorities, lastPanel, notificationTitles, settle, startAdmin } from '../../support/access-harness'
-import { entryNumber } from '../../support/client-fixtures'
+import { answerRecordView, answerList, answerPriorities, lastPanel, notificationTitles, settle, startAdmin } from '../../support/access-harness'
+import { recordViewNumber } from '../../support/client-fixtures'
 import { FORBIDDEN, TIMEOUT, rejected } from '../../support/fake-server'
 import { LEVELS, levelsOf } from '../../support/shared-fixtures'
 import { translateEnglish } from '../../support/translate'
 
-const PLAYER = entryNumber(1, { priority: 'vip', allowed: true })
+const PLAYER = recordViewNumber(1, { priority: 'vip', allowed: true })
 
-async function openRecord(entry = PLAYER, levels = LEVELS): Promise<Awaited<ReturnType<typeof startAdmin>>> {
+async function openRecord(record = PLAYER, levels = LEVELS): Promise<Awaited<ReturnType<typeof startAdmin>>> {
   const harness = await startAdmin()
-  answerList(harness.server, { entries: [entry], total: 1 }, levels)
+  answerList(harness.server, { entries: [record], total: 1 }, levels)
   harness.ui.selectRadial(AccessRadial.Main, AccessRadial.Whitelist)
   await settle()
   harness.ui.select(WhitelistPanel.List, 'whitelist.entry-0')
@@ -32,7 +32,7 @@ describe('the player record', () => {
 
   it('sends setPriority when the cycle changes, then shows the answered record and refreshes the list', async () => {
     const { ui, server } = await openRecord()
-    answerEntry(server, RequestKind.SetPriority, { ...PLAYER, priority: 'staff' })
+    answerRecordView(server, RequestKind.SetPriority, { ...PLAYER, priority: 'staff' })
     answerList(server, { entries: [{ ...PLAYER, priority: 'staff' }], total: 1 })
     ui.change(RecordPanel.Main, RecordItem.Level, 'priority.level.staff')
     await settle()
@@ -44,7 +44,7 @@ describe('the player record', () => {
 
   it('sends a null priority for None', async () => {
     const { ui, server } = await openRecord()
-    answerEntry(server, RequestKind.SetPriority, { ...PLAYER, priority: null })
+    answerRecordView(server, RequestKind.SetPriority, { ...PLAYER, priority: null })
     answerList(server)
     ui.change(RecordPanel.Main, RecordItem.Level, 'priority.none')
     await settle()
@@ -114,7 +114,7 @@ describe('the player record', () => {
 
   it('removes the player from the whitelist with removeEntry, and keeps the record when it still has a level', async () => {
     const { ui, server } = await openRecord()
-    answerEntry(server, RequestKind.RemoveEntry, { ...PLAYER, allowed: false })
+    answerRecordView(server, RequestKind.RemoveEntry, { ...PLAYER, allowed: false })
     answerList(server)
     ui.change(RecordPanel.Main, RecordItem.Allowed, false)
     await settle()
@@ -126,7 +126,7 @@ describe('the player record', () => {
 
   it('closes the record when removeEntry deletes the record', async () => {
     const { ui, server } = await openRecord()
-    answerEntry(server, RequestKind.RemoveEntry, null)
+    answerRecordView(server, RequestKind.RemoveEntry, null)
     answerList(server)
     ui.change(RecordPanel.Main, RecordItem.Allowed, false)
     await settle()
@@ -135,7 +135,7 @@ describe('the player record', () => {
 
   it('adds the player with addEntry, keeping the label', async () => {
     const { ui, server } = await openRecord({ ...PLAYER, allowed: false })
-    answerEntry(server, RequestKind.AddEntry, PLAYER)
+    answerRecordView(server, RequestKind.AddEntry, PLAYER)
     answerList(server)
     ui.change(RecordPanel.Main, RecordItem.Allowed, true)
     await settle()
@@ -150,7 +150,7 @@ describe('the player record', () => {
   ] as const)('rebuilds the cycle with the levels of the $kind answer (no cache)', async ({ kind, itemId, value }) => {
     const { ui, server } = await openRecord()
     expect(cycleOptions(lastPanel(ui, 'pushMenu') as MenuPanel)).toEqual(['None', 'vip', 'staff'])
-    answerEntry(server, kind, PLAYER, levelsOf(3))
+    answerRecordView(server, kind, PLAYER, levelsOf(3))
     answerList(server)
     ui.change(RecordPanel.Main, itemId, value)
     await settle()

@@ -20,18 +20,18 @@ export interface PlayerRecordParts {
 }
 
 interface RecordScreenState {
-  readonly entry: RecordView
+  readonly record: RecordView
   readonly levels: readonly PriorityLevel[]
 }
 
-type EntryKinds = typeof RequestKind.AddEntry | typeof RequestKind.RemoveEntry | typeof RequestKind.SetPriority
-type EntryReply = GatewayReply<EntryKinds>
+type RecordKinds = typeof RequestKind.AddEntry | typeof RequestKind.RemoveEntry | typeof RequestKind.SetPriority
+type RecordReply = GatewayReply<RecordKinds>
 
 export class PlayerRecord {
   constructor(private readonly parts: PlayerRecordParts) {}
 
-  open(entry: RecordView, levels: readonly PriorityLevel[], origin: RecordOrigin): void {
-    new RecordScreen(this.parts, { entry, levels }, origin).show()
+  open(record: RecordView, levels: readonly PriorityLevel[], origin: RecordOrigin): void {
+    new RecordScreen(this.parts, { record, levels }, origin).show()
   }
 }
 
@@ -48,7 +48,7 @@ class RecordScreen {
   }
 
   private panel(): MenuPanel {
-    return buildRecordPanel(this.view.entry, this.view.levels, this.parts.translate)
+    return buildRecordPanel(this.view.record, this.view.levels, this.parts.translate)
   }
 
   private redraw(): void {
@@ -62,7 +62,7 @@ class RecordScreen {
 
   private async setAllowed(allowed: boolean): Promise<void> {
     const { gateway } = this.parts
-    const { identifier, label } = this.view.entry
+    const { identifier, label } = this.view.record
     if (allowed) await this.apply(await gateway.callReportingFailures<typeof RequestKind.AddEntry>({ kind: RequestKind.AddEntry, identifier, label }), 'ui.notify.added')
     else await this.apply(await gateway.callReportingFailures<typeof RequestKind.RemoveEntry>({ kind: RequestKind.RemoveEntry, identifier }), 'ui.notify.removed')
   }
@@ -70,12 +70,12 @@ class RecordScreen {
   private async setLevel(optionId: string): Promise<void> {
     const priority = priorityOfOption(optionId)
     if (priority === undefined) return this.redraw()
-    const { identifier } = this.view.entry
+    const { identifier } = this.view.record
     const reply = await this.parts.gateway.callReportingFailures<typeof RequestKind.SetPriority>({ kind: RequestKind.SetPriority, identifier, priority })
     await this.apply(reply, 'ui.notify.priorityChanged')
   }
 
-  private async apply(reply: EntryReply, successKey: MessageKey): Promise<void> {
+  private async apply(reply: RecordReply, successKey: MessageKey): Promise<void> {
     const { ui, notifier } = this.parts
     if (reply.status === GatewayStatus.Closed) return
     if (reply.status === GatewayStatus.Rejected) return this.recoverFrom(reply.error)
@@ -83,7 +83,7 @@ class RecordScreen {
     notifier.say(NotificationTone.Success, successKey)
     if (reply.data.entry === null) ui.closePanel(RecordPanel.Main)
     else {
-      this.view = { entry: reply.data.entry, levels: reply.data.levels }
+      this.view = { record: reply.data.entry, levels: reply.data.levels }
       this.redraw()
     }
     await this.origin.refresh()
@@ -119,7 +119,7 @@ class RecordScreen {
   private async removeAfterConfirmation(): Promise<void> {
     const { ui, gateway, notifier } = this.parts
     if (!(await ui.confirm(this.confirmation()))) return
-    const reply = await gateway.callReportingFailures<typeof RequestKind.RemoveRecord>({ kind: RequestKind.RemoveRecord, identifier: this.view.entry.identifier })
+    const reply = await gateway.callReportingFailures<typeof RequestKind.RemoveRecord>({ kind: RequestKind.RemoveRecord, identifier: this.view.record.identifier })
     if (reply.status === GatewayStatus.Rejected) notifier.say(NotificationTone.Warning, EntryErrorKey[reply.error])
     if (reply.status !== GatewayStatus.Data) return
     ui.closePanel(RecordPanel.Main)

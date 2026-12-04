@@ -1,4 +1,3 @@
-import type { AccessLog } from '../application/ports'
 import type { StorageRepository } from './open-repository'
 
 export const FROZEN_ERROR = 'the storage is frozen by the copy to MySQL until the resource restarts'
@@ -18,10 +17,9 @@ export function createStorageFreeze(): StorageFreeze {
   }
 }
 
-export function freezableRepository(repository: StorageRepository, freeze: StorageFreeze, log: Pick<AccessLog, 'storageFrozen'>): StorageRepository {
+export function freezableRepository(repository: StorageRepository, freeze: StorageFreeze): StorageRepository {
   const refuseIfFrozen = (): void => {
     if (!freeze.isFrozen()) return
-    log.storageFrozen()
     throw new Error(FROZEN_ERROR)
   }
   return {

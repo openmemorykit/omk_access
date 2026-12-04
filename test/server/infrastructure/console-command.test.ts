@@ -1,7 +1,8 @@
 import { installNatives, type NativeRecorder } from '@openmemorykit/core/testing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAccessService } from '../../../src/server/application/access-service'
-import { ActorKind } from '../../../src/server/application/ports'
+import { ActorKind, type Actor } from '../../../src/server/application/ports'
+import { succeed } from '../../../src/server/domain/results'
 import type { PlayerRecord } from '../../../src/server/domain/player-record'
 import { registerAccessCommand } from '../../../src/server/infrastructure/console-command'
 import { LEVELS, LICENSE_IDENTIFIER, OTHER_LICENSE, THIRD_LICENSE, fakePorts, recordOf, recordsOf, type FakePorts } from '../../support/fake-ports'
@@ -159,6 +160,21 @@ describe('whitelist', () => {
     run(`whitelist add ${LICENSE_IDENTIFIER}`)
     expect(run(`whitelist remove ${LICENSE_IDENTIFIER.toUpperCase()}`)).toEqual([`Removed: ${LICENSE_IDENTIFIER}`])
     expect(run(`whitelist remove ${LICENSE_IDENTIFIER}`)).toEqual(['Error: Record not found.'])
+  })
+
+  it('prints the identifier the access service normalized, without normalizing it again', () => {
+    const normalized = `license:${'b'.repeat(40)}`
+    const removals: string[] = []
+    const counting = {
+      ...createAccessService(ports),
+      removeEntry: (_actor: Actor, identifier: string) => {
+        removals.push(identifier)
+        return succeed({ identifier: normalized, record: null })
+      },
+    }
+    registerAccessCommand({ access: counting, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    expect(run(`whitelist remove ${LICENSE_IDENTIFIER.toUpperCase()}`)).toEqual([`Removed: ${normalized}`])
+    expect(removals).toEqual([LICENSE_IDENTIFIER.toUpperCase()])
   })
 
   it('turns the whitelist on and off, the console being allowed on an empty list', () => {
@@ -322,7 +338,7 @@ describe('storage', () => {
     [{ outcome: CopyOutcome.RefusedPlayer }, 'The copy runs from the server console only.'],
     [{ outcome: CopyOutcome.RefusedAlreadyMysql }, 'Copy refused: the storage is already mysql. Run the copy with omk_access_storage set to kvp.'],
     [{ outcome: CopyOutcome.RefusedNoDatabase }, 'Copy refused: oxmysql is not started.'],
-    [{ outcome: CopyOutcome.RefusedFrozen }, 'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.'],
+    [{ outcome: CopyOutcome.RefusedFrozen }, 'Copy refused: an earlier copy froze the storage until omk_access restarts.'],
     [{ outcome: CopyOutcome.RefusedNotEmpty }, 'Copy refused: omk_access_records already holds a row.'],
     [{ outcome: CopyOutcome.RefusedTooLong, identifier: LICENSE_IDENTIFIER }, `Copy refused, nothing written: the record ${LICENSE_IDENTIFIER} does not fit the table columns.`],
     [{ outcome: CopyOutcome.Failed, error: 'the transaction was rolled back' }, 'Copy failed, nothing written: the transaction was rolled back. Writes are open again.'],

@@ -40,10 +40,6 @@ export class ConnectingGroups implements ConnectingGroupLevels {
     this.levels.delete(source)
   }
 
-  size(): number {
-    return this.levels.size
-  }
-
   private isExpired(remembered: RememberedLevel, now: number): boolean {
     return now - remembered.lastReadAt >= CONNECTING_GROUP_TTL_MS
   }

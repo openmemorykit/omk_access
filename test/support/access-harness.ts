@@ -50,8 +50,8 @@ export function answerPriorities(server: FakeServer, page: Partial<PriorityPageD
   server.answerDone(RequestKind.PriorityPage, { kind: RequestKind.PriorityPage, page: priorityPage(page), levels })
 }
 
-export function answerEntry(server: FakeServer, kind: 'addEntry' | 'removeEntry' | 'setPriority', entry: RecordView | null, levels: readonly PriorityLevel[] = LEVELS): void {
-  server.answerDone(kind, { kind, entry, levels } as ResponseData)
+export function answerRecordView(server: FakeServer, kind: 'addEntry' | 'removeEntry' | 'setPriority', record: RecordView | null, levels: readonly PriorityLevel[] = LEVELS): void {
+  server.answerDone(kind, { kind, entry: record, levels } as ResponseData)
 }
 
 export async function startAdmin(): Promise<Harness> {

@@ -14,20 +14,20 @@ import {
   RejectedField,
   RequestKind,
 } from '../../src/shared'
-import { ENTRY, LEVELS, LICENSE_IDENTIFIER, QUEUE_VIEW, REQUEST_ID, done, levelsOf, parsedJson } from '../support/shared-fixtures'
+import { RECORD_VIEW, LEVELS, LICENSE_IDENTIFIER, QUEUE_VIEW, REQUEST_ID, done, levelsOf, parsedJson } from '../support/shared-fixtures'
 
 function accepts(value: unknown): boolean {
   return v.safeParse(AccessResponseSchema, value).success
 }
 
-const PAGE = { page: 1, pageCount: 1, total: 1, entries: [ENTRY] }
+const PAGE = { page: 1, pageCount: 1, total: 1, entries: [RECORD_VIEW] }
 
 const LEVELED_DATA = [
   { kind: RequestKind.ListPage, page: { ...PAGE, whitelistEnabled: true } },
-  { kind: RequestKind.AddEntry, entry: ENTRY },
-  { kind: RequestKind.RemoveEntry, entry: ENTRY },
+  { kind: RequestKind.AddEntry, entry: RECORD_VIEW },
+  { kind: RequestKind.RemoveEntry, entry: RECORD_VIEW },
   { kind: RequestKind.PriorityPage, page: PAGE },
-  { kind: RequestKind.SetPriority, entry: ENTRY },
+  { kind: RequestKind.SetPriority, entry: RECORD_VIEW },
   { kind: RequestKind.AdminStatus, admin: true },
 ] as const
 
@@ -101,14 +101,14 @@ describe('AccessResponseSchema', () => {
 
   it('refuses a malformed entry', () => {
     const levels = LEVELS
-    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...ENTRY, online: 'yes' }, levels } as never))).toBe(false)
-    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...ENTRY, label: 'x'.repeat(33) }, levels }))).toBe(false)
-    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...ENTRY, priority: 'VIP' }, levels }))).toBe(false)
-    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...ENTRY, extra: 1 }, levels } as never))).toBe(false)
+    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...RECORD_VIEW, online: 'yes' }, levels } as never))).toBe(false)
+    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...RECORD_VIEW, label: 'x'.repeat(33) }, levels }))).toBe(false)
+    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...RECORD_VIEW, priority: 'VIP' }, levels }))).toBe(false)
+    expect(accepts(done({ kind: RequestKind.AddEntry, entry: { ...RECORD_VIEW, extra: 1 }, levels } as never))).toBe(false)
   })
 
   it('refuses too many entries or refusals in a page', () => {
-    const manyEntries = Array.from({ length: PAGE_SIZE + 1 }, () => ENTRY)
+    const manyEntries = Array.from({ length: PAGE_SIZE + 1 }, () => RECORD_VIEW)
     expect(accepts(done({ kind: RequestKind.PriorityPage, page: { ...PAGE, entries: manyEntries }, levels: LEVELS }))).toBe(false)
     const refusal = { identifier: LICENSE_IDENTIFIER, playerName: 'Sam', refusedAt: 1 }
     const manyRefusals = Array.from({ length: RECENT_REFUSALS_MAX + 1 }, () => refusal)

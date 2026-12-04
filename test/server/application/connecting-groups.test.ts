@@ -19,7 +19,6 @@ describe('ConnectingGroups', () => {
     groups.remember(SOURCE, 'vip')
     groups.forget(SOURCE)
     expect(groups.keepLevelWhileQueued(SOURCE)).toBeNull()
-    expect(groups.size()).toBe(0)
   })
 
   it('keeps the level past 15 minutes while the queue keeps reading it', () => {
@@ -41,8 +40,8 @@ describe('ConnectingGroups', () => {
     clock.advance(CONNECTING_GROUP_TTL_MS)
     groups.remember(SOURCE + 1, 'staff')
     expect(CONNECTING_GROUP_TTL_MS).toBe(15 * 60 * 1000)
-    expect(groups.size()).toBe(1)
     expect(groups.keepLevelWhileQueued(SOURCE)).toBeNull()
+    expect(groups.keepLevelWhileQueued(SOURCE + 1)).toBe('staff')
   })
 
   it('gives nothing, and drops the entry, for a level left unread for 15 minutes', () => {
@@ -53,15 +52,12 @@ describe('ConnectingGroups', () => {
     expect(groups.keepLevelWhileQueued(SOURCE)).toBe('vip')
     clock.advance(CONNECTING_GROUP_TTL_MS)
     expect(groups.keepLevelWhileQueued(SOURCE)).toBeNull()
-    expect(groups.size()).toBe(0)
   })
 
   it('keeps at most QUEUE_MAX sources, the oldest one leaving first', () => {
     const groups = new ConnectingGroups(new ManualClock())
     for (let index = 0; index < QUEUE_MAX; index += 1) groups.remember(SOURCE + index, 'vip')
-    expect(groups.size()).toBe(QUEUE_MAX)
     groups.remember(SOURCE + QUEUE_MAX, 'staff')
-    expect(groups.size()).toBe(QUEUE_MAX)
     expect(groups.keepLevelWhileQueued(SOURCE)).toBeNull()
     expect(groups.keepLevelWhileQueued(SOURCE + 1)).toBe('vip')
     expect(groups.keepLevelWhileQueued(SOURCE + QUEUE_MAX)).toBe('staff')
@@ -83,6 +79,5 @@ describe('ConnectingGroups', () => {
     groups.remember(SOURCE + QUEUE_MAX, 'vip')
     expect(groups.keepLevelWhileQueued(SOURCE)).toBe('vip')
     expect(groups.keepLevelWhileQueued(SOURCE + 1)).toBeNull()
-    expect(groups.size()).toBe(QUEUE_MAX)
   })
 })

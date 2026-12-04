@@ -57,7 +57,7 @@ export class PriorityList {
 
   private async reopenWithRecord(received: ReceivedRecord | undefined): Promise<void> {
     const opened = await this.open()
-    if (opened && received !== undefined) this.parts.record.open(received.entry, received.levels, this.origin)
+    if (opened && received !== undefined) this.parts.record.open(received.record, received.levels, this.origin)
   }
 
   private async select(itemId: string): Promise<void> {

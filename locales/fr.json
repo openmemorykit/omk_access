@@ -177,7 +177,7 @@
   "storage.copyRefusedPlayer": "La copie se lance depuis la console du serveur seulement.",
   "storage.copyFailed": "Échec de la copie, rien d'écrit : {error}. Les écritures sont rouvertes.",
   "storage.copyUnknown": "Issue de la copie inconnue : vérifie omk_access_records. Les écritures restent gelées jusqu'au redémarrage d'omk_access.",
-  "storage.frozenAfterCopy": "Écriture refusée : le stockage est gelé par la copie vers MySQL jusqu'au redémarrage d'omk_access.",
+  "storage.copyRefusedFrozen": "Copie refusée : une copie précédente a gelé le stockage jusqu'au redémarrage d'omk_access.",
   "storage.keysMaybeCut": "La recherche dans le KVP pour {prefix} a rendu {max} clés, son maximum : la liste a pu être coupée et des entrées manquer.",
   "storage.status": "Stockage : mysql, {count} écritures en base en attente.",
   "storage.copyRefusedPending": "Copie refusée, rien d'écrit : le KVP garde des écritures en attente dans son journal (clés pending:). Repasse omk_access_storage à mysql et redémarre omk_access pour que le journal parte, puis relance la copie."

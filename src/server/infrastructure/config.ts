@@ -81,15 +81,25 @@ interface PolledReading {
   readonly memory: PolledWarningMemory
 }
 
-export function readPolled<Value>({ source, warnings, memory }: PolledReading, name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
+export function readPolledReporting<Value>(
+  { source, memory }: Pick<PolledReading, 'source' | 'memory'>,
+  name: string,
+  schema: GenericSchema<string, Value>,
+  fallback: Value,
+  report: (raw: string) => void,
+): Value {
   const { value, warning } = readConvar(source, name, schema, fallback)
   if (warning === null) memory.forget(name)
-  else memory.reportOncePerValue(name, warning.raw, () => { warnings.invalidValue(name, warning.raw) })
+  else memory.reportOncePerValue(name, warning.raw, () => { report(warning.raw) })
   return value
 }
 
+export function readPolled<Value>(reading: PolledReading, name: string, schema: GenericSchema<string, Value>, fallback: Value): Value {
+  return readPolledReporting(reading, name, schema, fallback, (raw) => { reading.warnings.invalidValue(name, raw) })
+}
+
 const CardSwitch = { On: 'on', Off: 'off' } as const
-const LINK_PREFIX = 'https://'
+export const LINK_PREFIX = 'https://'
 const QUEUE_LINK_MAX_LENGTH = 200
 const QUEUE_LINK_LABEL_MAX_LENGTH = 32
 

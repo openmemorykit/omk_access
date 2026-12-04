@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
+import { FROZEN_ERROR } from '../../src/server/infrastructure/storage-freeze'
 import { WriteKind } from '../../src/server/infrastructure/mysql/write-operation'
 import { RecordSql } from '../../src/server/infrastructure/mysql/mysql-statements'
 import { MYSQL_SCHEMA_VERSION, MysqlTable } from '../../src/server/infrastructure/mysql/mysql-tables'
@@ -192,13 +193,13 @@ describe('storage at composition: copy', () => {
     world.kvp.setString(`player:${LICENSE_IDENTIFIER}`, STORED_RECORD)
   })
 
-  it('refuses any write after a successful copy, as unavailable, with the frozen line', async () => {
+  it('refuses any write after a successful copy, as unavailable, with one frozen line', async () => {
     await world.compose()
     world.console('storage copy')
     await nextTurn()
     expect(world.consoleLines.at(-1)).toContain('Copy done: 1 records')
     expect(world.console(`whitelist add ${OTHER_LICENSE}`)).toEqual([`Error: ${english['entry.error.unavailable']}`])
-    expect(world.printed).toContain(english['storage.frozenAfterCopy'])
+    expect(world.printed.filter((line) => line.includes('frozen'))).toEqual([`Storage failure: ${FROZEN_ERROR}`])
     expect(world.kvp.getString(`player:${OTHER_LICENSE}`)).toBeNull()
   })
 

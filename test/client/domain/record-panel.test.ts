@@ -2,9 +2,9 @@ import { ActionVariant, CYCLE_MAX_OPTIONS, IDENTIFIER_PATTERN, ItemKind, MenuPan
 import { describe, expect, it } from 'vitest'
 import { buildRecordPanel } from '../../../src/client/domain/record-panel'
 import { RecordItem } from '../../../src/shared'
-import { LONG_LABEL, entryNumber } from '../../support/client-fixtures'
+import { LONG_LABEL, recordViewNumber } from '../../support/client-fixtures'
 import { identifiersOf, refusalsOf } from '../../support/contract-check'
-import { ENTRY, LEVELS, levelsOf } from '../../support/shared-fixtures'
+import { RECORD_VIEW, LEVELS, levelsOf } from '../../support/shared-fixtures'
 import { LOCALES, createTranslate, translateEnglish } from '../../support/translate'
 
 function cycleOf(items: readonly Item[]): Extract<Item, { kind: 'cycle' }> {
@@ -15,17 +15,17 @@ function cycleOf(items: readonly Item[]): Extract<Item, { kind: 'cycle' }> {
 
 describe('buildRecordPanel', () => {
   it('has the whitelist toggle, the priority cycle, the date and Remove the record, in this order', () => {
-    const panel = buildRecordPanel(ENTRY, LEVELS, translateEnglish)
+    const panel = buildRecordPanel(RECORD_VIEW, LEVELS, translateEnglish)
     expect(panel.id).toBe('record.main')
     expect(panel.items.map((item) => item.id)).toEqual(['record.allowed', 'record.level', 'record.added-at', 'record.remove'])
   })
 
   it.each([true, false])('shows the whitelist toggle as received (%s)', (allowed) => {
-    expect(buildRecordPanel({ ...ENTRY, allowed }, LEVELS, translateEnglish).items[0]).toMatchObject({ kind: ItemKind.Toggle, value: allowed })
+    expect(buildRecordPanel({ ...RECORD_VIEW, allowed }, LEVELS, translateEnglish).items[0]).toMatchObject({ kind: ItemKind.Toggle, value: allowed })
   })
 
   it('offers None, then the levels from the weakest to the strongest, on the level received', () => {
-    const cycle = cycleOf(buildRecordPanel(ENTRY, LEVELS, translateEnglish).items)
+    const cycle = cycleOf(buildRecordPanel(RECORD_VIEW, LEVELS, translateEnglish).items)
     expect(cycle.options).toEqual([
       { id: 'priority.none', label: 'None' },
       { id: 'priority.level.vip', label: 'vip' },
@@ -35,16 +35,16 @@ describe('buildRecordPanel', () => {
   })
 
   it('does not trust the order of the levels it receives', () => {
-    const cycle = cycleOf(buildRecordPanel(ENTRY, [...LEVELS].reverse(), translateEnglish).items)
+    const cycle = cycleOf(buildRecordPanel(RECORD_VIEW, [...LEVELS].reverse(), translateEnglish).items)
     expect(cycle.options.map((option) => option.label)).toEqual(['None', 'vip', 'staff'])
   })
 
   it('stands on None for a player with no level', () => {
-    expect(cycleOf(buildRecordPanel({ ...ENTRY, priority: null }, LEVELS, translateEnglish).items).value).toBe('priority.none')
+    expect(cycleOf(buildRecordPanel({ ...RECORD_VIEW, priority: null }, LEVELS, translateEnglish).items).value).toBe('priority.none')
   })
 
   it('stands on None and adds an Unknown level row when the level is not configured any more', () => {
-    const panel = buildRecordPanel({ ...ENTRY, priority: 'gone' }, LEVELS, translateEnglish)
+    const panel = buildRecordPanel({ ...RECORD_VIEW, priority: 'gone' }, LEVELS, translateEnglish)
     expect(cycleOf(panel.items).value).toBe('priority.none')
     expect(panel.items.map((item) => item.id)).toContain('record.unknown-level')
     expect(panel.items.find((item) => item.id === RecordItem.UnknownLevel)).toMatchObject({ kind: ItemKind.Section, label: 'Unknown level: gone' })
@@ -52,22 +52,22 @@ describe('buildRecordPanel', () => {
 
   it('has no Unknown level row for a known level or for none', () => {
     for (const priority of ['vip', null]) {
-      expect(buildRecordPanel({ ...ENTRY, priority }, LEVELS, translateEnglish).items.map((item) => item.id)).not.toContain(RecordItem.UnknownLevel)
+      expect(buildRecordPanel({ ...RECORD_VIEW, priority }, LEVELS, translateEnglish).items.map((item) => item.id)).not.toContain(RecordItem.UnknownLevel)
     }
   })
 
   it('shows the date of addition as AAAA-MM-JJ', () => {
-    const panel = buildRecordPanel({ ...ENTRY, addedAt: Date.UTC(2026, 10, 29, 23, 59) }, LEVELS, translateEnglish)
+    const panel = buildRecordPanel({ ...RECORD_VIEW, addedAt: Date.UTC(2026, 10, 29, 23, 59) }, LEVELS, translateEnglish)
     expect(panel.items.find((item) => item.id === RecordItem.AddedAt)).toMatchObject({ label: 'Added on 2026-11-29' })
   })
 
   it('keeps a date that cannot be shown from breaking the panel', () => {
-    const panel = buildRecordPanel({ ...ENTRY, addedAt: Number.MAX_SAFE_INTEGER }, LEVELS, translateEnglish)
+    const panel = buildRecordPanel({ ...RECORD_VIEW, addedAt: Number.MAX_SAFE_INTEGER }, LEVELS, translateEnglish)
     expect(refusalsOf(MenuPanelSchema, panel)).toBe('')
   })
 
   it('ends with Remove the record, a danger action', () => {
-    expect(buildRecordPanel(ENTRY, LEVELS, translateEnglish).items.at(-1)).toMatchObject({
+    expect(buildRecordPanel(RECORD_VIEW, LEVELS, translateEnglish).items.at(-1)).toMatchObject({
       id: RecordItem.Remove,
       kind: ItemKind.Action,
       label: 'Remove the record',
@@ -76,12 +76,12 @@ describe('buildRecordPanel', () => {
   })
 
   it('works without any level: the cycle offers None only', () => {
-    expect(cycleOf(buildRecordPanel({ ...ENTRY, priority: null }, [], translateEnglish).items).options).toHaveLength(1)
+    expect(cycleOf(buildRecordPanel({ ...RECORD_VIEW, priority: null }, [], translateEnglish).items).options).toHaveLength(1)
   })
 
   it.each(Object.entries(LOCALES))('passes the contract schema with a 24-character label and 8 levels, in %s', (_language, texts) => {
-    const entry = entryNumber(1, { label: LONG_LABEL, priority: 'level3' })
-    const panel = buildRecordPanel(entry, levelsOf(8), createTranslate(texts))
+    const record = recordViewNumber(1, { label: LONG_LABEL, priority: 'level3' })
+    const panel = buildRecordPanel(record, levelsOf(8), createTranslate(texts))
     expect(refusalsOf(MenuPanelSchema, panel)).toBe('')
     expect(identifiersOf(panel).every((id) => IDENTIFIER_PATTERN.test(id))).toBe(true)
     expect(cycleOf(panel.items).options.length).toBeLessThanOrEqual(CYCLE_MAX_OPTIONS)

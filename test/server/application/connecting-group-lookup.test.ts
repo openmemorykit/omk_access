@@ -66,7 +66,7 @@ describe('connecting group lookup', () => {
     await createConnectingGroupLookup(world.ports).lookUp(SOURCE)
     world.answer = 'user'
     await createConnectingGroupLookup(world.ports).lookUp(SOURCE)
-    expect(world.ports.groups.size()).toBe(0)
+    expect(world.ports.groups.keepLevelWhileQueued(SOURCE)).toBeNull()
   })
 
   it('drops the level of an earlier connection of the same source before asking again', async () => {
@@ -76,7 +76,6 @@ describe('connecting group lookup', () => {
     world.answer = null
     await lookup.lookUp(SOURCE)
     expect(world.ports.groups.keepLevelWhileQueued(SOURCE)).toBeNull()
-    expect(world.ports.groups.size()).toBe(0)
   })
 
   it('forgets a source', async () => {

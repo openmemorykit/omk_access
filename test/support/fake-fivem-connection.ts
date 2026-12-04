@@ -1,6 +1,7 @@
 import { installNatives, type NativeRecorder } from '@openmemorykit/core/testing'
 import { vi } from 'vitest'
 import type { AccessService } from '../../src/server/application/access-service'
+import type { RemovedEntry } from '../../src/server/application/remove-entry'
 import type { Actor, StatusView, Translate } from '../../src/server/application/ports'
 import type { QueueEntrant, QueueService, QueueStatus, WaitingDeferral } from '../../src/server/application/queue/ports'
 import type { QueueProfile } from '../../src/server/application/queue-profile'
@@ -128,7 +129,7 @@ export interface AccessCall {
 const EMPTY_LIST: ListPageData = { whitelistEnabled: true, page: 1, pageCount: 1, total: 0, entries: [] }
 const EMPTY_PRIORITIES: PriorityPageData = { page: 1, pageCount: 1, total: 0, entries: [] }
 
-export function anEntry(identifier: string): RecordView {
+export function aRecordView(identifier: string): RecordView {
   return { identifier, label: 'Alex', addedAt: 1_764_000_000_000, online: false, allowed: true, priority: null }
 }
 
@@ -146,12 +147,12 @@ export class FakeAccess implements AccessService {
 
   addEntry(actor: Actor, identifier: string, label: string): Result<RecordView, EntryError> {
     this.record('addEntry', actor, identifier, label)
-    return this.failure === null ? succeed(anEntry(identifier)) : fail(this.failure)
+    return this.failure === null ? succeed(aRecordView(identifier)) : fail(this.failure)
   }
 
-  removeEntry(actor: Actor, identifier: string): Result<RecordView | null, never> {
+  removeEntry(actor: Actor, identifier: string): Result<RemovedEntry, never> {
     this.record('removeEntry', actor, identifier)
-    return succeed(null)
+    return succeed({ identifier, record: null })
   }
 
   removeRecord(actor: Actor, identifier: string): Result<void, never> {
@@ -181,7 +182,7 @@ export class FakeAccess implements AccessService {
 
   setPriority(actor: Actor, identifier: string, priority: string | null, label?: string): Result<RecordView | null, EntryError> {
     this.record('setPriority', actor, identifier, priority, label)
-    return succeed({ ...anEntry(identifier), priority })
+    return succeed({ ...aRecordView(identifier), priority })
   }
 
   setQueueEnabled(actor: Actor, enabled: boolean): Result<void, never> {

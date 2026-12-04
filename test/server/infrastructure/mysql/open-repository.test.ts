@@ -40,6 +40,7 @@ describe('opening the storage', () => {
     let opened = false
     void openRepository(StorageKind.Mysql, { store, sql, timer }, log).then(() => { opened = true })
     expect(log.kinds()).toEqual([LogLineKind.StorageWait])
+    expect(log.lines).toEqual([{ kind: LogLineKind.StorageWait, waitMs: MYSQL_START_WAIT_MS }])
     timer.advance(MYSQL_START_WAIT_MS - MYSQL_START_POLL_MS)
     await settle()
     expect(opened).toBe(false)

@@ -1,5 +1,6 @@
 import type { WaitingCard, WaitingCardLink } from '../application/queue/ports'
 import { printable } from '@openmemorykit/core/shared'
+import { LINK_PREFIX } from './config'
 
 export const CARD_VERSION = '1.0'
 export const BAR_CELLS = 10
@@ -39,7 +40,7 @@ function rankColumns(card: WaitingCard): readonly CardElement[] {
 }
 
 function linkActions(link: WaitingCardLink | null): CardElement {
-  return link === null ? {} : { actions: [{ type: 'Action.OpenUrl', title: harmless(link.label), url: link.url }] }
+  return link === null || !link.url.startsWith(LINK_PREFIX) ? {} : { actions: [{ type: 'Action.OpenUrl', title: harmless(link.label), url: link.url }] }
 }
 
 export function renderWaitingCard(card: WaitingCard): string {

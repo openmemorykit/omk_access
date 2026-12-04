@@ -26,6 +26,7 @@ import {
 import type { AccessService } from '../application/access-service'
 import { ActorKind, type AccessControl, type Actor, type Clock, type PlayerIdentity, type Translate } from '../application/ports'
 import type { QueueService } from '../application/queue/ports'
+import { FivemEvent } from './fivem-events'
 
 export interface ChannelDependencies {
   readonly access: AccessService
@@ -37,8 +38,6 @@ export interface ChannelDependencies {
   readonly translate: Translate
   readonly print: (line: string) => void
 }
-
-export const ChannelEvent = { PlayerDropped: 'playerDropped' } as const
 
 type Answer = { readonly ok: true, readonly data: ResponseData } | { readonly ok: false, readonly error: EntryError }
 type RoutedKind = Exclude<RequestKind, typeof RequestKind.AdminStatus>
@@ -60,7 +59,7 @@ function createRoutes({ access, queue }: ChannelDependencies): Routes {
   return {
     [RequestKind.ListPage]: (request) => answerOf(access.listPage(request.page), (page) => ({ kind: RequestKind.ListPage, page, levels: access.levels() })),
     [RequestKind.AddEntry]: (request, actor) => answerOf(access.addEntry(actor, request.identifier, printable(request.label)), (entry) => ({ kind: RequestKind.AddEntry, entry, levels: access.levels() })),
-    [RequestKind.RemoveEntry]: (request, actor) => answerOf(access.removeEntry(actor, request.identifier), (entry) => ({ kind: RequestKind.RemoveEntry, entry, levels: access.levels() })),
+    [RequestKind.RemoveEntry]: (request, actor) => answerOf(access.removeEntry(actor, request.identifier), ({ record }) => ({ kind: RequestKind.RemoveEntry, entry: record, levels: access.levels() })),
     [RequestKind.SetWhitelistEnabled]: (request, actor) => answerOf(access.setWhitelistEnabled(actor, request.enabled), () => ({ kind: RequestKind.SetWhitelistEnabled, enabled: request.enabled })),
     [RequestKind.RecentRefusals]: () => done({ kind: RequestKind.RecentRefusals, refusals: access.recentRefusals() }),
     [RequestKind.PriorityPage]: (request) => done({ kind: RequestKind.PriorityPage, page: access.priorityPage(request.page), levels: access.levels() }),
@@ -141,5 +140,5 @@ export function createRequestChannel(dependencies: ChannelDependencies): void {
       reportFailure(request, source, error)
     }
   })
-  on(ChannelEvent.PlayerDropped, () => limiter.forget(Number(source)))
+  on(FivemEvent.PlayerDropped, () => limiter.forget(Number(source)))
 }

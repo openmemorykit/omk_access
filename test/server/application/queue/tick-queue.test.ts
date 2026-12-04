@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ADMITTING_HOLD_MS, QUEUE_UPDATE_MS } from '../../../../src/shared'
+import { QueueMemory } from '../../../../src/server/application/queue/queue-memory'
+import { tickQueue } from '../../../../src/server/application/queue/tick-queue'
+import { EMPTY_QUEUE_STATE } from '../../../../src/server/domain/queue/queue-state'
 import { LICENSE_IDENTIFIER } from '../../../support/shared-fixtures'
-import { DeferralCallKind, createQueueHarness, decodeText, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
+import { DeferralCallKind, FakeDeferral, aWaitingPlayer, createQueueHarness, decodeText, echoTranslate, joinAs, serverFull, type QueueHarness } from '../../../support/fake-queue-ports'
 
 let harness: QueueHarness
 
@@ -99,6 +102,21 @@ describe('departed sources (D23)', () => {
     expect(harness.service.status()).toMatchObject({ waiting: 0, admitting: 0 })
   })
 
+})
+
+describe('a waiting source whose deferral is no longer held', () => {
+  it('leaves the queue at the tick without any call, and the others keep their place', () => {
+    const { capacity, clock, ticker, config, recheck, log, priorities } = harness
+    capacity.fill(1)
+    const memory = new QueueMemory()
+    memory.switchTo(true)
+    const stillHeld = new FakeDeferral()
+    memory.holdDeferral(2, stillHeld)
+    memory.replaceState({ ...EMPTY_QUEUE_STATE, waiting: [aWaitingPlayer({ source: 1 }), aWaitingPlayer({ source: 2 })] })
+    tickQueue({ ports: { capacity, clock, ticker, config, recheck, log, translate: echoTranslate, priorities }, memory })
+    expect(memory.state.waiting.map((player) => player.source)).toEqual([2])
+    expect(stillHeld.shows()).toHaveLength(1)
+  })
 })
 
 describe('capacity', () => {

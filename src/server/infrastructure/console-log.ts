@@ -2,8 +2,6 @@ import type { MessageKey } from '../../shared/message-key'
 import { ActorKind, ChangeKind, type AccessLog, type Actor, type EntryChange, type Translate } from '../application/ports'
 import { KVP_KEYS_MAX, createOperationLimiter, printable } from '@openmemorykit/core/shared'
 import type { Clock } from '../application/ports'
-import { MYSQL_START_WAIT_MS } from './open-repository'
-import { MYSQL_CALL_TIMEOUT_MS } from './oxmysql-client'
 import type { QueueLog } from '../application/queue/ports'
 import { AdmissionKind, type AdmissionDecision } from '../domain/admission-decision'
 import type { ConfigWarnings } from './config'
@@ -120,7 +118,7 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
   }
 }
 
-type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen' | 'storageKeysMaybeCut'>
+type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageKeysMaybeCut'>
 
 const MILLISECONDS_PER_SECOND = 1000
 const WRITE_RETRY_OPERATION = 'storage.writeRetry'
@@ -133,14 +131,13 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
   const write = createLineWriter(print, translate)
   const shouldPrint = createOperationLimiter(clock)
   return {
-    storageWait: () => { write('storage.waitingDatabase', { seconds: seconds(MYSQL_START_WAIT_MS) }) },
+    storageWait: (waitMs) => { write('storage.waitingDatabase', { seconds: seconds(waitMs) }) },
     storageRetry(error, delayMs) {
       if (shouldPrint(WRITE_RETRY_OPERATION)) write('storage.writeRetry', { seconds: seconds(delayMs), error: describeFailure(error) })
     },
-    storageSlow: () => { write('storage.writeSlow', { seconds: seconds(MYSQL_CALL_TIMEOUT_MS) }) },
+    storageSlow: (timeoutMs) => { write('storage.writeSlow', { seconds: seconds(timeoutMs) }) },
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
-    storageFrozen: () => { write('storage.frozenAfterCopy') },
     storageKeysMaybeCut: (prefix) => { write('storage.keysMaybeCut', { prefix, max: KVP_KEYS_MAX }) },
   }
 }
