@@ -161,3 +161,17 @@ export interface FrameworkBridge {
 export interface ConnectingGroupLevels {
   keepLevelWhileQueued(source: number): string | null
 }
+
+export interface HttpReply {
+  readonly status: number
+  readonly body: string
+  readonly headers: Readonly<Record<string, string>>
+}
+
+export interface HttpGet {
+  get(url: string, headers: Readonly<Record<string, string>>, timeoutMs: number): Promise<HttpReply | null>
+}
+
+export interface DiscordRoles {
+  rolesOf(discordUserId: string): Promise<readonly string[] | null>
+}
