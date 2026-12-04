@@ -141,13 +141,21 @@ describe('write queue: failures', () => {
     expect(queue.size()).toBe(0)
   })
 
-  it('still sends the next write when the journal entry of a confirmed write cannot be removed', async () => {
-    const failingDelete = { ...kvp, delete: () => { throw new Error('DeleteResourceKvp failed') } }
-    queue = createWriteQueue({ sql, journal: createWriteJournal(failingDelete, []), timer, log })
+  it('stops on a confirmed write whose journal entry cannot be removed, tries the removal again, then sends the next one (t10 M2)', async () => {
+    let removalFails = true
+    const flakyStore = { ...kvp, delete: (key: string) => { if (removalFails) throw new Error('DeleteResourceKvp failed'); kvp.delete(key) } }
+    queue = createWriteQueue({ sql, journal: createWriteJournal(flakyStore, []), timer, log })
     queue.write(SAVE)
     queue.write(DELETE)
     await settle()
-    expect(executed()).toHaveLength(2)
-    expect(log.kinds()).toEqual([LogLineKind.StorageFailure, LogLineKind.StorageFailure])
+    expect(executed()).toEqual([upsertRecordStatement(recordOf(LICENSE_IDENTIFIER)).sql])
+    expect(journalKeys()).toEqual(['pending:1', 'pending:2'])
+    expect(log.kinds()).toEqual([LogLineKind.StorageFailure])
+    removalFails = false
+    timer.advance(WRITE_RETRY_FIRST_MS)
+    await settle()
+    expect(executed()).toEqual([upsertRecordStatement(recordOf(LICENSE_IDENTIFIER)).sql, deleteRecordStatement(OTHER_LICENSE).sql])
+    expect(journalKeys()).toEqual([])
+    expect(queue.size()).toBe(0)
   })
 })

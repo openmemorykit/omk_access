@@ -52,10 +52,17 @@ class OrderedWrites {
     void this.parts.sql.execute(statementOf(head.operation)).then(() => { this.confirmed(head) }, (error: unknown) => { this.failed(head, error) })
   }
 
+  // The head leaves the queue only once its journal key is gone: a key left behind would be replayed after newer writes (t10 M2).
   private confirmed(head: QueuedWrite): void {
+    if (this.waiting[0] !== head) return
+    try {
+      this.parts.journal.remove(head.journalKey)
+    } catch (error) {
+      this.retryRemovalLater(head, error)
+      return
+    }
     this.waiting.shift()
     this.retryDelay = WRITE_RETRY_FIRST_MS
-    this.forget(head)
     this.headUnsettled = false
     this.sendHead()
   }
@@ -70,8 +77,7 @@ class OrderedWrites {
   }
 
   private retryLater(error: unknown): void {
-    const delay = this.retryDelay
-    this.retryDelay = Math.min(delay * RETRY_GROWTH, WRITE_RETRY_MAX_MS)
+    const delay = this.nextRetryDelay()
     this.parts.log.storageRetry(error, delay)
     this.parts.timer.after(delay, () => {
       this.headUnsettled = false
@@ -79,12 +85,15 @@ class OrderedWrites {
     })
   }
 
-  private forget(write: QueuedWrite): void {
-    try {
-      this.parts.journal.remove(write.journalKey)
-    } catch (error) {
-      this.parts.log.storageFailure(error)
-    }
+  private retryRemovalLater(head: QueuedWrite, error: unknown): void {
+    this.parts.log.storageFailure(error)
+    this.parts.timer.after(this.nextRetryDelay(), () => { this.confirmed(head) })
+  }
+
+  private nextRetryDelay(): number {
+    const delay = this.retryDelay
+    this.retryDelay = Math.min(delay * RETRY_GROWTH, WRITE_RETRY_MAX_MS)
+    return delay
   }
 }
 

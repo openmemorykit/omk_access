@@ -127,6 +127,20 @@ describe('MySQL repository: journal at startup', () => {
   })
 })
 
+describe('MySQL repository: a journal entry that cannot be removed (t10 M2)', () => {
+  it('replays it at the head at the next start, never after a newer write', async () => {
+    sql.database.records.set(LICENSE_IDENTIFIER, ROW)
+    const firstKeyStuck = { ...kvp, delete: (key: string) => { if (key === 'pending:1') throw new Error('DeleteResourceKvp failed'); kvp.delete(key) } }
+    const repository = await createMysqlAccessRepository(sql, firstKeyStuck, createFakeTimer(), log)
+    repository.saveRecord(recordOf(OTHER_LICENSE))
+    repository.deleteRecord(OTHER_LICENSE)
+    await settle()
+    const restarted = await open()
+    expect(restarted.load().records.map((record) => record.identifier)).toEqual([LICENSE_IDENTIFIER])
+    expect([...kvp.values.keys()]).toEqual([])
+  })
+})
+
 describe('MySQL repository: writes', () => {
   it('answers load from its cache, updated by each write, and counts the writes still waiting', async () => {
     sql.holdExecutes = true
