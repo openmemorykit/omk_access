@@ -35,7 +35,7 @@ class AdministrationAttempts {
   async attempt(): Promise<RadialState> {
     this.attemptInProgress = true
     try {
-      this.lastState = await this.client.start()
+      this.lastState = await this.client.start(() => this.staleDuringTheAttempt)
       return this.lastState
     } finally {
       this.attemptInProgress = false

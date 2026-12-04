@@ -248,6 +248,34 @@ describe('asking the admin status again when the server says it may have changed
     expect(harness.server.requestsOf(RequestKind.AdminStatus)).toHaveLength(2)
   })
 
+  it('writes no unavailable line for a request that timed out while a server signal arrived, since a newer request follows (D1 F8)', async () => {
+    const harness = createHarness()
+    const stale = staleStub()
+    harness.server.answer(RequestKind.AdminStatus, () => {
+      adminAnswer(harness, true)
+      return TIMEOUT
+    })
+    const started = start(harness.client, readyStub(), logInto(harness), stale)
+    stale.signal()
+    expect(await started).toBe(RadialState.Unanswered)
+    await settle()
+    expect(harness.logs).toEqual([])
+    expect(harness.server.requestsOf(RequestKind.AdminStatus)).toHaveLength(2)
+    expect(harness.ui.callsNamed('addRadialEntry')).toHaveLength(1)
+  })
+
+  it('writes one unavailable line when the request that follows a signal times out too (D1 F8)', async () => {
+    const harness = createHarness()
+    const stale = staleStub()
+    harness.server.answer(RequestKind.AdminStatus, TIMEOUT)
+    const started = start(harness.client, readyStub(), logInto(harness), stale)
+    stale.signal()
+    await started
+    await settle()
+    expect(harness.logs).toEqual(['admin status unavailable: timeout'])
+    expect(harness.server.requestsOf(RequestKind.AdminStatus)).toHaveLength(2)
+  })
+
   it('writes one line when the request after a signal fails, and still asks at the next signal', async () => {
     const stale = staleStub()
     const lines: string[] = []
