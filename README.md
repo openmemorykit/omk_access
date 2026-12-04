@@ -188,6 +188,10 @@ In the server console, no right is needed. In game, type the command in the F8 c
 | `omk_access priority <identifier> <level> [label]` | Give a level to an identifier; `none` takes the level away |
 | `omk_access priority list [page]` | List the records that have a level |
 | `omk_access storage copy` | Copy the KVP records to MySQL (server console only, see MySQL storage) |
+| `omk_access storage pending` | List the writes waiting in the KVP journal, 20 at most (server console only) |
+| `omk_access storage pending replay <count>` | Send the journal into empty MySQL tables (see Writes waiting on empty tables) |
+| `omk_access storage pending drop <count>` | Erase the journal without sending it (same section) |
+| `omk_access storage pending drop-unreadable <count>` | Erase only the unreadable keys of the journal (same section) |
 
 An identifier is `license:` followed by 40 hexadecimal characters, `discord:` followed by 17 to 20 digits, or `steam:` followed by 15 hexadecimal characters. It is stored in lower case. The accepted kinds come from `omk_access_identifiers`. There are at most 1000 records.
 
@@ -211,7 +215,7 @@ The records and the two switches are in the key-value storage of FiveM (KVP) on 
 
 ## MySQL storage
 
-By default the records stay in the KVP (`omk_access_storage` at `kvp`). With `omk_access_storage` at `mysql`, they go to a MySQL or MariaDB database through oxmysql. The convar is read once, when the resource starts: restart `omk_access` to change it. An unknown value falls back to `kvp` and prints one line.
+By default the records stay in the KVP (`omk_access_storage` at `kvp`). With `omk_access_storage` at `mysql`, they go to a MySQL or MariaDB database through oxmysql. The convar is read once, when the resource starts: restart `omk_access` to change it. It is read without case and without the spaces around it (`MySQL` means `mysql`); absent or empty, it means `kvp`. Any other value refuses connections (except for `omk_access.bypass`) and prints one line with the allowed values (`kvp`, `mysql`); `omk_access storage copy` is refused with the same line, `omk_access status` shows it, and `omk_access storage pending` still lists the journal, read only.
 
 ```
 ensure oxmysql
@@ -226,17 +230,33 @@ ensure omk_access
 - Each row read goes through the same checks as a KVP value. A row edited by hand that is too long, of the wrong type or of another schema version makes the access system unavailable, as an unreadable KVP value does. In a `TINYINT(1)` column, 1 means on and any other value means off.
 - Each change applies in memory at once, is written first in the KVP of the resource (keys `pending:<number>`), then goes to the database, one at a time and in order. A failed write is tried again after 1 s, 2 s, 4 s… up to 60 s, and the next ones wait for it. If the resource stops before the database confirms, it prints how many writes wait; they are sent at the next start, before the tables are read.
 - Past 5 000 writes waiting, new changes are refused (unavailable) until the database answers again.
-- Do not empty the tables by hand while `omk_access status` shows writes waiting: they are sent into the empty tables at the next start, and the list comes back partial, with the default switches (whitelist off).
+- If the tables are emptied by hand while writes wait, the next start sends nothing and refuses connections: see Writes waiting on empty tables below.
 - `omk_access status` shows how many writes still wait for the database.
 - The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
 
 To move the records of the KVP to MySQL:
 
 1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
-2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
-3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was. Going back to `kvp`, on purpose or through an unknown value of `omk_access_storage`, reloads the KVP as the copy left it: changes made in MySQL since then are missing, and a record removed since then comes back.
+2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent; on empty tables, see Writes waiting on empty tables): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
+3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was. Going back to `kvp`, on purpose or by leaving `omk_access_storage` empty, reloads the KVP as the copy left it: changes made in MySQL since then are missing, and a record removed since then comes back.
 
 If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
+
+### Writes waiting on empty tables
+
+The journal (`pending:` keys) is checked once, at start. The state found then holds until the next restart, even if the tables are emptied while the resource runs.
+
+If the tables are empty (emptied by hand, or a new database) while the journal holds writes, `omk_access` sends nothing, refuses connections (except for `omk_access.bypass`) and prints how many writes wait. In the server console (a player cannot run these commands, even with `omk_access.admin`):
+
+1. `omk_access storage pending` lists the writes (kind and identifier, 20 at most) and says whether one of them holds the switches (`settings`).
+2. Either `omk_access storage pending replay <count>`: the writes go into the tables in order, and each key is erased once the database confirms it. If a write fails, it stops and prints how many keys are left: run it again with that count. If only removals were waiting, the tables stay empty, and the next start asks for the copy when the KVP holds records.
+3. Or `omk_access storage pending drop <count>`: the keys are erased, nothing is sent. The next start asks for the copy if the KVP holds records, or starts empty. The KVP keeps the list from before MySQL: after the copy, the players removed since the switch to MySQL come back.
+4. Restart `omk_access`.
+
+- `<count>` is the number of keys listed: another number is refused and nothing changes. A second command sent while one runs is refused too.
+- Without a `settings` write in the journal, the switches come back at their defaults: the whitelist starts OFF. After the restart, run `omk_access whitelist on`. The line printed after the replay or the drop says so.
+- If the journal holds unreadable keys, `omk_access` refuses connections and sends nothing as well. `omk_access storage pending drop-unreadable <count>` erases only those keys; the readable writes stay and are sent at the next restart (on empty tables, follow the steps above).
+- In any other state, `replay`, `drop` and `drop-unreadable` are refused and nothing changes.
 
 ## Limits
 
@@ -472,6 +492,10 @@ Dans la console du serveur, aucun droit n'est nécessaire. En jeu, tape la comma
 | `omk_access priority <identifiant> <niveau> [libellé]` | Donne un niveau à un identifiant ; `none` retire le niveau |
 | `omk_access priority list [page]` | Liste les fiches qui ont un niveau |
 | `omk_access storage copy` | Copie les fiches du KVP vers MySQL (console du serveur seulement, voir Stockage MySQL) |
+| `omk_access storage pending` | Liste les écritures en attente dans le journal du KVP, 20 au plus (console du serveur seulement) |
+| `omk_access storage pending replay <nombre>` | Envoie le journal dans des tables MySQL vides (voir Écritures en attente sur des tables vides) |
+| `omk_access storage pending drop <nombre>` | Efface le journal sans l'envoyer (même section) |
+| `omk_access storage pending drop-unreadable <nombre>` | Efface seulement les clés illisibles du journal (même section) |
 
 Un identifiant est `license:` suivi de 40 caractères hexadécimaux, `discord:` suivi de 17 à 20 chiffres, ou `steam:` suivi de 15 caractères hexadécimaux. Il est stocké en minuscules. Les genres acceptés viennent de `omk_access_identifiers`. Il y a 1000 fiches au plus.
 
@@ -495,7 +519,7 @@ Les fiches et les deux interrupteurs sont dans le stockage clé-valeur de FiveM 
 
 ## Stockage MySQL
 
-Par défaut, les fiches restent dans le KVP (`omk_access_storage` à `kvp`). Avec `omk_access_storage` à `mysql`, elles vont dans une base MySQL ou MariaDB, par oxmysql. La convar est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Une valeur inconnue revient à `kvp` et écrit une ligne.
+Par défaut, les fiches restent dans le KVP (`omk_access_storage` à `kvp`). Avec `omk_access_storage` à `mysql`, elles vont dans une base MySQL ou MariaDB, par oxmysql. La convar est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Elle est lue sans casse et sans les espaces autour (`MySQL` vaut `mysql`) ; absente ou vide, elle vaut `kvp`. Toute autre valeur refuse les connexions (sauf `omk_access.bypass`) et écrit une ligne avec les valeurs admises (`kvp`, `mysql`) ; `omk_access storage copy` est refusée avec la même ligne, `omk_access status` la montre, et `omk_access storage pending` liste toujours le journal, en lecture seule.
 
 ```
 ensure oxmysql
@@ -510,17 +534,33 @@ ensure omk_access
 - Chaque ligne lue passe par les mêmes contrôles qu'une valeur du KVP. Une ligne modifiée à la main, trop longue, d'un mauvais type ou d'une autre version de schéma rend le système d'accès indisponible, comme une valeur illisible du KVP. Dans une colonne `TINYINT(1)`, 1 veut dire activé et toute autre valeur désactivé.
 - Chaque changement s'applique tout de suite en mémoire, s'écrit d'abord dans le KVP de la ressource (clés `pending:<numéro>`), puis part vers la base, un à la fois et dans l'ordre. Une écriture en échec est réessayée après 1 s, 2 s, 4 s… jusqu'à 60 s, et les suivantes l'attendent. Si la ressource s'arrête avant que la base confirme, elle écrit combien d'écritures attendent ; elles partent au démarrage suivant, avant la lecture des tables.
 - Au-delà de 5 000 écritures en attente, les nouveaux changements sont refusés (indisponible) tant que la base ne répond pas.
-- Ne vide pas les tables à la main tant que `omk_access status` montre des écritures en attente : elles partent dans les tables vides au démarrage suivant, et la liste revient partielle, avec les interrupteurs par défaut (liste blanche coupée).
+- Si les tables sont vidées à la main alors que des écritures attendent, le démarrage suivant n'envoie rien et refuse les connexions : vois Écritures en attente sur des tables vides plus bas.
 - `omk_access status` montre combien d'écritures attendent encore la base.
 - La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
 
 Pour passer les fiches du KVP à MySQL :
 
 1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
-2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
-3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel. Revenir à `kvp`, exprès ou par une valeur inconnue de `omk_access_storage`, recharge le KVP tel que la copie l'a laissé : les changements faits dans MySQL depuis manquent, et une fiche retirée depuis revient.
+2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent ; sur des tables vides, vois Écritures en attente sur des tables vides) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
+3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel. Revenir à `kvp`, exprès ou en laissant `omk_access_storage` vide, recharge le KVP tel que la copie l'a laissé : les changements faits dans MySQL depuis manquent, et une fiche retirée depuis revient.
 
 Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.
+
+### Écritures en attente sur des tables vides
+
+Le journal (clés `pending:`) est examiné une fois, au démarrage. L'état trouvé alors tient jusqu'au redémarrage suivant, même si les tables sont vidées pendant que la ressource tourne.
+
+Si les tables sont vides (vidées à la main, ou une base neuve) alors que le journal garde des écritures, `omk_access` n'envoie rien, refuse les connexions (sauf `omk_access.bypass`) et écrit combien d'écritures attendent. Dans la console du serveur (un joueur ne peut pas lancer ces commandes, même avec `omk_access.admin`) :
+
+1. `omk_access storage pending` liste les écritures (genre et identifiant, 20 au plus) et dit si l'une d'elles porte les interrupteurs (`settings`).
+2. Soit `omk_access storage pending replay <nombre>` : les écritures partent dans les tables, dans l'ordre, et chaque clé est effacée dès que la base la confirme. Si une écriture échoue, la commande s'arrête et écrit combien de clés restent : relance-la avec ce nombre. Si seuls des retraits attendaient, les tables restent vides, et le démarrage suivant demande la copie quand le KVP a des fiches.
+3. Soit `omk_access storage pending drop <nombre>` : les clés sont effacées, rien n'est envoyé. Le démarrage suivant demande la copie si le KVP a des fiches, ou démarre à vide. Le KVP garde la liste d'avant MySQL : après la copie, les joueurs retirés depuis le passage à MySQL reviennent.
+4. Redémarre `omk_access`.
+
+- `<nombre>` est le nombre de clés listées : un autre nombre est refusé et rien ne change. Une deuxième commande lancée pendant qu'une autre tourne est refusée aussi.
+- Sans écriture `settings` dans le journal, les interrupteurs reviennent à leurs défauts : la liste blanche démarre coupée. Après le redémarrage, lance `omk_access whitelist on`. La ligne écrite après le `replay` ou le `drop` le dit.
+- Si le journal a des clés illisibles, `omk_access` refuse aussi les connexions et n'envoie rien. `omk_access storage pending drop-unreadable <nombre>` n'efface que ces clés ; les écritures lisibles restent et partent au redémarrage suivant (sur des tables vides, suis les étapes ci-dessus).
+- Dans tout autre état, `replay`, `drop` et `drop-unreadable` sont refusées et rien ne change.
 
 ## Limites
 
