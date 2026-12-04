@@ -1,8 +1,8 @@
-import { convarChoice, convarInteger, readConvar, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
+import { convarChoice, convarInteger, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
 import { parseGroupLevels } from '../domain/group-levels'
 import { parseGroupNames } from '../domain/group-names'
-import { createPolledWarningMemory, type PolledWarningMemory } from './config'
+import { createPolledWarningMemory, readPolled, readPolledReporting, type PolledWarningMemory } from './config'
 import { EsxIdentifierForm } from './esx-bridge'
 
 export const FrameworkConvar = {
@@ -51,9 +51,7 @@ function noteWarnings(reading: Reading, name: string, warnedValue: string | null
 }
 
 function readChoice<Value extends string>(reading: Reading, name: string, vocabulary: Readonly<Record<string, Value>>, fallback: Value, warn: (raw: string) => void): Value {
-  const { value, warning } = readConvar<Value>(reading.source, name, convarChoice(vocabulary), fallback)
-  noteWarnings(reading, name, warning?.raw ?? null, () => { if (warning !== null) warn(warning.raw) })
-  return value
+  return readPolledReporting(reading, name, convarChoice(vocabulary), fallback, warn)
 }
 
 function readAdminGroups(reading: Reading): readonly string[] {
@@ -77,10 +75,7 @@ function readLevelOfGroup(reading: Reading, known: readonly PriorityLevel[]): Re
 }
 
 function readCharacterSlots(reading: Reading): number {
-  const name = FrameworkConvar.EsxCharacters
-  const { value, warning } = readConvar(reading.source, name, convarInteger(ESX_CHARACTERS_MIN, ESX_CHARACTERS_MAX), ESX_CHARACTERS_DEFAULT)
-  noteWarnings(reading, name, warning?.raw ?? null, () => { if (warning !== null) reading.warnings.invalidValue(name, warning.raw) })
-  return value
+  return readPolled(reading, FrameworkConvar.EsxCharacters, convarInteger(ESX_CHARACTERS_MIN, ESX_CHARACTERS_MAX), ESX_CHARACTERS_DEFAULT)
 }
 
 export function createFrameworkConfig(source: ConvarSource, levels: () => readonly PriorityLevel[], warnings: FrameworkWarnings): FrameworkConfig {

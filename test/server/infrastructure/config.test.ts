@@ -1,6 +1,6 @@
 import { convarChoice, convarInteger } from '@openmemorykit/core/shared'
 import { describe, expect, it } from 'vitest'
-import { Convar, createConfig, createPolledWarningMemory, readLocale, readPolled, type Config } from '../../../src/server/infrastructure/config'
+import { Convar, createConfig, createPolledWarningMemory, readLocale, readPolled, readPolledReporting, type Config } from '../../../src/server/infrastructure/config'
 import { Locale } from '../../../src/server/infrastructure/locale'
 import { StorageKind } from '../../../src/server/infrastructure/storage-kind'
 import { RECONNECT_GRACE_DEFAULT_MS } from '../../../src/shared'
@@ -314,6 +314,20 @@ describe('config: polled reading shared by the numbers and the switches (t11 M2)
     const reading = { source: convars.source, warnings, memory: createPolledWarningMemory() }
     expect(readPolled(reading, NAME, convarChoice({ Yes: 'yes', No: 'no' }), 'yes')).toBe('yes')
     expect(warnings.lines).toEqual([`invalid ${NAME} maybe`])
+  })
+
+  it('lets the caller word the line, still once per value (t13 M4)', () => {
+    const convars = createFakeConvars({ [NAME]: 'x' })
+    const reported: string[] = []
+    const reading = { source: convars.source, memory: createPolledWarningMemory() }
+    const read = (): number => readPolledReporting(reading, NAME, convarInteger(1, 9), FALLBACK, (raw) => { reported.push(raw) })
+    expect(read()).toBe(FALLBACK)
+    expect(read()).toBe(FALLBACK)
+    convars.set(NAME, '3')
+    expect(read()).toBe(3)
+    convars.set(NAME, 'y')
+    read()
+    expect(reported).toEqual(['x', 'y'])
   })
 
   it.each([
