@@ -130,14 +130,14 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
   createConnectionGate(() => composed, print)
   const fail = (error: unknown): void => { print(`${COMPOSITION_FAILED_LINE}: ${printable(errorText(error), ERROR_MAX_LENGTH)}`) }
   try {
-    const created = createAdapters()
-    const base = prepareComposition(created, print)
-    const adapters = { ...created, store: watchKvpKeys(created.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
-    void openRepository(base.storageKind, adapters, base.log)
+    const createdAdapters = createAdapters()
+    const base = prepareComposition(createdAdapters, print)
+    const watchedAdapters = { ...createdAdapters, store: watchKvpKeys(createdAdapters.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
+    void openRepository(base.storageKind, watchedAdapters, base.log)
       .then((opened) => {
-        const built = buildServicesAndRegisterAdministration(adapters, base, storagePartsOf(adapters, base, opened), print)
+        const built = buildServicesAndRegisterAdministration(watchedAdapters, base, storagePartsOf(watchedAdapters, base, opened), print)
         composed = built.services
-        startSignalsWithoutUndoingComposition(adapters, base, built.identity)
+        startSignalsWithoutUndoingComposition(watchedAdapters, base, built.identity)
       })
       .catch(fail)
   } catch (error) {
