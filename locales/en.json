@@ -5,6 +5,7 @@
   "framework.invalidGroup": "The convar {convar} holds an invalid group, ignored: {entry}",
   "framework.unknownLevel": "The pair {pair} of omk_access_group_levels names a level missing from omk_access_priorities, ignored.",
   "framework.invalidIdentifierForm": "The convar omk_access_esx_identifier has an unknown value: {value}. The form license is used.",
+  "framework.groupReadFailed": "Could not ask es_extended for the group of a player in game: {error}. Rights through a group are refused until it answers.",
   "gate.checking": "Checking your access...",
   "refusal.whitelist": "This server is on a whitelist. Your identifier: {identifier}. Give it to an administrator.",
   "refusal.noIdentifier": "This server is on a whitelist, and none of your identifiers is of an accepted kind. Contact an administrator.",

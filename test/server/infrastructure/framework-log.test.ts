@@ -39,4 +39,18 @@ describe('framework log', () => {
     log.lookupFailed(new Error('Table users does not exist'))
     expect(lines[1]).toBe('Could not read the framework group of a connecting player: Table users does not exist. The player gets no group level.')
   })
+
+  it('writes one line per minute at most when es_extended cannot give the group of a player (t9 Minor 3)', () => {
+    const { log, lines, clock } = frameworkLogging()
+    log.groupReadFailed(new Error('No such export RunStaticPlayerMethod in resource es_extended'))
+    log.groupReadFailed(new Error('No such export RunStaticPlayerMethod in resource es_extended'))
+    log.lookupFailed(FRAMEWORK_LOOKUP_TIMEOUT_TEXT)
+    expect(lines).toEqual([
+      'Could not ask es_extended for the group of a player in game: No such export RunStaticPlayerMethod in resource es_extended. Rights through a group are refused until it answers.',
+      `Could not read the framework group of a connecting player: ${FRAMEWORK_LOOKUP_TIMEOUT_TEXT}. The player gets no group level.`,
+    ])
+    clock.advance(ONE_LINE_PER_OPERATION_INTERVAL_MS)
+    log.groupReadFailed('again')
+    expect(lines).toHaveLength(3)
+  })
 })

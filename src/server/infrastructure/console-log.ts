@@ -143,6 +143,7 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
 }
 
 const FRAMEWORK_LOOKUP_OPERATION = 'frameworkLookup'
+const FRAMEWORK_GROUP_READ_OPERATION = 'frameworkGroupRead'
 
 export function createFrameworkLog(print: Print, translate: Translate, clock: Clock): FrameworkWarnings & FrameworkLookupLog {
   const write = createLineWriter(print, translate)
@@ -155,6 +156,9 @@ export function createFrameworkLog(print: Print, translate: Translate, clock: Cl
     invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     lookupFailed(error) {
       if (allowsLookupLine(FRAMEWORK_LOOKUP_OPERATION)) write('framework.lookupFailed', { error: describeFailure(error) })
+    },
+    groupReadFailed(error) {
+      if (allowsLookupLine(FRAMEWORK_GROUP_READ_OPERATION)) write('framework.groupReadFailed', { error: describeFailure(error) })
     },
   }
 }

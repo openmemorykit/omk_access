@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
 import { Convar } from '../../src/server/infrastructure/config'
@@ -136,6 +136,16 @@ describe('ESX bridge: rights in game', () => {
     esx.groups.set(GROUP_SOURCE, 'admin')
     esx.failure = new Error('No such export RunStaticPlayerMethod in resource es_extended')
     expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
+  })
+
+  it('refuses the admin group with one line when es_extended is missing (t9 Minor 3)', async () => {
+    useEsx()
+    await world.compose()
+    vi.stubGlobal('exports', {})
+    expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
+    expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
+    expect(frameworkLines()).toHaveLength(1)
+    expect(frameworkLines()[0]).toMatch(/^Could not ask es_extended for the group of a player in game: .+\. Rights through a group are refused until it answers\.$/)
   })
 
   it('never lets a group bypass the whitelist', async () => {

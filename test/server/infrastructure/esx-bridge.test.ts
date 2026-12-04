@@ -14,6 +14,7 @@ let esx: FakeEsx
 let database: FakeGroupDatabase
 let timer: FakeTimer
 let failures: unknown[]
+let groupReadFailures: unknown[]
 let settings: { form: EsxIdentifierForm, slots: number }
 let bridge: FrameworkBridge
 
@@ -26,9 +27,10 @@ beforeEach(() => {
   database = createGroupDatabase()
   timer = createFakeTimer()
   failures = []
+  groupReadFailures = []
   settings = { form: EsxIdentifierForm.License, slots: 4 }
   const esxSettings: EsxSettings = { identifierForm: () => settings.form, characterSlots: () => settings.slots, strongestGroup: strongest }
-  bridge = createEsxBridge({ sql: sqlClientOf(database), timer, settings: esxSettings, log: { lookupFailed: (error) => { failures.push(error) } } })
+  bridge = createEsxBridge({ sql: sqlClientOf(database), timer, settings: esxSettings, log: { lookupFailed: (error) => { failures.push(error) }, groupReadFailed: (error) => { groupReadFailures.push(error) } } })
 })
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -42,18 +44,22 @@ describe('the ESX bridge: group of a player in game', () => {
     expect(esx.calls).toEqual([[PLAYER_SOURCE, 'getGroup'], [PLAYER_SOURCE, 'getGroup']])
   })
 
-  it('gives null for a player that is not loaded yet', () => {
+  it('gives null for a player that is not loaded yet, without reporting a failure', () => {
     expect(bridge.groupOf(PLAYER_SOURCE)).toBeNull()
+    expect(groupReadFailures).toEqual([])
   })
 
-  it('gives null when the export throws', () => {
-    esx.failure = new Error('No such export RunStaticPlayerMethod in resource es_extended')
+  it('gives null and reports the failure when the export throws (t9 Minor 3)', () => {
+    const failure = new Error('No such export RunStaticPlayerMethod in resource es_extended')
+    esx.failure = failure
     expect(bridge.groupOf(PLAYER_SOURCE)).toBeNull()
+    expect(groupReadFailures).toEqual([failure])
   })
 
-  it('gives null when es_extended is missing', () => {
+  it('gives null and reports the failure when es_extended is missing (t9 Minor 3)', () => {
     vi.stubGlobal('exports', {})
     expect(bridge.groupOf(PLAYER_SOURCE)).toBeNull()
+    expect(groupReadFailures).toHaveLength(1)
   })
 
   it.each([['a number', 1], ['a capital', 'Admin'], ['an object', { group: 'admin' }], ['a long name', 'a'.repeat(33)]])('gives null for %s', (_label, value) => {
@@ -139,7 +145,7 @@ describe('the ESX bridge: group of a connecting player', () => {
   it('gives null and writes a line when the database client throws at once', async () => {
     const throwing = { ...sqlClientOf(database), query: () => { throw new Error('oxmysql export missing') } }
     const esxSettings: EsxSettings = { identifierForm: () => EsxIdentifierForm.License, characterSlots: () => 1, strongestGroup: strongest }
-    const broken = createEsxBridge({ sql: throwing, timer, settings: esxSettings, log: { lookupFailed: (error) => { failures.push(error) } } })
+    const broken = createEsxBridge({ sql: throwing, timer, settings: esxSettings, log: { lookupFailed: (error) => { failures.push(error) }, groupReadFailed: () => undefined } })
     expect(await broken.groupOfConnecting([ESX_LICENSE_IDENTIFIER])).toBeNull()
     expect(failures).toHaveLength(1)
     expect(timer.pending()).toBe(0)
