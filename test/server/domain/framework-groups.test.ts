@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAdministratorGroup, isGroupName, parseGroupNames } from '../../../src/server/domain/group-names'
+import { isAdministratorGroup, isGroupName, parseAdministratorGroupNames, parseGroupNames } from '../../../src/server/domain/group-names'
 import { parseGroupLevels, strongestGroup } from '../../../src/server/domain/group-levels'
 import type { PriorityLevel } from '../../../src/shared'
 
@@ -83,5 +83,19 @@ describe('strongestGroup', () => {
 
   it('gives null without any group', () => {
     expect(strongestGroup([], levelOfGroup, LEVELS)).toBeNull()
+  })
+})
+
+describe('parseAdministratorGroupNames', () => {
+  it('reads the names like parseGroupNames without the keyword none', () => {
+    expect(parseAdministratorGroupNames('admin Owner% owner')).toEqual({ groups: ['admin', 'owner'], rejected: ['Owner%'] })
+  })
+
+  it.each(['none', ' NONE ', 'None'])('gives no group and rejects nothing for %j', (raw) => {
+    expect(parseAdministratorGroupNames(raw)).toEqual({ groups: [], rejected: [] })
+  })
+
+  it('lets none win and rejects every other word, valid or not', () => {
+    expect(parseAdministratorGroupNames('admin none Bad-Name none')).toEqual({ groups: [], rejected: ['admin', 'Bad-Name'] })
   })
 })

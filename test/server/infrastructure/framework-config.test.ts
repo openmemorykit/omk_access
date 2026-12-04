@@ -67,6 +67,34 @@ describe('omk_access_admin_groups', () => {
     convars.set(FrameworkConvar.AdminGroups, 'Admin')
     expect(config.adminGroups()).toEqual([])
   })
+
+  it('gives no group, without a line, for the keyword none whatever its case and spaces', () => {
+    convars.set(FrameworkConvar.AdminGroups, 'none')
+    expect(config.adminGroups()).toEqual([])
+    convars.set(FrameworkConvar.AdminGroups, '  None ')
+    expect(config.adminGroups()).toEqual([])
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('lets none win over the other names, with one line per ignored name', () => {
+    convars.set(FrameworkConvar.AdminGroups, 'none admin')
+    expect(config.adminGroups()).toEqual([])
+    expect(config.adminGroups()).toEqual([])
+    convars.set(FrameworkConvar.AdminGroups, 'owner NONE Bad-Name')
+    expect(config.adminGroups()).toEqual([])
+    expect(warnings.lines).toEqual([
+      `group ${FrameworkConvar.AdminGroups} admin`,
+      `group ${FrameworkConvar.AdminGroups} owner`,
+      `group ${FrameworkConvar.AdminGroups} Bad-Name`,
+    ])
+  })
+
+  it('is admin and owner again when the value is emptied', () => {
+    convars.set(FrameworkConvar.AdminGroups, 'none')
+    expect(config.adminGroups()).toEqual([])
+    convars.set(FrameworkConvar.AdminGroups, '')
+    expect(config.adminGroups()).toEqual(['admin', 'owner'])
+  })
 })
 
 describe('omk_access_group_levels', () => {
