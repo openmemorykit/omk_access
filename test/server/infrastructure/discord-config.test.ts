@@ -12,6 +12,7 @@ const GUILD = '123456789012345678'
 const FAKE_TOKEN = 'FAKE-test-token.not_a_real.discord-bot-token'
 const ROLE_A = '111111111111111111'
 const ROLE_B = '222222222222222222'
+const PASTED_TOKEN = 'FAKE_TOKEN_NOT_REAL.xxx'
 
 class RecordingDiscordWarnings implements DiscordWarnings {
   readonly lines: string[] = []
@@ -21,11 +22,11 @@ class RecordingDiscordWarnings implements DiscordWarnings {
   invalidToken(): void {
     this.lines.push('token')
   }
-  invalidRole(entry: string): void {
-    this.lines.push(`role ${entry}`)
+  invalidRole(position: number): void {
+    this.lines.push(`role ${position}`)
   }
-  unknownLevel(pair: string): void {
-    this.lines.push(`level ${pair}`)
+  unknownLevel(position: number): void {
+    this.lines.push(`level ${position}`)
   }
 }
 
@@ -124,7 +125,7 @@ describe('omk_access_discord_role_levels', () => {
     convars.set(DiscordConvar.RoleLevels, `${ROLE_A}:vip moderator:staff 1234:vip`)
     expect(config.settings()?.levelOfRole).toEqual(new Map([[ROLE_A, 'vip']]))
     config.settings()
-    expect(warnings.lines).toEqual(['role moderator:staff', 'role 1234:vip'])
+    expect(warnings.lines).toEqual(['role 2', 'role 3'])
   })
 
   it('ignores a role tied to an unknown level with one line', () => {
@@ -132,7 +133,7 @@ describe('omk_access_discord_role_levels', () => {
     convars.set(DiscordConvar.RoleLevels, `${ROLE_A}:vip ${ROLE_B}:gold`)
     expect(config.settings()?.levelOfRole).toEqual(new Map([[ROLE_A, 'vip']]))
     config.settings()
-    expect(warnings.lines).toEqual([`level ${ROLE_B}:gold`])
+    expect(warnings.lines).toEqual(['level 2'])
   })
 
   it('warns again when the priority levels change', () => {
@@ -141,7 +142,7 @@ describe('omk_access_discord_role_levels', () => {
     config.settings()
     levels = [...LEVELS, { name: 'donor', weight: 10 }]
     config.settings()
-    expect(warnings.lines).toEqual([`level ${ROLE_B}:gold`, `level ${ROLE_B}:gold`])
+    expect(warnings.lines).toEqual(['level 1', 'level 1'])
   })
 
   it('is off when no pair is valid', () => {
@@ -161,5 +162,19 @@ describe('Discord convars, secret', () => {
     expect(loggedConfig.settings()).toBeNull()
     expect(lines).toHaveLength(1)
     expect(lines.filter((line) => line.includes('FAKE-test-token'))).toEqual([])
+  })
+
+  it.each([
+    ['an invalid entry', `${PASTED_TOKEN} ${ROLE_A}:vip`, 1],
+    ['an unknown level', `${ROLE_A}:vip ${ROLE_B}:${PASTED_TOKEN}`, 1],
+  ])('never writes the token put by mistake in the role levels, as %s', (_label, raw, lineCount) => {
+    const lines: string[] = []
+    const log = createDiscordLog((line) => { lines.push(line) }, createTranslate(Locale.English), new ManualClock())
+    const loggedConfig = createDiscordConfig(convars.source, () => levels, log)
+    configureAll()
+    convars.set(DiscordConvar.RoleLevels, raw)
+    loggedConfig.settings()
+    expect(lines).toHaveLength(lineCount)
+    expect(lines.filter((line) => line.includes('FAKE_TOKEN_NOT_REAL'))).toEqual([])
   })
 })

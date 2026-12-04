@@ -177,8 +177,8 @@ export function createDiscordLog(print: Print, translate: Translate, clock: Cloc
   return {
     invalidGuild: () => { write('discord.invalidGuild') },
     invalidToken: () => { write('discord.invalidToken') },
-    invalidRole: (entry) => { write('discord.invalidRole', { entry }) },
-    unknownLevel: (pair) => { write('discord.unknownLevel', { pair }) },
+    invalidRole: (position) => { write('discord.invalidRole', { position }) },
+    unknownLevel: (position) => { write('discord.unknownLevel', { position }) },
     unauthorized(status) {
       if (allowsReplyLine(DISCORD_UNAUTHORIZED_OPERATION)) write('discord.unauthorized', { status })
     },

@@ -13,8 +13,8 @@ export const DiscordConvar = {
 export interface DiscordWarnings {
   invalidGuild(): void
   invalidToken(): void
-  invalidRole(entry: string): void
-  unknownLevel(pair: string): void
+  invalidRole(position: number): void
+  unknownLevel(position: number): void
 }
 
 export interface DiscordCredentials {
@@ -50,8 +50,8 @@ function readChecked(reading: Reading, name: string, isValid: (raw: string) => b
 
 function readLevelOfRole(reading: Reading, known: readonly PriorityLevel[]): ReadonlyMap<string, string> {
   return readLevelPairs(reading, DiscordConvar.RoleLevels, known, isDiscordId, {
-    invalid: (pair) => { reading.warnings.invalidRole(pair) },
-    unknownLevel: (pair) => { reading.warnings.unknownLevel(pair) },
+    invalid: (_pair, position) => { reading.warnings.invalidRole(position) },
+    unknownLevel: (_pair, position) => { reading.warnings.unknownLevel(position) },
   })
 }
 

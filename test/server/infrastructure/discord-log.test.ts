@@ -12,17 +12,17 @@ function discordLogging(locale: Locale = Locale.English): { log: ReturnType<type
 }
 
 describe('discord log', () => {
-  it('writes a line for each configuration warning, neutralised, and never a token value', () => {
+  it('writes a line for each configuration warning, neutralised, by position, and never a token value', () => {
     const { log, lines } = discordLogging()
     log.invalidGuild()
     log.invalidToken()
-    log.invalidRole('moderator:staff')
-    log.unknownLevel('222222222222222222:gold')
+    log.invalidRole(3)
+    log.unknownLevel(5)
     expect(lines).toEqual([
       'The convar omk_access_discord_guild is not a Discord server ID (17 to 20 digits). Discord roles are off.',
       'The convar omk_access_discord_token is not a valid bot token (letters, digits, dot, dash, underscore; no "Bot " prefix). Discord roles are off.',
-      'The convar omk_access_discord_role_levels holds an invalid pair, ignored: moderator:staff',
-      'The pair 222222222222222222:gold of omk_access_discord_role_levels names a level missing from omk_access_priorities, ignored.',
+      'The convar omk_access_discord_role_levels holds an invalid entry, ignored (entry number 3).',
+      'Entry number 5 of omk_access_discord_role_levels names a level missing from omk_access_priorities, ignored.',
     ])
   })
 
