@@ -66,9 +66,8 @@ function readLevelOfGroup(reading: Reading, known: readonly PriorityLevel[]): Re
   const name = FrameworkConvar.GroupLevels
   const raw = reading.source.read(name) ?? ''
   const { levelOfGroup, invalid, unknownLevel } = parseGroupLevels(raw, known)
-  // Joined with the level names so that a change of omk_access_priorities warns again about the same pairs.
-  const readValue = [raw, ...known.map((level) => level.name)].join(LEVEL_NAMES_SEPARATOR)
-  noteWarnings(reading, name, invalid.length + unknownLevel.length === 0 ? null : readValue, () => {
+  const rawAndKnownLevelNames = [raw, ...known.map((level) => level.name)].join(LEVEL_NAMES_SEPARATOR)
+  noteWarnings(reading, name, invalid.length + unknownLevel.length === 0 ? null : rawAndKnownLevelNames, () => {
     invalid.forEach((pair) => { reading.warnings.invalidGroup(name, pair) })
     unknownLevel.forEach((pair) => { reading.warnings.unknownLevel(pair) })
   })
