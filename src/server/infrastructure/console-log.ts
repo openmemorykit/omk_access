@@ -12,6 +12,8 @@ import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
 import { ALLOWED_STORAGE_KINDS } from './storage-kind'
 import { createPendingJournalLines } from './pending-journal-lines'
+import type { DiscordWarnings } from './discord-config'
+import type { DiscordRolesLog } from './discord-roles'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
 const ADMIN_STATUS_SIGNAL_OPERATION = 'adminStatusSignal'
@@ -162,6 +164,27 @@ export function createFrameworkLog(print: Print, translate: Translate, clock: Cl
     },
     groupReadFailed(error) {
       if (allowsLookupLine(FRAMEWORK_GROUP_READ_OPERATION)) write('framework.groupReadFailed', { error: describeFailure(error) })
+    },
+  }
+}
+
+const DISCORD_UNAUTHORIZED_OPERATION = 'discordUnauthorized'
+const DISCORD_FAILED_OPERATION = 'discordFailed'
+
+export function createDiscordLog(print: Print, translate: Translate, clock: Clock): DiscordWarnings & DiscordRolesLog {
+  const write = createLineWriter(print, translate)
+  const allowsReplyLine = createOperationLimiter(clock)
+  return {
+    invalidGuild: () => { write('discord.invalidGuild') },
+    invalidToken: () => { write('discord.invalidToken') },
+    invalidRole: (position) => { write('discord.invalidRole', { position }) },
+    unknownLevel: (position) => { write('discord.unknownLevel', { position }) },
+    unauthorized(status) {
+      if (allowsReplyLine(DISCORD_UNAUTHORIZED_OPERATION)) write('discord.unauthorized', { status })
+    },
+    failed(status) {
+      if (!allowsReplyLine(DISCORD_FAILED_OPERATION)) return
+      write('discord.failed', { status: status === null ? translate('discord.noReply') : translate('discord.status', { status }) })
     },
   }
 }

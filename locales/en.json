@@ -211,5 +211,13 @@
   "storage.pendingReplayedRemovalsCopy": "Only removals were replayed, so the tables stay empty; the KVP holds data, so the next start asks for the copy (copyNeeded): follow its line.",
   "storage.pendingReplayedRemovalsEmpty": "Only removals were replayed, so the tables stay empty; the KVP is empty too, so the next start is empty and the whitelist will start OFF. After the restart, run omk_access whitelist on.",
   "storage.statusJournal": "Storage refused: {count} keys in the KVP journal (pending:). List them: omk_access storage pending.",
-  "storage.pendingFailed": "Journal command failed, nothing more done: {error}"
+  "storage.pendingFailed": "Journal command failed, nothing more done: {error}",
+  "discord.invalidGuild": "The convar omk_access_discord_guild is not a Discord server ID (17 to 20 digits). Discord roles are off.",
+  "discord.invalidToken": "The convar omk_access_discord_token is not a valid bot token (letters, digits, dot, dash, underscore; no \"Bot \" prefix). Discord roles are off.",
+  "discord.invalidRole": "The convar omk_access_discord_role_levels holds an invalid entry, ignored (entry number {position}).",
+  "discord.unknownLevel": "Entry number {position} of omk_access_discord_role_levels names a level missing from omk_access_priorities, ignored.",
+  "discord.unauthorized": "Discord refused the bot token or the server (status {status}): check omk_access_discord_token and omk_access_discord_guild, and that the bot is on the server. No call to Discord for 60 s.",
+  "discord.failed": "Could not read the Discord roles of a connecting player ({status}). The player gets no role level.",
+  "discord.status": "status {status}",
+  "discord.noReply": "no reply"
 }

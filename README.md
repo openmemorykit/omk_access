@@ -51,6 +51,9 @@ set omk_access_reconnect_grace 180
 | `omk_access_queue_slots` | Number of places the queue fills, 1 to 2048. See Queue. | `sv_maxclients` |
 | `omk_access_queue_message` | A free sentence added to the queue message. See Queue. | empty |
 | `omk_access_reconnect_grace` | Seconds during which a player who left comes back at the head of the queue, 0 to 900. 0 turns it off. See Queue. | 180 |
+| `omk_access_discord_guild` | ID of the Discord server whose roles give queue levels, 17 to 20 digits. | none |
+| `omk_access_discord_token` | Token of the Discord bot that reads the roles, without the `Bot ` prefix. Set it with `set`, never `setr`: it is a secret, and no line ever shows it. | none |
+| `omk_access_discord_role_levels` | `role:level` pairs separated by spaces, where the role is a Discord role ID. The level must be a name of `omk_access_priorities`; another pair is ignored with a line. A role gives a queue level only, never a right. Roles are read only when the three Discord convars are valid. | none |
 
 The texts are in `locales/en.json` and `locales/fr.json` of the repository and are built into the scripts. To change them, edit these files and build again.
 
@@ -357,6 +360,9 @@ set omk_access_reconnect_grace 180
 | `omk_access_queue_slots` | Nombre de places que remplit la file, de 1 à 2048. Voir File d'attente. | `sv_maxclients` |
 | `omk_access_queue_message` | Une phrase libre ajoutée au message de la file. Voir File d'attente. | vide |
 | `omk_access_reconnect_grace` | Secondes pendant lesquelles un joueur parti revient en tête de file, de 0 à 900. 0 coupe le retour. Voir File d'attente. | 180 |
+| `omk_access_discord_guild` | Identifiant du serveur Discord dont les rôles donnent des niveaux de file, 17 à 20 chiffres. | aucun |
+| `omk_access_discord_token` | Jeton du robot Discord qui lit les rôles, sans le préfixe `Bot `. Pose-le avec `set`, jamais `setr` : c'est un secret, et aucune ligne ne l'affiche. | aucun |
+| `omk_access_discord_role_levels` | Paires `rôle:niveau` séparées par des espaces, où le rôle est un identifiant de rôle Discord. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. Un rôle donne seulement un niveau de file, jamais un droit. Les rôles ne sont lus que si les trois convars Discord sont valides. | aucune |
 
 Les textes sont dans `locales/en.json` et `locales/fr.json` du dépôt et compilés dans les scripts. Pour les changer, modifie ces fichiers et recompile.
 

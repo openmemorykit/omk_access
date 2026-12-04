@@ -1,9 +1,9 @@
 import { convarChoice, convarInteger, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
-import { parseGroupLevels } from '../domain/group-levels'
-import { parseAdministratorGroupNames } from '../domain/group-names'
+import { isGroupName, parseAdministratorGroupNames } from '../domain/group-names'
 import { createPolledWarningMemory, readPolled, readPolledReporting, type PolledWarningMemory } from './config'
 import { EsxIdentifierForm } from './esx-bridge'
+import { readLevelPairs } from './level-pairs-config'
 
 export const FrameworkConvar = {
   Framework: 'omk_access_framework',
@@ -37,8 +37,6 @@ export interface FrameworkConfig {
   characterSlots(): number
 }
 
-const LEVEL_NAMES_SEPARATOR = '\u0000'
-
 interface Reading {
   readonly source: ConvarSource
   readonly memory: PolledWarningMemory
@@ -64,14 +62,10 @@ function readAdminGroups(reading: Reading): readonly string[] {
 
 function readLevelOfGroup(reading: Reading, known: readonly PriorityLevel[]): ReadonlyMap<string, string> {
   const name = FrameworkConvar.GroupLevels
-  const raw = reading.source.read(name) ?? ''
-  const { levelOfGroup, invalid, unknownLevel } = parseGroupLevels(raw, known)
-  const rawAndKnownLevelNames = [raw, ...known.map((level) => level.name)].join(LEVEL_NAMES_SEPARATOR)
-  noteWarnings(reading, name, invalid.length + unknownLevel.length === 0 ? null : rawAndKnownLevelNames, () => {
-    invalid.forEach((pair) => { reading.warnings.invalidGroup(name, pair) })
-    unknownLevel.forEach((pair) => { reading.warnings.unknownLevel(pair) })
+  return readLevelPairs(reading, name, known, isGroupName, {
+    invalid: (pair) => { reading.warnings.invalidGroup(name, pair) },
+    unknownLevel: (pair) => { reading.warnings.unknownLevel(pair) },
   })
-  return levelOfGroup
 }
 
 function readCharacterSlots(reading: Reading): number {
