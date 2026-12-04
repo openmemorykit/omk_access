@@ -1,7 +1,8 @@
 import type { PriorityLevel } from '../../shared/access-types'
 import { PRIORITY_LEVELS_MAX, PRIORITY_NAME_PATTERN, PRIORITY_WEIGHT_MAX, PRIORITY_WEIGHT_MIN } from '../../shared/limits'
+import { SettingKeyword } from './setting-keywords'
 
-export const NO_LEVEL_NAME = 'none'
+export const NO_LEVEL_NAME = SettingKeyword.None
 
 export interface ParsedPriorityLevels {
   readonly levels: readonly PriorityLevel[]

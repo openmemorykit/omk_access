@@ -6,6 +6,10 @@ import { AnswerOutcome, type ClientLog, type AccessServer } from './ports'
 export const RadialState = { Added: 'added', Refused: 'refused', NotAdmin: 'notAdmin', Unanswered: 'unanswered' } as const
 export type RadialState = (typeof RadialState)[keyof typeof RadialState]
 
+export type NewerRequestFollows = () => boolean
+
+const NO_NEWER_REQUEST: NewerRequestFollows = () => false
+
 export interface AdminStatusParts {
   readonly server: AccessServer
   readonly radial: Pick<AccessRadialEntry, 'add' | 'remove'>
@@ -18,16 +22,22 @@ export class AdminStatus {
 
   constructor(private readonly parts: AdminStatusParts) {}
 
-  async start(): Promise<RadialState> {
+  async start(newerRequestFollows: NewerRequestFollows = NO_NEWER_REQUEST): Promise<RadialState> {
     const { server, radial, log } = this.parts
     const answer = await server.request<typeof RequestKind.AdminStatus>({ kind: RequestKind.AdminStatus })
     if (answer.outcome === AnswerOutcome.Forbidden) return this.notAdmin()
     if (answer.outcome !== AnswerOutcome.Done || answer.data.kind !== RequestKind.AdminStatus) {
-      log.warn(`admin status unavailable: ${answer.outcome}`)
+      if (!newerRequestFollows()) log.warn(`admin status unavailable: ${answer.outcome}`)
       return RadialState.Unanswered
     }
     if (!answer.data.admin) return this.notAdmin()
     return this.remembered(radial.add() ? RadialState.Added : RadialState.Refused)
+  }
+
+  forbidden(): void {
+    this.parts.session.closeEverything()
+    this.parts.radial.remove()
+    this.remembered(RadialState.NotAdmin)
   }
 
   private notAdmin(): RadialState {

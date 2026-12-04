@@ -1,7 +1,7 @@
 import { convarChoice, convarInteger, type ConvarSource, type ValueOf } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
 import { parseGroupLevels } from '../domain/group-levels'
-import { parseGroupNames } from '../domain/group-names'
+import { parseAdministratorGroupNames } from '../domain/group-names'
 import { createPolledWarningMemory, readPolled, readPolledReporting, type PolledWarningMemory } from './config'
 import { EsxIdentifierForm } from './esx-bridge'
 
@@ -57,7 +57,7 @@ function readChoice<Value extends string>(reading: Reading, name: string, vocabu
 function readAdminGroups(reading: Reading): readonly string[] {
   const name = FrameworkConvar.AdminGroups
   const raw = reading.source.read(name) ?? DEFAULT_ADMIN_GROUPS
-  const { groups, rejected } = parseGroupNames(raw)
+  const { groups, rejected } = parseAdministratorGroupNames(raw)
   noteWarnings(reading, name, rejected.length === 0 ? null : raw, () => { rejected.forEach((group) => { reading.warnings.invalidGroup(name, group) }) })
   return groups
 }

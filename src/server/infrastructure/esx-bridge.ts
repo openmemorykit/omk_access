@@ -17,6 +17,7 @@ export interface EsxSettings {
 
 export interface FrameworkLookupLog {
   lookupFailed(error: unknown): void
+  groupReadFailed(error: unknown): void
 }
 
 export interface EsxBridgeParts {
@@ -46,11 +47,12 @@ function esxExports(): EsxExports {
   return globalThis.exports[ESX_RESOURCE] as unknown as EsxExports
 }
 
-function groupOf(source: number): string | null {
+function groupOf(log: FrameworkLookupLog, source: number): string | null {
   try {
     const group = esxExports().RunStaticPlayerMethod(source, GET_GROUP_METHOD)
     return isGroupName(group) ? group : null
-  } catch {
+  } catch (error) {
+    log.groupReadFailed(error)
     return null
   }
 }
@@ -96,7 +98,7 @@ async function groupOfConnecting(parts: EsxBridgeParts, identifiers: readonly st
 
 export function createEsxBridge(parts: EsxBridgeParts): FrameworkBridge {
   return {
-    groupOf,
+    groupOf: (source) => groupOf(parts.log, source),
     groupOfConnecting: (identifiers) => groupOfConnecting(parts, identifiers),
   }
 }

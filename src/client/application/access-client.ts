@@ -1,7 +1,7 @@
 import { createAccessGateway } from './access-gateway'
 import { AccessRadialEntry } from './access-radial'
 import { createAccessSession } from './access-session'
-import { AdminStatus, type RadialState } from './admin-status'
+import { AdminStatus, type NewerRequestFollows, type RadialState } from './admin-status'
 import { createNotifier } from './notifier'
 import { PlayerRecord } from './player-record'
 import type { ClientLog, AccessServer, AccessUi, Translate } from './ports'
@@ -20,7 +20,7 @@ export interface AccessClientParts {
 }
 
 export interface AccessClient {
-  start(): Promise<RadialState>
+  start(newerRequestFollows?: NewerRequestFollows): Promise<RadialState>
 }
 
 export function createAccessClient({ ui, server, translate, log }: AccessClientParts): AccessClient {
@@ -42,10 +42,7 @@ export function createAccessClient({ ui, server, translate, log }: AccessClientP
     ui, translate, log,
     destinations: { whitelist: () => whitelist.open(), priorities: () => priorities.open(), queue: () => queue.open() },
   })
-  gateway.onForbidden(() => {
-    session.closeEverything()
-    radial.remove()
-  })
   const adminStatus = new AdminStatus({ server, radial, session, log })
-  return { start: () => adminStatus.start() }
+  gateway.onForbidden(() => adminStatus.forbidden())
+  return { start: (newerRequestFollows) => adminStatus.start(newerRequestFollows) }
 }
