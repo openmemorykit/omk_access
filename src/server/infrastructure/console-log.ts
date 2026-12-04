@@ -11,6 +11,7 @@ import { formatDuration } from './translate'
 import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
 import { ALLOWED_STORAGE_KINDS } from './storage-kind'
+import { createPendingJournalLines } from './pending-journal-lines'
 
 const STORAGE_FAILURE_MAX_LENGTH = 200
 const ADMIN_STATUS_SIGNAL_OPERATION = 'adminStatusSignal'
@@ -88,6 +89,7 @@ export function createAccessLog(print: Print, translate: Translate, clock: Clock
       if (allowsSignalLine(ADMIN_STATUS_SIGNAL_OPERATION)) write('log.adminStatusSignalFailed', { error: describeFailure(error) })
     },
     ...createStorageLines(print, translate, clock),
+    ...createPendingJournalLines(print, translate),
   }
 }
 

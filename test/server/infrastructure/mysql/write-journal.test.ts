@@ -20,9 +20,7 @@ const DELETE: WriteOperation = { kind: WriteKind.DeleteRecord, identifier: OTHER
 const SETTINGS: WriteOperation = { kind: WriteKind.SaveSettings, settings: { whitelistEnabled: true, queueEnabled: false } }
 
 function readOperations(): readonly WriteOperation[] {
-  const journal = readJournal(createFivemKvpStore())
-  if (!journal.ok) throw journal.error
-  return journal.value.map((entry) => entry.operation)
+  return readJournal(createFivemKvpStore()).entries.map((entry) => entry.operation)
 }
 
 describe('write journal', () => {
@@ -51,8 +49,7 @@ describe('write journal', () => {
   it('numbers new entries after the highest one left in the KVP', () => {
     kvp.setString('pending:7', JSON.stringify(SAVE))
     const store = createFivemKvpStore()
-    const entries = readJournal(store)
-    expect(createWriteJournal(store, entries.ok ? entries.value : []).append(DELETE)).toBe('pending:8')
+    expect(createWriteJournal(store, readJournal(store).entries).append(DELETE)).toBe('pending:8')
   })
 
   it('ignores the other keys of the KVP', () => {
@@ -61,10 +58,9 @@ describe('write journal', () => {
     expect(readOperations()).toEqual([])
   })
 
-  it('refuses an entry that disappears between the listing and the reading', () => {
+  it('counts as unreadable an entry that disappears between the listing and the reading', () => {
     const store = { ...createFivemKvpStore(), keysWithPrefix: () => ['pending:1'], getString: () => null }
-    const journal = readJournal(store)
-    expect(journal.ok ? '' : journal.error.message).toBe('Unreadable value in the KVP, key pending:1')
+    expect(readJournal(store)).toEqual({ entries: [], unreadableKeys: ['pending:1'] })
   })
 
   it.each([
@@ -73,9 +69,11 @@ describe('write journal', () => {
     ['a record that does not fit the columns', 'pending:1', JSON.stringify({ ...SAVE, record: recordOf(LICENSE_IDENTIFIER, { label: 'a'.repeat(33) }) })],
     ['a key without a number', 'pending:x', JSON.stringify(SAVE)],
     ['a key numbered 0', 'pending:0', JSON.stringify(SAVE)],
-  ])('refuses %s', (_case, key, value) => {
+  ])('sets apart %s as unreadable, and keeps reading the other keys', (_case, key, value) => {
     kvp.setString(key, value)
+    kvp.setString('pending:5', JSON.stringify(DELETE))
     const journal = readJournal(createFivemKvpStore())
-    expect(journal.ok ? '' : journal.error.message).toBe(`Unreadable value in the KVP, key ${key}`)
+    expect(journal.unreadableKeys).toEqual([key])
+    expect(journal.entries.map((entry) => entry.operation)).toEqual([DELETE])
   })
 })

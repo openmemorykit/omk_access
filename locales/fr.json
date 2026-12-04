@@ -181,5 +181,11 @@
   "storage.keysMaybeCut": "La recherche dans le KVP pour {prefix} a rendu {max} clés, son maximum : la liste a pu être coupée et des entrées manquer.",
   "storage.status": "Stockage : mysql, {count} écritures en base en attente.",
   "storage.copyRefusedPending": "Copie refusée, rien d'écrit : le KVP garde des écritures en attente dans son journal (clés pending:). Repasse omk_access_storage à mysql et redémarre omk_access pour que le journal parte, puis relance la copie.",
-  "storage.unknownKindRefused": "Stockage refusé : omk_access_storage a une valeur inconnue. Valeurs admises : {allowed}. Corrige-la, puis redémarre omk_access."
+  "storage.unknownKindRefused": "Stockage refusé : omk_access_storage a une valeur inconnue. Valeurs admises : {allowed}. Corrige-la, puis redémarre omk_access.",
+  "storage.pendingOnEmptyTables": "Les tables MySQL sont vides mais {count} écritures attendent dans le journal du KVP : stockage refusé, rien n'est rejoué. Pour les lister : omk_access storage pending. Lance ensuite omk_access storage pending replay {count} (les écrit dans les tables) ou omk_access storage pending drop {count} (les efface), puis redémarre omk_access.",
+  "storage.pendingReplayWhitelistOff": "Après un replay : aucune écriture de réglages dans le journal, la liste blanche démarrera coupée. Après le redémarrage, lance omk_access whitelist on.",
+  "storage.pendingReplayWhitelistKept": "Après un replay : le journal contient une écriture de réglages, la liste blanche démarrera comme elle le dit.",
+  "storage.pendingDropCopyNext": "Après un drop : le KVP contient des données, le démarrage suivant demandera la copie. Le KVP garde la liste d'avant MySQL : les joueurs retirés depuis le passage en MySQL reviennent après la copie.",
+  "storage.pendingDropEmptyStart": "Après un drop : le KVP est vide lui aussi, le démarrage suivant sera vide et la liste blanche démarrera coupée. Après le redémarrage, lance omk_access whitelist on.",
+  "storage.pendingUnreadable": "Le journal du KVP contient {unreadable} clés pending: illisibles et {readable} écritures lisibles : stockage refusé, rien n'est rejoué. Pour les lister : omk_access storage pending. Pour effacer les seules clés illisibles, lance omk_access storage pending drop-unreadable {unreadable}, puis redémarre omk_access."
 }

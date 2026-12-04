@@ -23,6 +23,7 @@ export function freezableRepository(repository: StorageRepository, freeze: Stora
     throw new Error(FROZEN_ERROR)
   }
   return {
+    startState: repository.startState,
     load: () => repository.load(),
     pendingWrites: () => repository.pendingWrites(),
     saveRecord(record) {

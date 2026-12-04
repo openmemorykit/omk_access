@@ -1,6 +1,7 @@
 import { KVP_KEYS_MAX } from '@openmemorykit/core/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { COPY_NEEDED_ERROR, createMysqlAccessRepository, type MysqlAccessRepository } from '../../../../src/server/infrastructure/mysql-repository'
+import { COPY_NEEDED_ERROR, PENDING_ON_EMPTY_TABLES_ERROR, PENDING_UNREADABLE_ERROR, createMysqlAccessRepository, type MysqlAccessRepository } from '../../../../src/server/infrastructure/mysql-repository'
+import { StartState } from '../../../../src/server/infrastructure/start-state'
 import { RecordSql, SettingsSql, deleteRecordStatement, upsertRecordStatement, upsertSettingsStatement } from '../../../../src/server/infrastructure/mysql/mysql-statements'
 import { CREATE_TABLE_STATEMENTS, MYSQL_SCHEMA_VERSION, MysqlTable } from '../../../../src/server/infrastructure/mysql/mysql-tables'
 import { WriteKind } from '../../../../src/server/infrastructure/mysql/write-operation'
@@ -106,13 +107,14 @@ describe('MySQL repository: journal at startup', () => {
     kvp.values.set('pending:2', JSON.stringify({ kind: WriteKind.DeleteRecord, identifier: OTHER_LICENSE }))
     kvp.values.set('pending:1', JSON.stringify({ kind: WriteKind.SaveRecord, record: recordOf(LICENSE_IDENTIFIER) }))
     const repository = await open()
-    expect(sql.statements().slice(2, 4)).toEqual([upsertRecordStatement(recordOf(LICENSE_IDENTIFIER)), deleteRecordStatement(OTHER_LICENSE)])
-    expect(sql.calls.slice(4).map((call) => call.method)).toEqual([SqlMethod.Query, SqlMethod.Query])
+    expect(sql.statements().slice(3, 5)).toEqual([upsertRecordStatement(recordOf(LICENSE_IDENTIFIER)), deleteRecordStatement(OTHER_LICENSE)])
+    expect(sql.calls.slice(5).map((call) => call.method)).toEqual([SqlMethod.Query, SqlMethod.Query])
     expect(repository.load().records).toEqual([recordOf(LICENSE_IDENTIFIER)])
     expect([...kvp.values.keys()]).toEqual([])
   })
 
   it('rejects and keeps the journal when a replay fails', async () => {
+    sql.database.records.set(LICENSE_IDENTIFIER, ROW)
     kvp.values.set('pending:1', JSON.stringify({ kind: WriteKind.DeleteRecord, identifier: OTHER_LICENSE }))
     const failing = { ...sql, execute: (statement: Parameters<typeof sql.execute>[0]) => (statement.sql === RecordSql.Delete ? Promise.reject(new Error('Lock wait timeout exceeded')) : sql.execute(statement)) }
     await expect(createMysqlAccessRepository(failing, kvp, createFakeTimer(), log)).rejects.toThrow('Lock wait timeout exceeded')
@@ -122,8 +124,61 @@ describe('MySQL repository: journal at startup', () => {
   it('opens a repository whose load throws when the journal is unreadable, and replays nothing', async () => {
     kvp.values.set('pending:1', '{')
     const repository = await open()
-    expect(() => repository.load()).toThrow('Unreadable value in the KVP, key pending:1')
+    expect(() => repository.load()).toThrow(PENDING_UNREADABLE_ERROR)
     expect(sql.sqlOf(SqlMethod.Execute)).toEqual(CREATE_TABLE_STATEMENTS.map((statement) => statement.sql))
+  })
+})
+
+describe('MySQL repository: a journal on empty tables, or unreadable (J7-D12)', () => {
+  const REMOVAL = JSON.stringify({ kind: WriteKind.DeleteRecord, identifier: OTHER_LICENSE })
+  const SAVE = JSON.stringify({ kind: WriteKind.SaveRecord, record: recordOf(LICENSE_IDENTIFIER) })
+  const SETTINGS = JSON.stringify({ kind: WriteKind.SaveSettings, settings: { whitelistEnabled: true, queueEnabled: false } })
+
+  it('refuses to load, replays nothing and writes one line, when the tables are empty and the journal holds two writes', async () => {
+    kvp.values.set('pending:1', SAVE)
+    kvp.values.set('pending:2', REMOVAL)
+    const repository = await open()
+    expect(repository.startState).toBe(StartState.PendingOnEmptyTables)
+    expect(() => repository.load()).toThrow(PENDING_ON_EMPTY_TABLES_ERROR)
+    expect(() => repository.saveRecord(recordOf(OTHER_LICENSE))).toThrow()
+    expect(sql.sqlOf(SqlMethod.Execute)).toEqual(CREATE_TABLE_STATEMENTS.map((statement) => statement.sql))
+    expect(sql.sqlOf(SqlMethod.Query)).toEqual([RecordSql.SelectAny, SettingsSql.Select])
+    expect(log.lines).toEqual([{ kind: LogLineKind.StoragePendingOnEmptyTables, journal: { count: 2, settingsIncluded: false, kvpHoldsData: false } }])
+    expect([...kvp.values.keys()].sort()).toEqual(['pending:1', 'pending:2'])
+  })
+
+  it('says whether the journal holds a settings write and whether the KVP holds data', async () => {
+    kvp.values.set('pending:1', SETTINGS)
+    kvp.values.set(`player:${LICENSE_IDENTIFIER}`, JSON.stringify({ label: '', allowed: true, priority: null, addedBy: 'console', addedAt: START }))
+    await open()
+    expect(log.lines).toEqual([{ kind: LogLineKind.StoragePendingOnEmptyTables, journal: { count: 1, settingsIncluded: true, kvpHoldsData: true } }])
+  })
+
+  it('replays the journal as before when only the settings row is there', async () => {
+    sql.database.settings = SETTINGS_ROW
+    kvp.values.set('pending:1', SAVE)
+    const repository = await open()
+    expect(repository.startState).toBe(StartState.Open)
+    expect(repository.load().records).toEqual([recordOf(LICENSE_IDENTIFIER)])
+  })
+
+  it.each([
+    ['full', true],
+    ['empty', false],
+  ])('refuses with its own state when one journal key is unreadable, on %s tables, and replays nothing', async (_case, full) => {
+    if (full) sql.database.records.set(OTHER_LICENSE, { ...ROW, identifier: OTHER_LICENSE })
+    kvp.values.set('pending:1', REMOVAL)
+    kvp.values.set('pending:2', '{')
+    const repository = await open()
+    expect(repository.startState).toBe(StartState.PendingUnreadable)
+    expect(() => repository.load()).toThrow(PENDING_UNREADABLE_ERROR)
+    expect(log.lines).toEqual([{ kind: LogLineKind.StoragePendingUnreadable, unreadable: 1, readable: 1 }])
+    expect(sql.sqlOf(SqlMethod.Execute)).toEqual(CREATE_TABLE_STATEMENTS.map((statement) => statement.sql))
+    expect([...kvp.values.keys()].sort()).toEqual(['pending:1', 'pending:2'])
+  })
+
+  it('opens with the open state when the journal is empty', async () => {
+    expect((await open()).startState).toBe(StartState.Open)
   })
 })
 
@@ -168,6 +223,7 @@ describe('MySQL repository: writes', () => {
   })
 
   it('forms no query by concatenation: every call carries placeholders and a list of parameters', async () => {
+    sql.database.settings = SETTINGS_ROW
     kvp.values.set('pending:1', JSON.stringify({ kind: WriteKind.DeleteRecord, identifier: OTHER_LICENSE }))
     const repository = await open()
     const hostile = recordOf(LICENSE_IDENTIFIER, { label: "x'); DROP TABLE y; --", addedBy: 'Bobby`' })

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { FROZEN_ERROR, createStorageFreeze, freezableRepository } from '../../../../src/server/infrastructure/storage-freeze'
+import { StartState } from '../../../../src/server/infrastructure/start-state'
 import { FakeRepository, LICENSE_IDENTIFIER, RepositoryCallKind, recordOf } from '../../../support/fake-ports'
 
 function frozenSetup(): { repository: ReturnType<typeof freezableRepository>, inner: FakeRepository, freeze: ReturnType<typeof createStorageFreeze> } {
   const inner = new FakeRepository({ records: [recordOf(LICENSE_IDENTIFIER)], settings: null })
   const freeze = createStorageFreeze()
-  const repository = freezableRepository(Object.assign(inner, { pendingWrites: () => 3 }), freeze)
+  const repository = freezableRepository(Object.assign(inner, { pendingWrites: () => 3, startState: StartState.Open }), freeze)
   return { repository, inner, freeze }
 }
 

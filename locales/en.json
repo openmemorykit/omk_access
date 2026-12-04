@@ -181,5 +181,11 @@
   "storage.keysMaybeCut": "The KVP search for {prefix} returned {max} keys, its maximum: the list may be cut and some entries missing.",
   "storage.status": "Storage: mysql, {count} database writes waiting.",
   "storage.copyRefusedPending": "Copy refused, nothing written: the KVP still holds database writes waiting in its journal (pending: keys). Set omk_access_storage to mysql and restart omk_access so the journal is sent, then run the copy again.",
-  "storage.unknownKindRefused": "Storage refused: omk_access_storage has an unknown value. Allowed values: {allowed}. Fix it, then restart omk_access."
+  "storage.unknownKindRefused": "Storage refused: omk_access_storage has an unknown value. Allowed values: {allowed}. Fix it, then restart omk_access.",
+  "storage.pendingOnEmptyTables": "MySQL tables are empty but {count} writes wait in the KVP journal: storage refused, nothing replayed. List them: omk_access storage pending. Then run either omk_access storage pending replay {count} (writes them to the tables) or omk_access storage pending drop {count} (erases them), and restart omk_access.",
+  "storage.pendingReplayWhitelistOff": "After a replay: no settings write in the journal, so the whitelist will start OFF. After the restart, run omk_access whitelist on.",
+  "storage.pendingReplayWhitelistKept": "After a replay: the journal holds a settings write, so the whitelist will start as it says.",
+  "storage.pendingDropCopyNext": "After a drop: the KVP holds data, so the next start asks for the copy. The KVP keeps the list from before MySQL: players removed since the switch to MySQL come back after the copy.",
+  "storage.pendingDropEmptyStart": "After a drop: the KVP is empty too, so the next start is empty and the whitelist will start OFF. After the restart, run omk_access whitelist on.",
+  "storage.pendingUnreadable": "The KVP journal holds {unreadable} unreadable pending: keys and {readable} readable writes: storage refused, nothing replayed. List them: omk_access storage pending. Erase the unreadable keys only with omk_access storage pending drop-unreadable {unreadable}, then restart omk_access."
 }
