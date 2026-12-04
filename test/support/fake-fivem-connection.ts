@@ -1,6 +1,7 @@
 import { installNatives, type NativeRecorder } from '@openmemorykit/core/testing'
 import { vi } from 'vitest'
 import type { AccessService } from '../../src/server/application/access-service'
+import type { RemovedEntry } from '../../src/server/application/remove-entry'
 import type { Actor, StatusView, Translate } from '../../src/server/application/ports'
 import type { QueueEntrant, QueueService, QueueStatus, WaitingDeferral } from '../../src/server/application/queue/ports'
 import type { QueueProfile } from '../../src/server/application/queue-profile'
@@ -149,9 +150,9 @@ export class FakeAccess implements AccessService {
     return this.failure === null ? succeed(aRecordView(identifier)) : fail(this.failure)
   }
 
-  removeEntry(actor: Actor, identifier: string): Result<RecordView | null, never> {
+  removeEntry(actor: Actor, identifier: string): Result<RemovedEntry, never> {
     this.record('removeEntry', actor, identifier)
-    return succeed(null)
+    return succeed({ identifier, record: null })
   }
 
   removeRecord(actor: Actor, identifier: string): Result<void, never> {

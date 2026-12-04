@@ -101,23 +101,23 @@ describe('removeEntry', () => {
   it('keeps a record with a level, no longer allowed, and returns it', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER, { priority: 'vip' })])
     const result = service.removeEntry(ADMIN, LICENSE_IDENTIFIER)
-    expect(result).toEqual({ ok: true, value: { identifier: LICENSE_IDENTIFIER, label: 'Alex', addedAt: START, online: false, allowed: false, priority: 'vip' } })
+    expect(result).toEqual({ ok: true, value: { identifier: LICENSE_IDENTIFIER, record: { identifier: LICENSE_IDENTIFIER, label: 'Alex', addedAt: START, online: false, allowed: false, priority: 'vip' } } })
     expect(ports.repository.calls).toEqual([{ kind: RepositoryCallKind.SaveRecord, record: recordOf(LICENSE_IDENTIFIER, { priority: 'vip', allowed: false }) }])
     expect(service.listPage(1)).toMatchObject({ ok: true, value: { total: 0 } })
     expect(service.priorityPage(1).total).toBe(1)
     expect(ports.log.changes()).toEqual([{ actor: ADMIN, change: { kind: ChangeKind.Removed, identifier: LICENSE_IDENTIFIER } }])
   })
 
-  it('deletes a record without a level from the storage and returns null', () => {
+  it('deletes a record without a level from the storage and returns the normalized identifier without a record', () => {
     const { service, ports } = serviceWith([recordOf(LICENSE_IDENTIFIER)])
-    expect(service.removeEntry(CONSOLE, LICENSE_IDENTIFIER.toUpperCase())).toEqual({ ok: true, value: null })
+    expect(service.removeEntry(CONSOLE, LICENSE_IDENTIFIER.toUpperCase())).toEqual({ ok: true, value: { identifier: LICENSE_IDENTIFIER, record: null } })
     expect(ports.repository.calls).toEqual([{ kind: RepositoryCallKind.DeleteRecord, identifier: LICENSE_IDENTIFIER }])
     expect(service.status().total).toBe(0)
   })
 
   it('removes a record whose kind left the accepted kinds', () => {
     const { service } = serviceWith([recordOf(DISCORD_IDENTIFIER)])
-    expect(service.removeEntry(ADMIN, DISCORD_IDENTIFIER)).toEqual({ ok: true, value: null })
+    expect(service.removeEntry(ADMIN, DISCORD_IDENTIFIER)).toEqual({ ok: true, value: { identifier: DISCORD_IDENTIFIER, record: null } })
   })
 
   it('answers invalidFormat for an invalid identifier or an unknown kind', () => {

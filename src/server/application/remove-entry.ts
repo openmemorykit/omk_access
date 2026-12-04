@@ -9,15 +9,21 @@ import { storeOrEraseRecord } from './storage-writes'
 
 export type RemoveEntryError = typeof EntryError.InvalidFormat | typeof EntryError.NotFound | typeof EntryError.Unavailable
 
-export function removeEntry(context: AccessContext, actor: Actor, rawIdentifier: string): Result<RecordView | null, RemoveEntryError> {
+export interface RemovedEntry {
+  readonly identifier: string
+  readonly record: RecordView | null
+}
+
+export function removeEntry(context: AccessContext, actor: Actor, rawIdentifier: string): Result<RemovedEntry, RemoveEntryError> {
   const identifier = identifierToFind(rawIdentifier)
   if (!identifier.ok) return identifier
   const state = context.memory.loaded()
   if (state === null) return fail(EntryError.Unavailable)
   const existing = state.records.get(identifier.value)
   if (existing?.allowed !== true) return fail(EntryError.NotFound)
-  const record = { ...existing, allowed: false }
-  if (!storeOrEraseRecord(context, state, record)) return fail(EntryError.Unavailable)
+  const disallowed = { ...existing, allowed: false }
+  if (!storeOrEraseRecord(context, state, disallowed)) return fail(EntryError.Unavailable)
   context.ports.log.change(actor, { kind: ChangeKind.Removed, identifier: identifier.value })
-  return succeed(isKept(record) ? recordViewOf(record, context.ports.identity.connectedIdentifiers()) : null)
+  const record = isKept(disallowed) ? recordViewOf(disallowed, context.ports.identity.connectedIdentifiers()) : null
+  return succeed({ identifier: identifier.value, record })
 }

@@ -11,7 +11,7 @@ import { queueProfile, type QueueProfile } from './queue-profile'
 import { listPage } from './list-page'
 import { priorityPage } from './priority-page'
 import { recentRefusals } from './recent-refusals'
-import { removeEntry, type RemoveEntryError } from './remove-entry'
+import { removeEntry, type RemovedEntry, type RemoveEntryError } from './remove-entry'
 import { removeRecord, type RemoveRecordError } from './remove-record'
 import { setPriority } from './set-priority'
 import { setQueueEnabled } from './set-queue-enabled'
@@ -21,7 +21,7 @@ import type { AccessPorts, Actor, StatusView } from './ports'
 export interface AccessService {
   checkConnection(source: number, playerName: string): AdmissionDecision
   addEntry(actor: Actor, identifier: string, label: string): Result<RecordView, EntryError>
-  removeEntry(actor: Actor, identifier: string): Result<RecordView | null, RemoveEntryError>
+  removeEntry(actor: Actor, identifier: string): Result<RemovedEntry, RemoveEntryError>
   removeRecord(actor: Actor, identifier: string): Result<void, RemoveRecordError>
   listPage(page: number): Result<ListPageData, typeof EntryError.Unavailable>
   setWhitelistEnabled(actor: Actor, enabled: boolean): Result<void, SetWhitelistEnabledError>
