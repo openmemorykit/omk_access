@@ -79,7 +79,6 @@ export interface AccessLog {
   storageSlow(timeoutMs: number): void
   storageCopyNeeded(): void
   storagePendingAtStop(count: number): void
-  storageFrozen(): void
   storageKeysMaybeCut(prefix: string): void
   adminStatusSignalFailed(error: unknown): void
 }

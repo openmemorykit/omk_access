@@ -338,7 +338,7 @@ describe('storage', () => {
     [{ outcome: CopyOutcome.RefusedPlayer }, 'The copy runs from the server console only.'],
     [{ outcome: CopyOutcome.RefusedAlreadyMysql }, 'Copy refused: the storage is already mysql. Run the copy with omk_access_storage set to kvp.'],
     [{ outcome: CopyOutcome.RefusedNoDatabase }, 'Copy refused: oxmysql is not started.'],
-    [{ outcome: CopyOutcome.RefusedFrozen }, 'Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.'],
+    [{ outcome: CopyOutcome.RefusedFrozen }, 'Copy refused: an earlier copy froze the storage until omk_access restarts.'],
     [{ outcome: CopyOutcome.RefusedNotEmpty }, 'Copy refused: omk_access_records already holds a row.'],
     [{ outcome: CopyOutcome.RefusedTooLong, identifier: LICENSE_IDENTIFIER }, `Copy refused, nothing written: the record ${LICENSE_IDENTIFIER} does not fit the table columns.`],
     [{ outcome: CopyOutcome.Failed, error: 'the transaction was rolled back' }, 'Copy failed, nothing written: the transaction was rolled back. Writes are open again.'],

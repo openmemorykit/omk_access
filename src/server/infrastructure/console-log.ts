@@ -118,7 +118,7 @@ export function createConfigWarnings(print: Print, translate: Translate): Config
   }
 }
 
-type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageFrozen' | 'storageKeysMaybeCut'>
+type StorageLines = Pick<AccessLog, 'storageWait' | 'storageRetry' | 'storageSlow' | 'storageCopyNeeded' | 'storagePendingAtStop' | 'storageKeysMaybeCut'>
 
 const MILLISECONDS_PER_SECOND = 1000
 const WRITE_RETRY_OPERATION = 'storage.writeRetry'
@@ -138,7 +138,6 @@ function createStorageLines(print: Print, translate: Translate, clock: Clock): S
     storageSlow: (timeoutMs) => { write('storage.writeSlow', { seconds: seconds(timeoutMs) }) },
     storageCopyNeeded: () => { write('storage.copyNeeded') },
     storagePendingAtStop: (count) => { write('storage.pendingAtStop', { count }) },
-    storageFrozen: () => { write('storage.frozenAfterCopy') },
     storageKeysMaybeCut: (prefix) => { write('storage.keysMaybeCut', { prefix, max: KVP_KEYS_MAX }) },
   }
 }

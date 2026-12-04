@@ -145,7 +145,6 @@ export const LogLineKind = {
   StorageSlow: 'storageSlow',
   StorageCopyNeeded: 'storageCopyNeeded',
   StoragePendingAtStop: 'storagePendingAtStop',
-  StorageFrozen: 'storageFrozen',
   StorageKeysMaybeCut: 'storageKeysMaybeCut',
   AdminStatusSignalFailed: 'adminStatusSignalFailed',
 } as const
@@ -156,7 +155,7 @@ export type LogLine =
   | { kind: typeof LogLineKind.RepeatedUnavailable, count: number }
   | { kind: typeof LogLineKind.Change, actor: Actor, change: EntryChange }
   | { kind: typeof LogLineKind.StorageFailure, error: unknown }
-  | { kind: typeof LogLineKind.StorageCopyNeeded | typeof LogLineKind.StorageFrozen }
+  | { kind: typeof LogLineKind.StorageCopyNeeded }
   | { kind: typeof LogLineKind.StorageWait, waitMs: number }
   | { kind: typeof LogLineKind.StorageSlow, timeoutMs: number }
   | { kind: typeof LogLineKind.StorageKeysMaybeCut, prefix: string }
@@ -195,9 +194,6 @@ export class FakeLog implements AccessLog {
   }
   storagePendingAtStop(count: number): void {
     this.lines.push({ kind: LogLineKind.StoragePendingAtStop, count })
-  }
-  storageFrozen(): void {
-    this.lines.push({ kind: LogLineKind.StorageFrozen })
   }
   storageKeysMaybeCut(prefix: string): void {
     this.lines.push({ kind: LogLineKind.StorageKeysMaybeCut, prefix })

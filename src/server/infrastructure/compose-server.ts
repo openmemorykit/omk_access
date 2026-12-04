@@ -68,7 +68,7 @@ function storagePartsOf({ sql, store }: ServerAdapters, { storageKind, log }: Co
   const freeze = createStorageFreeze()
   reportPendingWritesAtStop(opened, log)
   return {
-    repository: freezableRepository(opened, freeze, log),
+    repository: freezableRepository(opened, freeze),
     command: { kind: storageKind, copy: (actor) => copyKvpToMysql({ kind: storageKind, sql, store, freeze }, actor) },
   }
 }
