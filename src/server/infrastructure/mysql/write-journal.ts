@@ -1,6 +1,5 @@
 import type { KvpStore } from '@openmemorykit/core/shared'
 import * as v from 'valibot'
-import type { Result } from '../../../shared/result'
 import { WriteOperationSchema, type WriteOperation } from './write-operation'
 
 export const JOURNAL_PREFIX = 'pending:'
@@ -19,10 +18,6 @@ export interface WriteJournal {
 const ENTRY_NUMBER = /^[1-9]\d*$/
 const NO_ENTRY_NUMBER = 0
 
-function unreadable(key: string): Error {
-  return new Error(`Unreadable value in the KVP, key ${key}`)
-}
-
 function parsedJson(text: string | null): unknown {
   try {
     return JSON.parse(text ?? '')
@@ -39,14 +34,20 @@ function readEntry(store: KvpStore, key: string): JournalEntry | null {
   return checked.success ? { key, number, operation: checked.output } : null
 }
 
-export function readJournal(store: KvpStore): Result<readonly JournalEntry[], Error> {
+export interface JournalReading {
+  readonly entries: readonly JournalEntry[]
+  readonly unreadableKeys: readonly string[]
+}
+
+export function readJournal(store: KvpStore): JournalReading {
   const entries: JournalEntry[] = []
+  const unreadableKeys: string[] = []
   for (const key of store.keysWithPrefix(JOURNAL_PREFIX)) {
     const entry = readEntry(store, key)
-    if (entry === null) return { ok: false, error: unreadable(key) }
-    entries.push(entry)
+    if (entry === null) unreadableKeys.push(key)
+    else entries.push(entry)
   }
-  return { ok: true, value: entries.sort((first, second) => first.number - second.number) }
+  return { entries: entries.sort((first, second) => first.number - second.number), unreadableKeys }
 }
 
 export function createWriteJournal(store: KvpStore, entriesLeft: readonly JournalEntry[]): WriteJournal {

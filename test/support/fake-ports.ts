@@ -13,6 +13,7 @@ import {
   type QueueSwitch,
   type StoredRecords,
   type WriteBacklog,
+  type PendingJournalView,
 } from '../../src/server/application/ports'
 import type { AdmissionDecision } from '../../src/server/domain/admission-decision'
 import type { AccessSettings, PlayerRecord } from '../../src/server/domain/player-record'
@@ -147,6 +148,8 @@ export const LogLineKind = {
   StoragePendingAtStop: 'storagePendingAtStop',
   StorageKeysMaybeCut: 'storageKeysMaybeCut',
   AdminStatusSignalFailed: 'adminStatusSignalFailed',
+  StoragePendingOnEmptyTables: 'storagePendingOnEmptyTables',
+  StoragePendingUnreadable: 'storagePendingUnreadable',
 } as const
 
 export type LogLine =
@@ -162,6 +165,8 @@ export type LogLine =
   | { kind: typeof LogLineKind.AdminStatusSignalFailed, error: unknown }
   | { kind: typeof LogLineKind.StorageRetry, error: unknown, delayMs: number }
   | { kind: typeof LogLineKind.StoragePendingAtStop, count: number }
+  | { kind: typeof LogLineKind.StoragePendingOnEmptyTables, journal: PendingJournalView }
+  | { kind: typeof LogLineKind.StoragePendingUnreadable, unreadable: number, readable: number }
 
 export class FakeLog implements AccessLog {
   readonly lines: LogLine[] = []
@@ -200,6 +205,12 @@ export class FakeLog implements AccessLog {
   }
   adminStatusSignalFailed(error: unknown): void {
     this.lines.push({ kind: LogLineKind.AdminStatusSignalFailed, error })
+  }
+  storagePendingOnEmptyTables(journal: PendingJournalView): void {
+    this.lines.push({ kind: LogLineKind.StoragePendingOnEmptyTables, journal })
+  }
+  storagePendingUnreadable(unreadable: number, readable: number): void {
+    this.lines.push({ kind: LogLineKind.StoragePendingUnreadable, unreadable, readable })
   }
   kinds(): readonly string[] {
     return this.lines.map((line) => line.kind)

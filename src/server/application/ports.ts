@@ -81,6 +81,14 @@ export interface AccessLog {
   storagePendingAtStop(count: number): void
   storageKeysMaybeCut(prefix: string): void
   adminStatusSignalFailed(error: unknown): void
+  storagePendingOnEmptyTables(journal: PendingJournalView): void
+  storagePendingUnreadable(unreadable: number, readable: number): void
+}
+
+export interface PendingJournalView {
+  readonly count: number
+  readonly settingsIncluded: boolean
+  readonly kvpHoldsData: boolean
 }
 
 export const StorageStatus = { Ready: 'ready', Unavailable: 'unavailable' } as const
