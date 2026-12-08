@@ -6,7 +6,6 @@ import type { DiscordCredentials } from './discord-config'
 import { interpretReply, ReplyLine, type ReplyOutcome } from './discord-reply'
 
 export const DISCORD_TIMEOUT_MS = 2000
-const CACHE_TTL_MS = 300_000
 const API_ROOT = 'https://discord.com/api/v10'
 const USER_AGENT = `DiscordBot (https://github.com/openmemorykit/omk_access, ${version})`
 
@@ -19,12 +18,13 @@ export interface DiscordRolesParts {
   readonly http: HttpGet
   readonly clock: Clock
   readonly credentials: () => DiscordCredentials | null
+  readonly cacheMs: () => number
   readonly log: DiscordRolesLog
 }
 
 interface CachedRoles {
   readonly roles: readonly string[]
-  readonly expiresAt: number
+  readonly storedAt: number
 }
 
 interface RolesCache {
@@ -32,12 +32,12 @@ interface RolesCache {
   set(key: string, roles: readonly string[]): void
 }
 
-function createRolesCache(clock: Clock): RolesCache {
+function createRolesCache(clock: Clock, cacheMs: () => number): RolesCache {
   const entries = new Map<string, CachedRoles>()
   return {
     get(key) {
       const entry = entries.get(key)
-      if (entry === undefined || clock.now() < entry.expiresAt) return entry?.roles
+      if (entry === undefined || clock.now() < entry.storedAt + cacheMs()) return entry?.roles
       entries.delete(key)
       return undefined
     },
@@ -45,7 +45,7 @@ function createRolesCache(clock: Clock): RolesCache {
       entries.delete(key)
       const oldest = entries.keys().next()
       if (entries.size >= QUEUE_MAX && oldest.done !== true) entries.delete(oldest.value)
-      entries.set(key, { roles, expiresAt: clock.now() + CACHE_TTL_MS })
+      entries.set(key, { roles, storedAt: clock.now() })
     },
   }
 }
@@ -66,7 +66,7 @@ function report(log: DiscordRolesLog, outcome: ReplyOutcome, status: number): vo
 }
 
 export function createDiscordRoles(parts: DiscordRolesParts): DiscordRoles {
-  const cache = createRolesCache(parts.clock)
+  const cache = createRolesCache(parts.clock, parts.cacheMs)
   const pause = { until: 0 }
   return {
     async rolesOf(discordUserId) {

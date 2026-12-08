@@ -1,13 +1,15 @@
-import type { ConvarSource } from '@openmemorykit/core/shared'
+import { convarInteger, type ConvarSource } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
+import { DISCORD_CACHE_DEFAULT_SECONDS, DISCORD_CACHE_MAX_SECONDS } from '../../shared/limits'
 import { isDiscordId } from '../domain/role-levels'
-import { createPolledWarningMemory, type PolledWarningMemory } from './config'
+import { createPolledWarningMemory, readPolled, type PolledWarningMemory } from './config'
 import { readLevelPairs } from './level-pairs-config'
 
 export const DiscordConvar = {
   Guild: 'omk_access_discord_guild',
   Token: 'omk_access_discord_token',
   RoleLevels: 'omk_access_discord_role_levels',
+  CacheSeconds: 'omk_access_discord_cache_seconds',
 } as const
 
 export interface DiscordWarnings {
@@ -15,6 +17,7 @@ export interface DiscordWarnings {
   invalidToken(): void
   invalidRole(position: number): void
   unknownLevel(position: number): void
+  invalidValue(name: string, raw: string): void
 }
 
 export interface DiscordCredentials {
@@ -28,8 +31,10 @@ export interface DiscordSettings extends DiscordCredentials {
 
 export interface DiscordConfig {
   settings(): DiscordSettings | null
+  cacheMs(): number
 }
 
+const MILLISECONDS_PER_SECOND = 1000
 const TOKEN_PATTERN = /^[A-Za-z0-9._-]{1,200}$/
 
 interface Reading {
@@ -65,5 +70,8 @@ function readSettings(reading: Reading, known: readonly PriorityLevel[]): Discor
 
 export function createDiscordConfig(source: ConvarSource, levels: () => readonly PriorityLevel[], warnings: DiscordWarnings): DiscordConfig {
   const reading: Reading = { source, memory: createPolledWarningMemory(), warnings }
-  return { settings: () => readSettings(reading, levels()) }
+  return {
+    settings: () => readSettings(reading, levels()),
+    cacheMs: () => readPolled(reading, DiscordConvar.CacheSeconds, convarInteger(0, DISCORD_CACHE_MAX_SECONDS), DISCORD_CACHE_DEFAULT_SECONDS) * MILLISECONDS_PER_SECOND,
+  }
 }
