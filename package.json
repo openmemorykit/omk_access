@@ -1,6 +1,6 @@
 {
   "name": "omk_access",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -20,8 +20,8 @@
     "export-build": "node tools/export-build.mjs"
   },
   "dependencies": {
-    "@openmemorykit/core": "github:openmemorykit/omk-core#v0.4.0",
-    "@openmemorykit/ui": "github:openmemorykit/omk-ui-sdk#v0.4.0",
+    "@openmemorykit/core": "github:openmemorykit/omk-core#v0.4.1",
+    "@openmemorykit/ui": "github:openmemorykit/omk-ui-sdk#v0.4.1",
     "valibot": "1.4.2"
   },
   "devDependencies": {

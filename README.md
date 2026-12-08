@@ -4,12 +4,12 @@ Whitelist and connection queue for FiveM, part of OMK, an open source FiveM suit
 
 ## Status
 
-Version 0.2.0, a preview. The server and the client are written and tested. The whitelist, the queue and the priorities were checked in game on a development server (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB), and so were the ESX bridge (multicharacter `char` form), the MySQL storage (copy, restart, writes; no database outage was tried) and the connection card. The last three are new in 0.2.0. Expect changes before 1.0.
+Version 0.3.0, a preview. The server and the client are written and tested. The whitelist, the queue, the priorities, the ESX bridge (multicharacter `char` form), the MySQL storage (copy, restart, writes; no database outage was tried) and the connection card were checked in game with version 0.2.0, on a development server (ESX 1.15.2 with multicharacter, oxmysql 2.14.1, MariaDB). New in 0.3.0, covered by the tests and not tried in game yet: the Discord roles, the commands of the `pending:` journal, the refusal of an unknown `omk_access_storage` value, and the rights of the ESX groups (the `none` keyword, two group changes in a row). Expect changes before 1.0.
 
 - A whitelist of player identifiers, off by default, managed in game with the `omk_ui` kit or from the console.
 - A connection queue, off by default, that only acts when the server is full, with priority levels per player.
 - No dependency on `omk_ui`: the connection barrier is on the server and keeps working when the kit restarts.
-- Optional: the groups of ESX give the right to administer and a queue level (ESX bridge), the records can live in MySQL (MySQL storage), and the queue shows a card to the waiting players (Connection card).
+- Optional: the groups of ESX give the right to administer and a queue level (ESX bridge), the roles of a Discord server give queue levels (Discord roles), the records can live in MySQL (MySQL storage), and the queue shows a card to the waiting players (Connection card).
 
 ## Installation
 
@@ -30,7 +30,7 @@ To build the archive yourself, see Commands.
 
 ## Convars
 
-Set them in `server.cfg`. Put `setr omk_access_locale` before `ensure omk_access`: the language is read once, when the resource starts, so a change needs `restart omk_access`. The other convars are read each time they are used: they can come before or after `ensure`, and a `set` typed in the console applies at once. A wrong value falls back to its default and prints one line. The convars of the ESX bridge, of the MySQL storage and of the connection card are in their own sections (`omk_access_framework` and `omk_access_storage` are read once, like the language).
+Set them in `server.cfg`. Put `setr omk_access_locale` before `ensure omk_access`: the language is read once, when the resource starts, so a change needs `restart omk_access`. The other convars are read each time they are used: they can come before or after `ensure`, and a `set` typed in the console applies at once. A wrong value falls back to its default and prints one line. The convars of the ESX bridge, of the MySQL storage and of the connection card are in their own sections (`omk_access_framework` and `omk_access_storage` are read once, like the language). The Discord convars are in the table below, and Discord roles tells how to use them.
 
 ```
 setr omk_access_locale fr
@@ -52,7 +52,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_queue_message` | A free sentence added to the queue message. See Queue. | empty |
 | `omk_access_reconnect_grace` | Seconds during which a player who left comes back at the head of the queue, 0 to 900. 0 turns it off. See Queue. | 180 |
 | `omk_access_discord_guild` | ID of the Discord server whose roles give queue levels, 17 to 20 digits. | none |
-| `omk_access_discord_token` | Token of the Discord bot that reads the roles, without the `Bot ` prefix. Set it with `set`, never `setr`: it is a secret, and no line ever shows it. | none |
+| `omk_access_discord_token` | Token of the Discord bot that reads the roles, without the `Bot ` prefix. A secret, never shown in a line: see Discord roles for where to write it. | none |
 | `omk_access_discord_role_levels` | `role:level` pairs separated by spaces, where the role is a Discord role ID. The level must be a name of `omk_access_priorities`; another pair is ignored with a line. A role gives a queue level only, never a right. Roles are read only when the three Discord convars are valid. | none |
 
 The texts are in `locales/en.json` and `locales/fr.json` of the repository and are built into the scripts. To change them, edit these files and build again.
@@ -71,6 +71,54 @@ add_ace group.admin omk_access.admin allow
 add_ace group.admin omk_access.bypass allow
 add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
 ```
+
+## First start without locking yourself out
+
+The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
+
+1. Start the server with the whitelist off (its default) and connect. Nobody is refused yet.
+2. Read your identifier: `license:` followed by 40 characters. The `status` command of the FiveM server console lists the identifiers available for each connected player (a Discord or Steam identifier only shows if that client is running). It also shows IP addresses: do not share that list.
+3. Give yourself `omk_access.admin` and `omk_access.bypass` with `add_ace` and `add_principal` (see Permissions), in the server console or in `server.cfg`. In the console they apply at once. Keep `omk_access.bypass` while you enable the list.
+4. Add yourself, in game (F1, then Access, Whitelist, Add) or from the console, check the list, then enable it.
+
+```
+omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
+omk_access whitelist list
+omk_access whitelist on
+```
+
+Enabling an empty list from the game is refused (nobody could join anymore). The console accepts it: use it knowing that only the players with `omk_access.bypass` get in.
+
+Enabling the list, or removing an entry, never kicks a player who is already connected: it applies to the next connection.
+
+## Refusal text
+
+A refused player reads that the server is on a whitelist, and their identifier, so that they can give it to an administrator. If none of their identifiers is of an accepted kind, the text says so instead. `omk_access_contact` adds one free sentence after it; only that sentence is not translated. Each refusal is written in the console; the same identifier refused again several times in a minute is counted on one line.
+
+## Queue
+
+The queue is off by default. Turn it on with `omk_access queue on`, or with the switch of the Queue screen in game. The state is stored, so it survives a restart.
+
+When the queue is on and the server has room, players go straight in. When the server is full, they wait: their connection screen shows their rank and the time they have waited, refreshed every 5 seconds. They get in as places free up.
+
+Places. The queue fills `sv_maxclients`, or fewer places if you set `omk_access_queue_slots` (1 to 2048, never above `sv_maxclients`). A player admitted but still loading counts as a place for 3 minutes at most, so that two players are not let in on the same place.
+
+Levels. `omk_access_priorities` lists up to 8 levels as `name:weight`, with a name of 1 to 16 characters among `a-z`, `0-9`, `_` and `-` (`none` is reserved), and a weight from 1 to 1000. A pair that does not fit, or a name used twice, is ignored with a line. A player gets a level from their record: the level cycle of the player record in game, `omk_access priority <identifier> <level>` in the console, or the Priorities screen. The level counts even when the player is not on the whitelist. A player who has several identifiers of the accepted kinds on records takes the strongest level. A level taken out of the convar stays on the record but weighs nothing, and the record shows it as unknown.
+
+Order. First the players who come back after a connection loss (see Return after a crash), then the heavier weight, then the earlier arrival. A level given while a player waits applies at the next refresh.
+
+Message. The waiting player reads one sentence: rank, number waiting, level and time waited. With the connection card (the default, see Connection card), the card replaces that sentence, and the sentence is what a player reads when the card is off or cannot be shown. `omk_access_queue_message` adds one free sentence after it, the same for everyone, on the card as in the sentence. Only that sentence is not translated.
+
+Return after a crash. A player who drops from the server comes back at the head of the queue, before any level, if they reconnect within `omk_access_reconnect_grace` seconds (180 by default, up to 900). A player who only closes the waiting screen leaves the queue and gets no such return.
+
+Limits of the queue:
+
+- The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again. FiveM does not show them that message: they see its own generic connection failure instead.
+- Turning the queue off ends the connection wait of the waiting players, without a refusal. They then go to the server, and FiveM itself refuses whoever is above `sv_maxclients`.
+- It holds 200 players at most. The next one is refused with a message saying the queue is full.
+- One place per player: a new connection with the same identifier (the first of an accepted kind) takes the place of the old one, which is ended with a message, and keeps its rank.
+- A waiting player is checked again by the whitelist at the moment they enter: removed or refused since, they are refused then.
+- The in-game view of the queue is read only: it shows the players, their level and their wait, and the switch. Nobody can be moved or removed.
 
 ## ESX bridge
 
@@ -104,7 +152,7 @@ Without the bridge. ESX also gives each player the ACE principal `group.<group>`
 add_ace group.admin omk_access.admin allow
 ```
 
-It gives no level at connection: the principal does not exist yet then. The Access entry appears once the character is chosen, and follows a change of group made in game. After `restart omk_access`, it comes back by itself. Covered by the tests; not tried in game in 0.2.0.
+It gives no level at connection: the principal does not exist yet then. The Access entry behaves as described in Rights above. Covered by the tests; not tried in game.
 
 Levels without rights. `set omk_access_admin_groups none` gives no ESX group the right to administer: rights then come from the ACE only, while `omk_access_group_levels` still gives its levels. The case does not matter (`None` works too). `none` wins over any other name of the list: `none admin` gives no right, and `admin` is ignored with a line. An empty value means the default, `admin owner`. An ESX group named `none` can therefore never administer. If `es_extended` is missing or its export fails, one line says so (one per minute at most), and groups give no right until it answers.
 
@@ -134,50 +182,6 @@ What Discord does not give. The identifier `discord:` exists only if the player 
 
 Failures. Discord down, slow or refusing gives no Discord level and refuses nobody: the player is placed with their other levels, and one line is written (one per minute at most). An answer "not a member" is kept 5 minutes; an answer with roles too. A wrong token, a bot missing from the server or a wrong server ID writes one line (one per minute at most) and stops every call for 60 seconds; a rate limit of Discord stops them for the time Discord asks, 60 seconds at most. A player who connects during such a pause gets no Discord level (an answer kept from the last 5 minutes still counts), and the request is not sent again after the pause: they keep the place they were given. Covered by the tests; not tried in game yet.
 
-## First start without locking yourself out
-
-The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
-
-1. Start the server with the whitelist off (its default) and connect. Nobody is refused yet.
-2. Read your identifier: `license:` followed by 40 characters. The `status` command of the FiveM server console lists the identifiers available for each connected player (a Discord or Steam identifier only shows if that client is running). It also shows IP addresses: do not share that list.
-3. Give yourself `omk_access.admin` and `omk_access.bypass` with `add_ace` and `add_principal` (see Permissions), in the server console or in `server.cfg`. In the console they apply at once. Keep `omk_access.bypass` while you enable the list.
-4. Add yourself, in game (F1, then Access, Whitelist, Add) or from the console, check the list, then enable it.
-
-```
-omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
-omk_access whitelist list
-omk_access whitelist on
-```
-
-Enabling an empty list from the game is refused (nobody could join anymore). The console accepts it: use it knowing that only the players with `omk_access.bypass` get in.
-
-Enabling the list, or removing an entry, never kicks a player who is already connected: it applies to the next connection.
-
-## Queue
-
-The queue is off by default. Turn it on with `omk_access queue on`, or with the switch of the Queue screen in game. The state is stored, so it survives a restart.
-
-When the queue is on and the server has room, players go straight in. When the server is full, they wait: their connection screen shows their rank and the time they have waited, refreshed every 5 seconds. They get in as places free up.
-
-Places. The queue fills `sv_maxclients`, or fewer places if you set `omk_access_queue_slots` (1 to 2048, never above `sv_maxclients`). A player admitted but still loading counts as a place for 3 minutes at most, so that two players are not let in on the same place.
-
-Levels. `omk_access_priorities` lists up to 8 levels as `name:weight`, with a name of 1 to 16 characters among `a-z`, `0-9`, `_` and `-` (`none` is reserved), and a weight from 1 to 1000. A pair that does not fit, or a name used twice, is ignored with a line. A player gets a level from their record: the level cycle of the player record in game, `omk_access priority <identifier> <level>` in the console, or the Priorities screen. The level counts even when the player is not on the whitelist. A player who has several identifiers of the accepted kinds on records takes the strongest level. A level taken out of the convar stays on the record but weighs nothing, and the record shows it as unknown.
-
-Order. First the players who come back after a connection loss (see Return after a crash), then the heavier weight, then the earlier arrival. A level given while a player waits applies at the next refresh.
-
-Message. The waiting player reads one sentence: rank, number waiting, level and time waited. With the connection card (the default, see Connection card), the card replaces that sentence, and the sentence is what a player reads when the card is off or cannot be shown. `omk_access_queue_message` adds one free sentence after it, the same for everyone, on the card as in the sentence. Only that sentence is not translated.
-
-Return after a crash. A player who drops from the server comes back at the head of the queue, before any level, if they reconnect within `omk_access_reconnect_grace` seconds (180 by default, up to 900). A player who only closes the waiting screen leaves the queue and gets no such return.
-
-Limits of the queue:
-
-- The queue lives in memory only. When the resource restarts, the waiting players are sent back with a message asking them to connect again. FiveM does not show them that message: they see its own generic connection failure instead.
-- Turning the queue off ends the connection wait of the waiting players, without a refusal. They then go to the server, and FiveM itself refuses whoever is above `sv_maxclients`.
-- It holds 200 players at most. The next one is refused with a message saying the queue is full.
-- One place per player: a new connection with the same identifier (the first of an accepted kind) takes the place of the old one, which is ended with a message, and keeps its rank.
-- A waiting player is checked again by the whitelist at the moment they enter: removed or refused since, they are refused then.
-- The in-game view of the queue is read only: it shows the players, their level and their wait, and the switch. Nobody can be moved or removed.
-
 ## Connection card
 
 While a player waits in the queue, their connection screen shows a card (an Adaptive Card) instead of the sentence: the title, the rank in large type, the number waiting, the level when the player has one, a bar of ten cells that fills up as the player moves forward, the time waited, the sentence of `omk_access_queue_message`, and an optional button that opens a link. Every text is translated, except the sentence and a button label set with `omk_access_queue_link_label`. The card is on by default.
@@ -197,6 +201,54 @@ The three convars are read at each refresh of the queue, every 5 seconds: a chan
 Fallback. If FiveM cannot show the card to a player, that player reads the sentence until the end of their wait, and one line is written (one per minute at most).
 
 Safety. The texts of the card are neutralised: colour codes and control characters are taken out, and the signs the card would read as formatting (`[`, `]`, `(`, `)`, `*`, `_`, the backquote and the backslash) are shown as typed, so the sentence cannot hide a link behind a label. `<` and `>` are not escaped: an address written between them stays plain text. The FiveM connection screen shows it without a link (checked in game). The sentence comes from you, the administrator, and a link written in it stays visible as typed. The button is the only link the card builds, and only from an `https://` address.
+
+## Storage
+
+The records and the two switches are in the key-value storage of FiveM (KVP) on the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, stop the server, then copy the `db/` folder of the FXServer data folder: a copy made while it runs can be inconsistent. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
+
+## MySQL storage
+
+By default the records stay in the KVP (`omk_access_storage` at `kvp`). With `omk_access_storage` at `mysql`, they go to a MySQL or MariaDB database through oxmysql. The convar is read once, when the resource starts: restart `omk_access` to change it. It is read without case and without the spaces around it (`MySQL` means `mysql`); absent or empty, it means `kvp`. Any other value refuses connections (except for `omk_access.bypass`) and prints one line with the allowed values (`kvp`, `mysql`); `omk_access storage copy` is refused with the same line, `omk_access status` shows it, and `omk_access storage pending` still lists the journal, read only.
+
+```
+ensure oxmysql
+set omk_access_storage mysql
+ensure omk_access
+```
+
+- Start `oxmysql` before `omk_access`, as in the block above and in Installation. If it is not started yet, `omk_access` waits up to 30 s, then refuses connections (except for `omk_access.bypass`) until it restarts.
+- At start, `omk_access` creates its two tables if they are absent (`CREATE TABLE IF NOT EXISTS`), then reads them once. The database user needs the CREATE, SELECT, INSERT, UPDATE and DELETE rights on them.
+  - `omk_access_records`, one row per record: `identifier` (primary key, ASCII, up to 81 characters), `label` (up to 32), `allowed` (`TINYINT(1)`), `priority` (up to 16, or `NULL`), `added_by` (up to 24), `added_at` (milliseconds since 1970, `BIGINT`).
+  - `omk_access_settings`, a single row with `id` at 1: `schema_version` (`1`), `whitelist_enabled` and `queue_enabled` (`TINYINT(1)`).
+- Each row read goes through the same checks as a KVP value. A row edited by hand that is too long, of the wrong type or of another schema version makes the access system unavailable, as an unreadable KVP value does. In a `TINYINT(1)` column, 1 means on and any other value means off.
+- Each change applies in memory at once, is written first in the KVP of the resource (keys `pending:<number>`), then goes to the database, one at a time and in order. A failed write is tried again after 1 s, 2 s, 4 s… up to 60 s, and the next ones wait for it. If the resource stops before the database confirms, it prints how many writes wait; they are sent at the next start, before the tables are read.
+- Past 5 000 writes waiting, new changes are refused (unavailable) until the database answers again.
+- If the tables are emptied by hand while writes wait, the next start sends nothing and refuses connections: see Writes waiting on empty tables below.
+- `omk_access status` shows how many writes still wait for the database.
+
+To move the records of the KVP to MySQL:
+
+1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
+2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent; on empty tables, see Writes waiting on empty tables): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
+3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was. Going back to `kvp`, on purpose or by leaving `omk_access_storage` empty, reloads the KVP as the copy left it: changes made in MySQL since then are missing, and a record removed since then comes back.
+
+If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
+
+### Writes waiting on empty tables
+
+The journal (`pending:` keys) is checked once, at start. The state found then holds until the next restart, even if the tables are emptied while the resource runs.
+
+If the tables are empty (emptied by hand, or a new database) while the journal holds writes, `omk_access` sends nothing, refuses connections (except for `omk_access.bypass`) and prints how many writes wait. In the server console (a player cannot run these commands, even with `omk_access.admin`):
+
+1. `omk_access storage pending` lists the writes (kind and identifier, 20 at most) and says whether one of them holds the switches (`settings`).
+2. Either `omk_access storage pending replay <count>`: the writes go into the tables in order, and each key is erased once the database confirms it. If a write fails, it stops and prints how many keys are left: run it again with that count. If only removals were waiting, the tables stay empty, and the next start asks for the copy when the KVP holds records.
+3. Or `omk_access storage pending drop <count>`: the keys are erased, nothing is sent. The next start asks for the copy if the KVP holds records, or starts empty. The KVP keeps the list from before MySQL: after the copy, the players removed since the switch to MySQL come back.
+4. Restart `omk_access`.
+
+- `<count>` is the number of keys listed: another number is refused and nothing changes. A second command sent while one runs is refused too.
+- Without a `settings` write in the journal, the switches come back at their defaults: the whitelist starts OFF. After the restart, run `omk_access whitelist on`. The line printed after the replay or the drop says so.
+- If the journal holds unreadable keys, `omk_access` refuses connections and sends nothing as well. `omk_access storage pending drop-unreadable <count>` erases only those keys; the readable writes stay and are sent at the next restart (on empty tables, follow the steps above).
+- In any other state, `replay`, `drop` and `drop-unreadable` are refused and nothing changes.
 
 ## Console commands
 
@@ -236,59 +288,6 @@ With `omk_ui` running, a player with `omk_access.admin` (or, with the ESX bridge
 
 Each request is checked again on the server, limited in rate for each player, and written in the console with who changed what. A player without the right sees nothing.
 
-## Refusal text
-
-A refused player reads that the server is on a whitelist, and their identifier, so that they can give it to an administrator. If none of their identifiers is of an accepted kind, the text says so instead. `omk_access_contact` adds one free sentence after it; only that sentence is not translated. Each refusal is written in the console; the same identifier refused again several times in a minute is counted on one line.
-
-## Storage
-
-The records and the two switches are in the key-value storage of FiveM (KVP) on the server, under the name of the resource (keys `player:<identifier>`, `settings` and `schema`). To back them up, stop the server, then copy the `db/` folder of the FXServer data folder: a copy made while it runs can be inconsistent. If you rename the folder `omk_access`, the records stay under the old name. An unreadable value is never erased: the access system is then unavailable, and `omk_access status` says so.
-
-## MySQL storage
-
-By default the records stay in the KVP (`omk_access_storage` at `kvp`). With `omk_access_storage` at `mysql`, they go to a MySQL or MariaDB database through oxmysql. The convar is read once, when the resource starts: restart `omk_access` to change it. It is read without case and without the spaces around it (`MySQL` means `mysql`); absent or empty, it means `kvp`. Any other value refuses connections (except for `omk_access.bypass`) and prints one line with the allowed values (`kvp`, `mysql`); `omk_access storage copy` is refused with the same line, `omk_access status` shows it, and `omk_access storage pending` still lists the journal, read only.
-
-```
-ensure oxmysql
-set omk_access_storage mysql
-ensure omk_access
-```
-
-- Start `oxmysql` before `omk_access`, as in the block above and in Installation. If it is not started yet, `omk_access` waits up to 30 s, then refuses connections (except for `omk_access.bypass`) until it restarts.
-- At start, `omk_access` creates its two tables if they are absent (`CREATE TABLE IF NOT EXISTS`), then reads them once. The database user needs the CREATE, SELECT, INSERT, UPDATE and DELETE rights on them.
-  - `omk_access_records`, one row per record: `identifier` (primary key, ASCII, up to 81 characters), `label` (up to 32), `allowed` (`TINYINT(1)`), `priority` (up to 16, or `NULL`), `added_by` (up to 24), `added_at` (milliseconds since 1970, `BIGINT`).
-  - `omk_access_settings`, a single row with `id` at 1: `schema_version` (`1`), `whitelist_enabled` and `queue_enabled` (`TINYINT(1)`).
-- Each row read goes through the same checks as a KVP value. A row edited by hand that is too long, of the wrong type or of another schema version makes the access system unavailable, as an unreadable KVP value does. In a `TINYINT(1)` column, 1 means on and any other value means off.
-- Each change applies in memory at once, is written first in the KVP of the resource (keys `pending:<number>`), then goes to the database, one at a time and in order. A failed write is tried again after 1 s, 2 s, 4 s… up to 60 s, and the next ones wait for it. If the resource stops before the database confirms, it prints how many writes wait; they are sent at the next start, before the tables are read.
-- Past 5 000 writes waiting, new changes are refused (unavailable) until the database answers again.
-- If the tables are emptied by hand while writes wait, the next start sends nothing and refuses connections: see Writes waiting on empty tables below.
-- `omk_access status` shows how many writes still wait for the database.
-- The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
-
-To move the records of the KVP to MySQL:
-
-1. With `omk_access_storage` at `kvp` and oxmysql started, run `omk_access storage copy` in the server console. A player cannot run it, even with `omk_access.admin`.
-2. The copy is refused if `omk_access_records` already holds a row, or if a record does not fit the columns, or while the KVP still holds writes waiting in its journal (`pending:` keys, left by a stop in `mysql` mode; set `omk_access_storage` back to `mysql` and restart so they are sent; on empty tables, see Writes waiting on empty tables): nothing is written then. From its start, changes are refused until `omk_access` restarts; a failed copy opens them again.
-3. Once it succeeds, set `omk_access_storage` to `mysql` and restart `omk_access`. The KVP is kept as it was. Going back to `kvp`, on purpose or by leaving `omk_access_storage` empty, reloads the KVP as the copy left it: changes made in MySQL since then are missing, and a record removed since then comes back.
-
-If `omk_access` starts in `mysql` with empty tables while the KVP still holds data, it refuses connections (except for `omk_access.bypass`) and prints these steps: a switch to MySQL never empties the whitelist.
-
-### Writes waiting on empty tables
-
-The journal (`pending:` keys) is checked once, at start. The state found then holds until the next restart, even if the tables are emptied while the resource runs.
-
-If the tables are empty (emptied by hand, or a new database) while the journal holds writes, `omk_access` sends nothing, refuses connections (except for `omk_access.bypass`) and prints how many writes wait. In the server console (a player cannot run these commands, even with `omk_access.admin`):
-
-1. `omk_access storage pending` lists the writes (kind and identifier, 20 at most) and says whether one of them holds the switches (`settings`).
-2. Either `omk_access storage pending replay <count>`: the writes go into the tables in order, and each key is erased once the database confirms it. If a write fails, it stops and prints how many keys are left: run it again with that count. If only removals were waiting, the tables stay empty, and the next start asks for the copy when the KVP holds records.
-3. Or `omk_access storage pending drop <count>`: the keys are erased, nothing is sent. The next start asks for the copy if the KVP holds records, or starts empty. The KVP keeps the list from before MySQL: after the copy, the players removed since the switch to MySQL come back.
-4. Restart `omk_access`.
-
-- `<count>` is the number of keys listed: another number is refused and nothing changes. A second command sent while one runs is refused too.
-- Without a `settings` write in the journal, the switches come back at their defaults: the whitelist starts OFF. After the restart, run `omk_access whitelist on`. The line printed after the replay or the drop says so.
-- If the journal holds unreadable keys, `omk_access` refuses connections and sends nothing as well. `omk_access storage pending drop-unreadable <count>` erases only those keys; the readable writes stay and are sent at the next restart (on empty tables, follow the steps above).
-- In any other state, `replay`, `drop` and `drop-unreadable` are refused and nothing changes.
-
 ## Limits
 
 - Stopped or restarting, the resource filters nothing: the list and the queue only work while `omk_access` runs. Between the stop and the start, everybody can connect.
@@ -304,9 +303,11 @@ Read it in this order, on the server side and on the client side:
 1. `src/shared`: the vocabularies, the limits, and the types and schemas of the network exchanges, shared by both sides.
 2. `domain` (`src/server/domain`, `src/client/domain`): the rules, in pure TypeScript, with no FiveM, no clock and no randomness: admission, identifiers, levels, and the order, join and tick of the queue.
 3. `application` (`src/server/application`, `src/client/application`): the use cases and the ports (interfaces) they need, with no adapter.
-4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`): the adapters to FiveM, to the KVP, to the console, to the kit and to the clock; the convars, the console command and the connection gate are there. Read these three groups of files by feature:
-   - ESX bridge: `framework-config.ts` (its convars), `esx-bridge.ts` (the adapter; `FrameworkBridge`, the port, is in `application/ports.ts`, and with `none` no bridge is built), `compose-framework.ts` (the composition), `admin-status-signal.ts` (server: asks every client to ask for its status again after the composition and on `esx:playerLoaded`/`esx:setGroup`; client: the listener), and on the application side `connecting-groups.ts` and `connecting-group-lookup.ts` (the level kept while a player connects). `domain/group-names.ts` and `domain/group-levels.ts` parse the two convars of groups.
+4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`): the adapters to FiveM, to the KVP, to the console, to the kit and to the clock; the convars, the console command and the connection gate are there. Read these groups of files by feature:
+   - ESX bridge: `framework-config.ts` (its convars), `esx-bridge.ts` (the adapter; `FrameworkBridge`, the port, is in `application/ports.ts`, and with `none` no bridge is built), `compose-framework.ts` (the composition), `admin-status-signal.ts` (server: asks every client to ask for its status again after the composition and on `esx:playerLoaded`/`esx:setGroup`; client: the listener), and on the application side `connecting-groups.ts` and `connecting-group-lookup.ts` (the level kept while a player connects). `domain/group-names.ts` and `domain/group-levels.ts` parse the two convars of groups, and `domain/level-pairs.ts` is the shared parser of the `name:level` pairs (`level-pairs-config.ts` reads them from a convar and warns once). `domain/setting-keywords.ts` holds the word `none`.
    - MySQL storage: `storage-kind.ts` (the convar), `open-repository.ts` (the choice and the wait for oxmysql), `oxmysql-client.ts` (the adapter), `mysql-repository.ts` with the `mysql` folder (tables, rows, statements, write journal and ordered write queue), `storage-copy.ts` with `storage-freeze.ts` and `storage-command.ts` (the copy from the KVP), `kvp-key-watch.ts` (the line when a KVP search may be cut).
+   - Journal on empty tables: `start-state.ts` (the state fixed at start: `pendingOnEmptyTables`, `pendingUnreadable`), `mysql-repository.ts` with `mysql/read-tables.ts` and `mysql/kvp-holds-data.ts` (what decides it at start), `pending-command.ts` (the `storage pending` commands), `pending-list.ts` (the listing) and `pending-journal-lines.ts` (the lines of the log), `mysql/pending-replay.ts` (the replay and the erasing of keys), `pending-at-stop.ts` (the count printed at stop).
+   - Discord roles: `domain/role-levels.ts` (the `role:level` pairs and the strongest level), `discord-config.ts` (the three convars, read at each use), `http-get.ts` (the one GET request, by the `https` module of Node), `discord-roles.ts` with `discord-reply.ts` (the call, the cache and the pauses), `discord-status.ts` (the line of `status`), `application/discord-level-lookup.ts` (the identifier `discord:` to a level), `application/connecting-level-lookup.ts` (the lookups of group and Discord together, 2 seconds at most), `compose-levels.ts` (the composition) and `connection-level-wait.ts` (the wait kept apart from the barrier, so that a stop ends it).
    - Connection card: `application/queue/waiting-message.ts` (the texts and the card data), `waiting-card.ts` (the pure rendering of the Adaptive Card), `one-shot-deferral.ts` (the display and its fallback to the sentence).
 5. `main.ts`: the composition only, with no rule.
 
@@ -339,12 +340,12 @@ Liste blanche et file d'attente pour FiveM, partie d'OMK, une suite FiveM open s
 
 ## État
 
-Version 0.2.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file et les priorités ont été vérifiées en jeu sur un serveur de développement (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Le pont ESX (forme `char` du multipersonnage), le stockage MySQL (copie, redémarrage, écritures ; aucune panne de base n'a été essayée) et la carte de connexion l'ont été aussi. Ces trois derniers sont nouveaux dans la 0.2.0. Attends-toi à des changements avant la 1.0.
+Version 0.3.0, une préversion. Le serveur et le client sont écrits et testés. La liste blanche, la file, les priorités, le pont ESX (forme `char` du multipersonnage), le stockage MySQL (copie, redémarrage, écritures ; aucune panne de base n'a été essayée) et la carte de connexion ont été vérifiés en jeu avec la version 0.2.0, sur un serveur de développement (ESX 1.15.2 avec multipersonnage, oxmysql 2.14.1, MariaDB). Nouveaux dans la 0.3.0, couverts par les tests et pas encore essayés en jeu : les rôles Discord, les commandes du journal `pending:`, le refus d'une valeur inconnue d'`omk_access_storage`, et les droits des groupes ESX (le mot-clé `none`, deux changements de groupe de suite). Attends-toi à des changements avant la 1.0.
 
 - Une liste blanche d'identifiants de joueurs, coupée par défaut, gérée en jeu avec le kit `omk_ui` ou depuis la console.
 - Une file d'attente de connexion, coupée par défaut, qui n'agit que lorsque le serveur est plein, avec des niveaux de priorité par joueur.
 - Aucune dépendance à `omk_ui` : la barrière de connexion est côté serveur et continue de fonctionner quand le kit redémarre.
-- Facultatif : les groupes d'ESX donnent le droit d'administrer et un niveau dans la file (pont ESX), les fiches peuvent vivre dans MySQL (stockage MySQL), et la file montre une carte aux joueurs en attente (carte de connexion).
+- Facultatif : les groupes d'ESX donnent le droit d'administrer et un niveau dans la file (pont ESX), les rôles d'un serveur Discord donnent des niveaux dans la file (rôles Discord), les fiches peuvent vivre dans MySQL (stockage MySQL), et la file montre une carte aux joueurs en attente (carte de connexion).
 
 ## Installation
 
@@ -365,7 +366,7 @@ Pour construire l'archive toi-même, vois Commandes.
 
 ## Convars
 
-Pose-les dans `server.cfg`. Mets `setr omk_access_locale` avant `ensure omk_access` : la langue est lue une seule fois, au démarrage de la ressource, donc un changement demande `restart omk_access`. Les autres convars sont lues à chaque usage : elles peuvent venir avant ou après `ensure`, et un `set` tapé dans la console s'applique tout de suite. Une valeur fausse retombe sur son défaut et écrit une ligne. Les convars du pont ESX, du stockage MySQL et de la carte de connexion sont dans leurs propres sections (`omk_access_framework` et `omk_access_storage` sont lues une fois, comme la langue).
+Pose-les dans `server.cfg`. Mets `setr omk_access_locale` avant `ensure omk_access` : la langue est lue une seule fois, au démarrage de la ressource, donc un changement demande `restart omk_access`. Les autres convars sont lues à chaque usage : elles peuvent venir avant ou après `ensure`, et un `set` tapé dans la console s'applique tout de suite. Une valeur fausse retombe sur son défaut et écrit une ligne. Les convars du pont ESX, du stockage MySQL et de la carte de connexion sont dans leurs propres sections (`omk_access_framework` et `omk_access_storage` sont lues une fois, comme la langue). Les convars Discord sont dans le tableau ci-dessous, et Rôles Discord dit comment s'en servir.
 
 ```
 setr omk_access_locale fr
@@ -387,7 +388,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_queue_message` | Une phrase libre ajoutée au message de la file. Voir File d'attente. | vide |
 | `omk_access_reconnect_grace` | Secondes pendant lesquelles un joueur parti revient en tête de file, de 0 à 900. 0 coupe le retour. Voir File d'attente. | 180 |
 | `omk_access_discord_guild` | Identifiant du serveur Discord dont les rôles donnent des niveaux de file, 17 à 20 chiffres. | aucun |
-| `omk_access_discord_token` | Jeton du robot Discord qui lit les rôles, sans le préfixe `Bot `. Pose-le avec `set`, jamais `setr` : c'est un secret, et aucune ligne ne l'affiche. | aucun |
+| `omk_access_discord_token` | Jeton du robot Discord qui lit les rôles, sans le préfixe `Bot `. Un secret, qu'aucune ligne n'affiche : vois Rôles Discord pour savoir où l'écrire. | aucun |
 | `omk_access_discord_role_levels` | Paires `rôle:niveau` séparées par des espaces, où le rôle est un identifiant de rôle Discord. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. Un rôle donne seulement un niveau de file, jamais un droit. Les rôles ne sont lus que si les trois convars Discord sont valides. | aucune |
 
 Les textes sont dans `locales/en.json` et `locales/fr.json` du dépôt et compilés dans les scripts. Pour les changer, modifie ces fichiers et recompile.
@@ -406,6 +407,54 @@ add_ace group.admin omk_access.admin allow
 add_ace group.admin omk_access.bypass allow
 add_principal identifier.license:0123456789abcdef0123456789abcdef01234567 group.admin
 ```
+
+## Première mise en route sans te fermer la porte
+
+La liste blanche et la file démarrent coupées. Activer la liste blanche avant que quelqu'un y figure refuserait tout le monde, toi compris. Procède dans cet ordre :
+
+1. Démarre le serveur avec la liste blanche coupée (son défaut) et connecte-toi. Personne n'est encore refusé.
+2. Lis ton identifiant : `license:` suivi de 40 caractères. La commande `status` de la console du serveur FiveM liste les identifiants disponibles de chaque joueur connecté (un identifiant Discord ou Steam n'apparaît que si ce client est lancé). Elle montre aussi les adresses IP : ne partage pas cette liste.
+3. Donne-toi `omk_access.admin` et `omk_access.bypass` avec `add_ace` et `add_principal` (voir Droits), dans la console du serveur ou dans `server.cfg`. Dans la console, ils s'appliquent tout de suite. Garde `omk_access.bypass` pendant que tu actives la liste.
+4. Ajoute-toi, en jeu (F1, puis Accès, Liste blanche, Ajouter) ou depuis la console, vérifie la liste, puis active-la.
+
+```
+omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
+omk_access whitelist list
+omk_access whitelist on
+```
+
+Activer une liste vide depuis le jeu est refusé (plus personne ne pourrait entrer). La console l'accepte : sers-t'en en sachant que seuls les joueurs avec `omk_access.bypass` entrent.
+
+Activer la liste, ou retirer une entrée, n'expulse jamais un joueur déjà connecté : cela vaut à la prochaine connexion.
+
+## Texte de refus
+
+Un joueur refusé lit que le serveur est sur liste blanche, et son identifiant, pour qu'il le donne à un administrateur. Si aucun de ses identifiants n'est d'un genre accepté, le texte le dit à la place. `omk_access_contact` ajoute une phrase libre après ; seule cette phrase n'est pas traduite. Chaque refus est écrit dans la console ; le même identifiant refusé plusieurs fois en une minute est compté sur une seule ligne.
+
+## File d'attente
+
+La file est coupée par défaut. Active-la avec `omk_access queue on`, ou avec l'interrupteur de l'écran File d'attente en jeu. L'état est stocké : il survit à un redémarrage.
+
+File activée, tant que le serveur a de la place, les joueurs entrent directement. Quand le serveur est plein, ils attendent : leur écran de connexion montre leur rang et le temps d'attente, rafraîchis toutes les 5 secondes. Ils entrent à mesure que des places se libèrent.
+
+Places. La file remplit `sv_maxclients`, ou moins de places si tu poses `omk_access_queue_slots` (de 1 à 2048, jamais au-dessus de `sv_maxclients`). Un joueur admis qui charge encore compte pour une place pendant 3 minutes au plus, pour ne pas faire entrer deux joueurs sur la même place.
+
+Niveaux. `omk_access_priorities` liste jusqu'à 8 niveaux en `nom:poids`, avec un nom de 1 à 16 caractères parmi `a-z`, `0-9`, `_` et `-` (`none` est réservé), et un poids de 1 à 1000. Une paire qui ne convient pas, ou un nom répété, est ignorée avec une ligne. Un joueur reçoit son niveau sur sa fiche : le cycle de niveau de la fiche en jeu, `omk_access priority <identifiant> <niveau>` en console, ou l'écran Priorités. Le niveau compte même si le joueur n'est pas sur la liste blanche. Un joueur qui a plusieurs identifiants des genres acceptés sur des fiches prend le niveau le plus fort. Un niveau retiré de la convar reste sur la fiche mais ne pèse plus rien, et la fiche l'affiche comme inconnu.
+
+Ordre. D'abord les joueurs qui reviennent après une coupure (voir Retour après un crash), puis le poids le plus lourd, puis l'arrivée la plus ancienne. Un niveau donné pendant qu'un joueur attend s'applique au rafraîchissement suivant.
+
+Message. Le joueur en attente lit une phrase : son rang, le nombre de joueurs en attente, son niveau et le temps d'attente. Avec la carte de connexion (le défaut, voir Carte de connexion), la carte remplace cette phrase, et la phrase est ce que lit un joueur quand la carte est coupée ou ne peut pas être montrée. `omk_access_queue_message` ajoute une phrase libre après, la même pour tous, sur la carte comme dans la phrase. Seule cette phrase n'est pas traduite.
+
+Retour après un crash. Un joueur qui sort du serveur revient en tête de file, avant tout niveau, s'il se reconnecte dans les `omk_access_reconnect_grace` secondes (180 par défaut, jusqu'à 900). Un joueur qui ferme seulement l'écran d'attente quitte la file et n'a pas ce retour.
+
+Limites de la file :
+
+- La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter. FiveM ne leur montre pas ce message : ils voient à la place son propre échec de connexion générique.
+- Couper la file termine l'attente des joueurs en attente, sans refus. Ils vont alors vers le serveur, et FiveM refuse lui-même ceux qui dépassent `sv_maxclients`.
+- Elle contient 200 joueurs au plus. Le suivant est refusé avec un message qui dit que la file est pleine.
+- Une place par joueur : une nouvelle connexion du même identifiant (le premier d'un genre accepté) prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
+- Un joueur en attente est revérifié par la liste blanche au moment d'entrer : retiré ou refusé entre-temps, il est refusé à ce moment.
+- La vue en jeu de la file est en lecture seule : elle montre les joueurs, leur niveau et leur attente, et l'interrupteur. On ne peut déplacer ni retirer personne.
 
 ## Pont ESX
 
@@ -439,7 +488,7 @@ Sans le pont. ESX donne aussi à chaque joueur le principal ACE `group.<groupe>`
 add_ace group.admin omk_access.admin allow
 ```
 
-Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Après `restart omk_access`, elle revient seule. Couvert par les tests ; pas essayé en jeu dans la 0.2.0.
+Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès se comporte comme dit dans Droits plus haut. Couvert par les tests ; pas essayé en jeu.
 
 Niveaux sans droits. `set omk_access_admin_groups none` ne donne à aucun groupe ESX le droit d'administrer : les droits viennent alors des ACE seules, et `omk_access_group_levels` donne toujours ses niveaux. La casse ne compte pas (`None` marche aussi). `none` l'emporte sur tout autre nom de la liste : `none admin` ne donne aucun droit, et `admin` est ignoré avec une ligne. Une valeur vide vaut le défaut, `admin owner`. Un groupe ESX nommé `none` ne peut donc jamais administrer. Si `es_extended` manque ou que son export échoue, une ligne le dit (une par minute au plus), et les groupes ne donnent aucun droit tant qu'il ne répond pas.
 
@@ -469,50 +518,6 @@ Ce que Discord ne donne pas. L'identifiant `discord:` n'existe que si le joueur 
 
 Pannes. Discord en panne, lent ou qui refuse ne donne aucun niveau Discord et ne refuse personne : le joueur est placé avec ses autres niveaux, et une ligne est écrite (une par minute au plus). Une réponse « pas membre » est gardée 5 minutes ; une réponse avec des rôles aussi. Un jeton faux, un robot absent du serveur ou un identifiant de serveur faux écrit une ligne (une par minute au plus) et arrête tout appel pendant 60 secondes ; une limite de débit de Discord les arrête le temps que Discord demande, 60 secondes au plus. Un joueur qui se connecte pendant une telle pause n'a pas de niveau Discord (une réponse gardée des 5 dernières minutes compte encore), et la demande n'est pas refaite après la pause : il garde la place qu'il a reçue. Couvert par les tests ; pas encore essayé en jeu.
 
-## Première mise en route sans te fermer la porte
-
-La liste blanche et la file démarrent coupées. Activer la liste blanche avant que quelqu'un y figure refuserait tout le monde, toi compris. Procède dans cet ordre :
-
-1. Démarre le serveur avec la liste blanche coupée (son défaut) et connecte-toi. Personne n'est encore refusé.
-2. Lis ton identifiant : `license:` suivi de 40 caractères. La commande `status` de la console du serveur FiveM liste les identifiants disponibles de chaque joueur connecté (un identifiant Discord ou Steam n'apparaît que si ce client est lancé). Elle montre aussi les adresses IP : ne partage pas cette liste.
-3. Donne-toi `omk_access.admin` et `omk_access.bypass` avec `add_ace` et `add_principal` (voir Droits), dans la console du serveur ou dans `server.cfg`. Dans la console, ils s'appliquent tout de suite. Garde `omk_access.bypass` pendant que tu actives la liste.
-4. Ajoute-toi, en jeu (F1, puis Accès, Liste blanche, Ajouter) ou depuis la console, vérifie la liste, puis active-la.
-
-```
-omk_access whitelist add license:0123456789abcdef0123456789abcdef01234567 my main account
-omk_access whitelist list
-omk_access whitelist on
-```
-
-Activer une liste vide depuis le jeu est refusé (plus personne ne pourrait entrer). La console l'accepte : sers-t'en en sachant que seuls les joueurs avec `omk_access.bypass` entrent.
-
-Activer la liste, ou retirer une entrée, n'expulse jamais un joueur déjà connecté : cela vaut à la prochaine connexion.
-
-## File d'attente
-
-La file est coupée par défaut. Active-la avec `omk_access queue on`, ou avec l'interrupteur de l'écran File d'attente en jeu. L'état est stocké : il survit à un redémarrage.
-
-File activée, tant que le serveur a de la place, les joueurs entrent directement. Quand le serveur est plein, ils attendent : leur écran de connexion montre leur rang et le temps d'attente, rafraîchis toutes les 5 secondes. Ils entrent à mesure que des places se libèrent.
-
-Places. La file remplit `sv_maxclients`, ou moins de places si tu poses `omk_access_queue_slots` (de 1 à 2048, jamais au-dessus de `sv_maxclients`). Un joueur admis qui charge encore compte pour une place pendant 3 minutes au plus, pour ne pas faire entrer deux joueurs sur la même place.
-
-Niveaux. `omk_access_priorities` liste jusqu'à 8 niveaux en `nom:poids`, avec un nom de 1 à 16 caractères parmi `a-z`, `0-9`, `_` et `-` (`none` est réservé), et un poids de 1 à 1000. Une paire qui ne convient pas, ou un nom répété, est ignorée avec une ligne. Un joueur reçoit son niveau sur sa fiche : le cycle de niveau de la fiche en jeu, `omk_access priority <identifiant> <niveau>` en console, ou l'écran Priorités. Le niveau compte même si le joueur n'est pas sur la liste blanche. Un joueur qui a plusieurs identifiants des genres acceptés sur des fiches prend le niveau le plus fort. Un niveau retiré de la convar reste sur la fiche mais ne pèse plus rien, et la fiche l'affiche comme inconnu.
-
-Ordre. D'abord les joueurs qui reviennent après une coupure (voir Retour après un crash), puis le poids le plus lourd, puis l'arrivée la plus ancienne. Un niveau donné pendant qu'un joueur attend s'applique au rafraîchissement suivant.
-
-Message. Le joueur en attente lit une phrase : son rang, le nombre de joueurs en attente, son niveau et le temps d'attente. Avec la carte de connexion (le défaut, voir Carte de connexion), la carte remplace cette phrase, et la phrase est ce que lit un joueur quand la carte est coupée ou ne peut pas être montrée. `omk_access_queue_message` ajoute une phrase libre après, la même pour tous, sur la carte comme dans la phrase. Seule cette phrase n'est pas traduite.
-
-Retour après un crash. Un joueur qui sort du serveur revient en tête de file, avant tout niveau, s'il se reconnecte dans les `omk_access_reconnect_grace` secondes (180 par défaut, jusqu'à 900). Un joueur qui ferme seulement l'écran d'attente quitte la file et n'a pas ce retour.
-
-Limites de la file :
-
-- La file n'existe qu'en mémoire. Quand la ressource redémarre, les joueurs en attente sont renvoyés avec un message qui leur demande de se reconnecter. FiveM ne leur montre pas ce message : ils voient à la place son propre échec de connexion générique.
-- Couper la file termine l'attente des joueurs en attente, sans refus. Ils vont alors vers le serveur, et FiveM refuse lui-même ceux qui dépassent `sv_maxclients`.
-- Elle contient 200 joueurs au plus. Le suivant est refusé avec un message qui dit que la file est pleine.
-- Une place par joueur : une nouvelle connexion du même identifiant (le premier d'un genre accepté) prend la place de l'ancienne, qui est terminée avec un message, et garde son rang.
-- Un joueur en attente est revérifié par la liste blanche au moment d'entrer : retiré ou refusé entre-temps, il est refusé à ce moment.
-- La vue en jeu de la file est en lecture seule : elle montre les joueurs, leur niveau et leur attente, et l'interrupteur. On ne peut déplacer ni retirer personne.
-
 ## Carte de connexion
 
 Pendant qu'un joueur attend dans la file, son écran de connexion montre une carte (une Adaptive Card) à la place de la phrase : le titre, le rang en grand, le nombre de joueurs en attente, le niveau quand le joueur en a un, une barre de dix cases qui se remplit à mesure qu'il avance, le temps d'attente, la phrase de `omk_access_queue_message`, et un bouton facultatif qui ouvre un lien. Tous les textes sont traduits, sauf la phrase et un libellé de bouton donné par `omk_access_queue_link_label`. La carte est active par défaut.
@@ -532,6 +537,54 @@ Les trois convars sont lues à chaque rafraîchissement de la file, toutes les 5
 Repli. Si FiveM ne peut pas montrer la carte à un joueur, ce joueur lit la phrase jusqu'à la fin de son attente, et une ligne est écrite (une par minute au plus).
 
 Sécurité. Les textes de la carte sont neutralisés : les codes de couleur et les caractères de contrôle sont retirés, et les signes que la carte lirait comme une mise en forme (`[`, `]`, `(`, `)`, `*`, `_`, l'accent grave et la barre oblique inverse) s'affichent tels quels, si bien que la phrase ne peut pas cacher de lien derrière un libellé. `<` et `>` ne sont pas échappés : une adresse écrite entre eux reste du texte. L'écran de connexion de FiveM l'affiche sans lien (vérifié en jeu). La phrase vient de toi, l'administrateur, et un lien écrit dedans reste visible tel quel. Le bouton est le seul lien que la carte fabrique, et seulement à partir d'une adresse `https://`.
+
+## Stockage
+
+Les fiches et les deux interrupteurs sont dans le stockage clé-valeur de FiveM (KVP) du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, arrête le serveur, puis copie le dossier `db/` du dossier de données de FXServer : une copie faite pendant qu'il tourne peut être incohérente. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
+
+## Stockage MySQL
+
+Par défaut, les fiches restent dans le KVP (`omk_access_storage` à `kvp`). Avec `omk_access_storage` à `mysql`, elles vont dans une base MySQL ou MariaDB, par oxmysql. La convar est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Elle est lue sans casse et sans les espaces autour (`MySQL` vaut `mysql`) ; absente ou vide, elle vaut `kvp`. Toute autre valeur refuse les connexions (sauf `omk_access.bypass`) et écrit une ligne avec les valeurs admises (`kvp`, `mysql`) ; `omk_access storage copy` est refusée avec la même ligne, `omk_access status` la montre, et `omk_access storage pending` liste toujours le journal, en lecture seule.
+
+```
+ensure oxmysql
+set omk_access_storage mysql
+ensure omk_access
+```
+
+- Démarre `oxmysql` avant `omk_access`, comme dans le bloc ci-dessus et dans Installation. S'il n'est pas encore démarré, `omk_access` l'attend 30 s au plus, puis refuse les connexions (sauf `omk_access.bypass`) jusqu'à son redémarrage.
+- Au démarrage, `omk_access` crée ses deux tables si elles manquent (`CREATE TABLE IF NOT EXISTS`), puis les lit une fois. L'utilisateur de la base a besoin des droits CREATE, SELECT, INSERT, UPDATE et DELETE sur elles.
+  - `omk_access_records`, une ligne par fiche : `identifier` (clé primaire, ASCII, 81 caractères au plus), `label` (32 au plus), `allowed` (`TINYINT(1)`), `priority` (16 au plus, ou `NULL`), `added_by` (24 au plus), `added_at` (millisecondes depuis 1970, `BIGINT`).
+  - `omk_access_settings`, une seule ligne, `id` à 1 : `schema_version` (`1`), `whitelist_enabled` et `queue_enabled` (`TINYINT(1)`).
+- Chaque ligne lue passe par les mêmes contrôles qu'une valeur du KVP. Une ligne modifiée à la main, trop longue, d'un mauvais type ou d'une autre version de schéma rend le système d'accès indisponible, comme une valeur illisible du KVP. Dans une colonne `TINYINT(1)`, 1 veut dire activé et toute autre valeur désactivé.
+- Chaque changement s'applique tout de suite en mémoire, s'écrit d'abord dans le KVP de la ressource (clés `pending:<numéro>`), puis part vers la base, un à la fois et dans l'ordre. Une écriture en échec est réessayée après 1 s, 2 s, 4 s… jusqu'à 60 s, et les suivantes l'attendent. Si la ressource s'arrête avant que la base confirme, elle écrit combien d'écritures attendent ; elles partent au démarrage suivant, avant la lecture des tables.
+- Au-delà de 5 000 écritures en attente, les nouveaux changements sont refusés (indisponible) tant que la base ne répond pas.
+- Si les tables sont vidées à la main alors que des écritures attendent, le démarrage suivant n'envoie rien et refuse les connexions : vois Écritures en attente sur des tables vides plus bas.
+- `omk_access status` montre combien d'écritures attendent encore la base.
+
+Pour passer les fiches du KVP à MySQL :
+
+1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
+2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent ; sur des tables vides, vois Écritures en attente sur des tables vides) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
+3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel. Revenir à `kvp`, exprès ou en laissant `omk_access_storage` vide, recharge le KVP tel que la copie l'a laissé : les changements faits dans MySQL depuis manquent, et une fiche retirée depuis revient.
+
+Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.
+
+### Écritures en attente sur des tables vides
+
+Le journal (clés `pending:`) est examiné une fois, au démarrage. L'état trouvé alors tient jusqu'au redémarrage suivant, même si les tables sont vidées pendant que la ressource tourne.
+
+Si les tables sont vides (vidées à la main, ou une base neuve) alors que le journal garde des écritures, `omk_access` n'envoie rien, refuse les connexions (sauf `omk_access.bypass`) et écrit combien d'écritures attendent. Dans la console du serveur (un joueur ne peut pas lancer ces commandes, même avec `omk_access.admin`) :
+
+1. `omk_access storage pending` liste les écritures (genre et identifiant, 20 au plus) et dit si l'une d'elles porte les interrupteurs (`settings`).
+2. Soit `omk_access storage pending replay <nombre>` : les écritures partent dans les tables, dans l'ordre, et chaque clé est effacée dès que la base la confirme. Si une écriture échoue, la commande s'arrête et écrit combien de clés restent : relance-la avec ce nombre. Si seuls des retraits attendaient, les tables restent vides, et le démarrage suivant demande la copie quand le KVP a des fiches.
+3. Soit `omk_access storage pending drop <nombre>` : les clés sont effacées, rien n'est envoyé. Le démarrage suivant demande la copie si le KVP a des fiches, ou démarre à vide. Le KVP garde la liste d'avant MySQL : après la copie, les joueurs retirés depuis le passage à MySQL reviennent.
+4. Redémarre `omk_access`.
+
+- `<nombre>` est le nombre de clés listées : un autre nombre est refusé et rien ne change. Une deuxième commande lancée pendant qu'une autre tourne est refusée aussi.
+- Sans écriture `settings` dans le journal, les interrupteurs reviennent à leurs défauts : la liste blanche démarre coupée. Après le redémarrage, lance `omk_access whitelist on`. La ligne écrite après le `replay` ou le `drop` le dit.
+- Si le journal a des clés illisibles, `omk_access` refuse aussi les connexions et n'envoie rien. `omk_access storage pending drop-unreadable <nombre>` n'efface que ces clés ; les écritures lisibles restent et partent au redémarrage suivant (sur des tables vides, suis les étapes ci-dessus).
+- Dans tout autre état, `replay`, `drop` et `drop-unreadable` sont refusées et rien ne change.
 
 ## Commandes de console
 
@@ -571,59 +624,6 @@ Avec `omk_ui` lancé, un joueur qui a `omk_access.admin` (ou, avec le pont ESX, 
 
 Chaque requête est revérifiée sur le serveur, limitée en débit pour chaque joueur, et écrite dans la console avec qui a changé quoi. Un joueur sans le droit ne voit rien.
 
-## Texte de refus
-
-Un joueur refusé lit que le serveur est sur liste blanche, et son identifiant, pour qu'il le donne à un administrateur. Si aucun de ses identifiants n'est d'un genre accepté, le texte le dit à la place. `omk_access_contact` ajoute une phrase libre après ; seule cette phrase n'est pas traduite. Chaque refus est écrit dans la console ; le même identifiant refusé plusieurs fois en une minute est compté sur une seule ligne.
-
-## Stockage
-
-Les fiches et les deux interrupteurs sont dans le stockage clé-valeur de FiveM (KVP) du serveur, sous le nom de la ressource (clés `player:<identifiant>`, `settings` et `schema`). Pour les sauvegarder, arrête le serveur, puis copie le dossier `db/` du dossier de données de FXServer : une copie faite pendant qu'il tourne peut être incohérente. Si tu renommes le dossier `omk_access`, les fiches restent sous l'ancien nom. Une valeur illisible n'est jamais effacée : le système d'accès est alors indisponible, et `omk_access status` le dit.
-
-## Stockage MySQL
-
-Par défaut, les fiches restent dans le KVP (`omk_access_storage` à `kvp`). Avec `omk_access_storage` à `mysql`, elles vont dans une base MySQL ou MariaDB, par oxmysql. La convar est lue une fois, au démarrage de la ressource : redémarre `omk_access` pour la changer. Elle est lue sans casse et sans les espaces autour (`MySQL` vaut `mysql`) ; absente ou vide, elle vaut `kvp`. Toute autre valeur refuse les connexions (sauf `omk_access.bypass`) et écrit une ligne avec les valeurs admises (`kvp`, `mysql`) ; `omk_access storage copy` est refusée avec la même ligne, `omk_access status` la montre, et `omk_access storage pending` liste toujours le journal, en lecture seule.
-
-```
-ensure oxmysql
-set omk_access_storage mysql
-ensure omk_access
-```
-
-- Démarre `oxmysql` avant `omk_access`, comme dans le bloc ci-dessus et dans Installation. S'il n'est pas encore démarré, `omk_access` l'attend 30 s au plus, puis refuse les connexions (sauf `omk_access.bypass`) jusqu'à son redémarrage.
-- Au démarrage, `omk_access` crée ses deux tables si elles manquent (`CREATE TABLE IF NOT EXISTS`), puis les lit une fois. L'utilisateur de la base a besoin des droits CREATE, SELECT, INSERT, UPDATE et DELETE sur elles.
-  - `omk_access_records`, une ligne par fiche : `identifier` (clé primaire, ASCII, 81 caractères au plus), `label` (32 au plus), `allowed` (`TINYINT(1)`), `priority` (16 au plus, ou `NULL`), `added_by` (24 au plus), `added_at` (millisecondes depuis 1970, `BIGINT`).
-  - `omk_access_settings`, une seule ligne, `id` à 1 : `schema_version` (`1`), `whitelist_enabled` et `queue_enabled` (`TINYINT(1)`).
-- Chaque ligne lue passe par les mêmes contrôles qu'une valeur du KVP. Une ligne modifiée à la main, trop longue, d'un mauvais type ou d'une autre version de schéma rend le système d'accès indisponible, comme une valeur illisible du KVP. Dans une colonne `TINYINT(1)`, 1 veut dire activé et toute autre valeur désactivé.
-- Chaque changement s'applique tout de suite en mémoire, s'écrit d'abord dans le KVP de la ressource (clés `pending:<numéro>`), puis part vers la base, un à la fois et dans l'ordre. Une écriture en échec est réessayée après 1 s, 2 s, 4 s… jusqu'à 60 s, et les suivantes l'attendent. Si la ressource s'arrête avant que la base confirme, elle écrit combien d'écritures attendent ; elles partent au démarrage suivant, avant la lecture des tables.
-- Au-delà de 5 000 écritures en attente, les nouveaux changements sont refusés (indisponible) tant que la base ne répond pas.
-- Si les tables sont vidées à la main alors que des écritures attendent, le démarrage suivant n'envoie rien et refuse les connexions : vois Écritures en attente sur des tables vides plus bas.
-- `omk_access status` montre combien d'écritures attendent encore la base.
-- La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
-
-Pour passer les fiches du KVP à MySQL :
-
-1. Avec `omk_access_storage` à `kvp` et oxmysql démarré, lance `omk_access storage copy` dans la console du serveur. Un joueur ne peut pas la lancer, même avec `omk_access.admin`.
-2. La copie est refusée si `omk_access_records` contient déjà une ligne, ou si une fiche ne tient pas dans les colonnes, ou tant que le KVP garde des écritures en attente dans son journal (clés `pending:`, laissées par un arrêt en mode `mysql` ; repasse `omk_access_storage` à `mysql` et redémarre pour qu'elles partent ; sur des tables vides, vois Écritures en attente sur des tables vides) : rien n'est écrit alors. Dès son début, les changements sont refusés jusqu'au redémarrage d'`omk_access` ; une copie en échec les rouvre.
-3. Une fois réussie, passe `omk_access_storage` à `mysql` et redémarre `omk_access`. Le KVP reste tel quel. Revenir à `kvp`, exprès ou en laissant `omk_access_storage` vide, recharge le KVP tel que la copie l'a laissé : les changements faits dans MySQL depuis manquent, et une fiche retirée depuis revient.
-
-Si `omk_access` démarre en `mysql` avec des tables vides alors que le KVP a encore des données, il refuse les connexions (sauf `omk_access.bypass`) et écrit ces étapes : un passage à MySQL ne vide jamais la liste blanche.
-
-### Écritures en attente sur des tables vides
-
-Le journal (clés `pending:`) est examiné une fois, au démarrage. L'état trouvé alors tient jusqu'au redémarrage suivant, même si les tables sont vidées pendant que la ressource tourne.
-
-Si les tables sont vides (vidées à la main, ou une base neuve) alors que le journal garde des écritures, `omk_access` n'envoie rien, refuse les connexions (sauf `omk_access.bypass`) et écrit combien d'écritures attendent. Dans la console du serveur (un joueur ne peut pas lancer ces commandes, même avec `omk_access.admin`) :
-
-1. `omk_access storage pending` liste les écritures (genre et identifiant, 20 au plus) et dit si l'une d'elles porte les interrupteurs (`settings`).
-2. Soit `omk_access storage pending replay <nombre>` : les écritures partent dans les tables, dans l'ordre, et chaque clé est effacée dès que la base la confirme. Si une écriture échoue, la commande s'arrête et écrit combien de clés restent : relance-la avec ce nombre. Si seuls des retraits attendaient, les tables restent vides, et le démarrage suivant demande la copie quand le KVP a des fiches.
-3. Soit `omk_access storage pending drop <nombre>` : les clés sont effacées, rien n'est envoyé. Le démarrage suivant demande la copie si le KVP a des fiches, ou démarre à vide. Le KVP garde la liste d'avant MySQL : après la copie, les joueurs retirés depuis le passage à MySQL reviennent.
-4. Redémarre `omk_access`.
-
-- `<nombre>` est le nombre de clés listées : un autre nombre est refusé et rien ne change. Une deuxième commande lancée pendant qu'une autre tourne est refusée aussi.
-- Sans écriture `settings` dans le journal, les interrupteurs reviennent à leurs défauts : la liste blanche démarre coupée. Après le redémarrage, lance `omk_access whitelist on`. La ligne écrite après le `replay` ou le `drop` le dit.
-- Si le journal a des clés illisibles, `omk_access` refuse aussi les connexions et n'envoie rien. `omk_access storage pending drop-unreadable <nombre>` n'efface que ces clés ; les écritures lisibles restent et partent au redémarrage suivant (sur des tables vides, suis les étapes ci-dessus).
-- Dans tout autre état, `replay`, `drop` et `drop-unreadable` sont refusées et rien ne change.
-
 ## Limites
 
 - Arrêtée ou en redémarrage, la ressource ne filtre rien : la liste et la file ne fonctionnent que pendant que `omk_access` tourne. Entre l'arrêt et le démarrage, tout le monde peut se connecter.
@@ -639,9 +639,11 @@ Lis-le dans cet ordre, côté serveur et côté client :
 1. `src/shared` : les vocabulaires, les limites, et les types et schémas des échanges réseau, partagés par les deux côtés.
 2. `domain` (`src/server/domain`, `src/client/domain`) : les règles, en TypeScript pur, sans FiveM, sans horloge ni hasard : admission, identifiants, niveaux, et ordre, arrivée et rythme de la file.
 3. `application` (`src/server/application`, `src/client/application`) : les cas d'usage et les ports (interfaces) dont ils ont besoin, sans aucun adaptateur.
-4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`) : les adaptateurs vers FiveM, le KVP, la console, le kit et l'horloge ; les convars, la commande de console et la barrière de connexion y sont. Lis ces trois groupes de fichiers par fonction :
-   - Pont ESX : `framework-config.ts` (ses convars), `esx-bridge.ts` (l'adaptateur ; le port `FrameworkBridge` est dans `application/ports.ts` ; avec `none`, aucun pont n'est construit), `compose-framework.ts` (la composition), `admin-status-signal.ts` (serveur : demande à chaque client de redemander son statut après la composition et sur `esx:playerLoaded`/`esx:setGroup` ; client : l'écouteur), et côté application `connecting-groups.ts` et `connecting-group-lookup.ts` (le niveau gardé pendant qu'un joueur se connecte). `domain/group-names.ts` et `domain/group-levels.ts` lisent les deux convars de groupes.
+4. `infrastructure` (`src/server/infrastructure`, `src/client/infrastructure`) : les adaptateurs vers FiveM, le KVP, la console, le kit et l'horloge ; les convars, la commande de console et la barrière de connexion y sont. Lis ces groupes de fichiers par fonction :
+   - Pont ESX : `framework-config.ts` (ses convars), `esx-bridge.ts` (l'adaptateur ; le port `FrameworkBridge` est dans `application/ports.ts` ; avec `none`, aucun pont n'est construit), `compose-framework.ts` (la composition), `admin-status-signal.ts` (serveur : demande à chaque client de redemander son statut après la composition et sur `esx:playerLoaded`/`esx:setGroup` ; client : l'écouteur), et côté application `connecting-groups.ts` et `connecting-group-lookup.ts` (le niveau gardé pendant qu'un joueur se connecte). `domain/group-names.ts` et `domain/group-levels.ts` lisent les deux convars de groupes, et `domain/level-pairs.ts` est le lecteur commun des paires `nom:niveau` (`level-pairs-config.ts` les lit dans une convar et avertit une fois). `domain/setting-keywords.ts` tient le mot `none`.
    - Stockage MySQL : `storage-kind.ts` (la convar), `open-repository.ts` (le choix et l'attente d'oxmysql), `oxmysql-client.ts` (l'adaptateur), `mysql-repository.ts` avec le dossier `mysql` (tables, lignes, requêtes, journal d'écritures et file d'écritures ordonnée), `storage-copy.ts` avec `storage-freeze.ts` et `storage-command.ts` (la copie depuis le KVP), `kvp-key-watch.ts` (la ligne quand une recherche du KVP a pu être coupée).
+   - Journal sur tables vides : `start-state.ts` (l'état fixé au démarrage : `pendingOnEmptyTables`, `pendingUnreadable`), `mysql-repository.ts` avec `mysql/read-tables.ts` et `mysql/kvp-holds-data.ts` (ce qui le décide au démarrage), `pending-command.ts` (les commandes `storage pending`), `pending-list.ts` (la liste) et `pending-journal-lines.ts` (les lignes du journal d'écriture), `mysql/pending-replay.ts` (le rejeu et l'effacement des clés), `pending-at-stop.ts` (le compte écrit à l'arrêt).
+   - Rôles Discord : `domain/role-levels.ts` (les paires `rôle:niveau` et le niveau le plus fort), `discord-config.ts` (les trois convars, lues à chaque usage), `http-get.ts` (la requête GET, par le module `https` de Node), `discord-roles.ts` avec `discord-reply.ts` (l'appel, le cache et les pauses), `discord-status.ts` (la ligne de `status`), `application/discord-level-lookup.ts` (l'identifiant `discord:` vers un niveau), `application/connecting-level-lookup.ts` (les recherches de groupe et de Discord ensemble, 2 secondes au plus), `compose-levels.ts` (la composition) et `connection-level-wait.ts` (l'attente tenue à part de la barrière, pour qu'un arrêt la termine).
    - Carte de connexion : `application/queue/waiting-message.ts` (les textes et les données de la carte), `waiting-card.ts` (le rendu pur de l'Adaptive Card), `one-shot-deferral.ts` (l'affichage et son repli sur la phrase).
 5. `main.ts` : la composition seule, sans aucune règle.
 
