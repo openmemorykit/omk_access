@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConnectingGroupLookup } from '../../../src/server/application/connecting-group-lookup'
 import { createLevelWait } from '../../../src/server/infrastructure/connection-level-wait'
+import english from '../../../locales/en.json'
 import type { OneShotDeferral } from '../../../src/server/infrastructure/one-shot-deferral'
 import { nextTurn } from '../../support/fake-fivem-connection'
 
@@ -62,7 +63,7 @@ describe('level wait at connection', () => {
     let answer = (): void => undefined
     const wait = createLevelWait()
     wait.joinAfterLevels(lookupOf(() => new Promise((resolve) => { answer = resolve })), { source: SOURCE, deferral }, recorded)
-    wait.finishAll(STOP_TEXT)
+    wait.finishAll(() => STOP_TEXT)
     answer()
     await nextTurn()
     expect(deferral.dones).toEqual([STOP_TEXT])
@@ -78,8 +79,36 @@ describe('level wait at connection', () => {
     deferral.done()
     answer()
     await nextTurn()
-    wait.finishAll(STOP_TEXT)
+    wait.finishAll(() => STOP_TEXT)
     expect(deferral.dones).toEqual([undefined])
     expect(recorded.joined).toEqual([])
+  })
+
+  it('still finishes the other waiting players when one done throws', () => {
+    const wait = createLevelWait()
+    const broken = { ...recordingDeferral(), done: () => { throw new Error('done broken') } }
+    const other = recordingDeferral()
+    const never = lookupOf(() => new Promise(() => undefined))
+    wait.joinAfterLevels(never, { source: SOURCE, deferral: broken }, steps())
+    wait.joinAfterLevels(never, { source: SOURCE + 1, deferral: other }, steps())
+    expect(() => { wait.finishAll(() => STOP_TEXT) }).not.toThrow()
+    expect(other.dones).toEqual([STOP_TEXT])
+  })
+
+  it('finishes the waiting players in English when the stop text cannot be formed', () => {
+    const wait = createLevelWait()
+    const deferral = recordingDeferral()
+    wait.joinAfterLevels(lookupOf(() => new Promise(() => undefined)), { source: SOURCE, deferral }, steps())
+    expect(() => { wait.finishAll(() => { throw new Error('translation broken') }) }).not.toThrow()
+    expect(deferral.dones).toEqual([english['queue.restarted']])
+  })
+
+  it('still joins after a failed lookup when the report itself throws', async () => {
+    const recorded = steps()
+    const report = (): void => { throw new Error('report broken') }
+    createLevelWait().joinAfterLevels(lookupOf(() => Promise.reject(new Error('lookup broken'))), { source: SOURCE, deferral: recordingDeferral() }, { report, join: recorded.join })
+    await nextTurn()
+    await nextTurn()
+    expect(recorded.joined).toEqual([SOURCE])
   })
 })

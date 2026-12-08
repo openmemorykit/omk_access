@@ -186,7 +186,7 @@ function registerQueueEvents(gate: Gate): void {
   on(FivemEvent.ResourceStop, (stoppedResource: unknown) => {
     if (stoppedResource !== GetCurrentResourceName() || stoppedByAnotherResource()) return
     relayToQueue(gate, FivemEvent.ResourceStop, (current) => {
-      gate.levels.finishAll(textOf(current, 'queue.restarted'))
+      gate.levels.finishAll(() => textOf(current, 'queue.restarted'))
       current.queue.stop()
     })
   })

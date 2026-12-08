@@ -1,4 +1,6 @@
+import english from '../../../locales/en.json'
 import type { ConnectingGroupLookup } from '../application/connecting-group-lookup'
+import { finishDeferral } from '../application/queue/deferral-calls'
 import type { OneShotDeferral } from './one-shot-deferral'
 
 export interface WaitingConnection {
@@ -13,7 +15,7 @@ export interface LevelWaitSteps {
 
 export interface LevelWait {
   joinAfterLevels(groups: ConnectingGroupLookup, connection: WaitingConnection, steps: LevelWaitSteps): void
-  finishAll(text: string): void
+  finishAll(stopText: () => string): void
 }
 
 export function createLevelWait(): LevelWait {
@@ -27,14 +29,15 @@ export function createLevelWait(): LevelWait {
         return
       }
       waiting.add(deferral)
-      void lookup.catch(report).then(() => {
+      void lookup.catch(report).catch(() => undefined).then(() => {
         if (releaseIfStillOpen(deferral)) join()
       })
     },
-    finishAll(text) {
+    finishAll(stopText) {
       const stillWaiting = [...waiting]
       waiting.clear()
-      stillWaiting.filter((deferral) => !deferral.settled()).forEach((deferral) => { deferral.done(text) })
+      const text = englishIfUnreadable(stopText)
+      stillWaiting.filter((deferral) => !deferral.settled()).forEach((deferral) => { finishDeferral(deferral, text) })
     },
   }
 }
@@ -46,5 +49,13 @@ function startLookup(groups: ConnectingGroupLookup, source: number, report: (err
   } catch (error) {
     report(error)
     return null
+  }
+}
+
+function englishIfUnreadable(stopText: () => string): string {
+  try {
+    return stopText()
+  } catch {
+    return english['queue.restarted']
   }
 }
