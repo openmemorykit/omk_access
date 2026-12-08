@@ -54,6 +54,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_discord_guild` | ID of the Discord server whose roles give queue levels, 17 to 20 digits. | none |
 | `omk_access_discord_token` | Token of the Discord bot that reads the roles, without the `Bot ` prefix. A secret, never shown in a line: see Discord roles for where to write it. | none |
 | `omk_access_discord_role_levels` | `role:level` pairs separated by spaces, where the role is a Discord role ID. The level must be a name of `omk_access_priorities`; another pair is ignored with a line. A role gives a queue level only, never a right. Roles are read only when the three Discord convars are valid. | none |
+| `omk_access_discord_cache_seconds` | Seconds during which an answer of Discord (roles, or "not a member") is kept, 0 to 300. 0 keeps nothing: every connection reads Discord again. A role added or removed is seen after this time. Read at every use. | 30 |
 
 The texts are in `locales/en.json` and `locales/fr.json` of the repository and are built into the scripts. To change them, edit these files and build again.
 
@@ -180,7 +181,7 @@ At connection. After the whitelist check, the server asks Discord for the roles 
 
 What Discord does not give. The identifier `discord:` exists only if the player linked Discord, and only while the Discord desktop app runs on their computer when FiveM starts; without it, no request is made and the player has no Discord level. A player who is not a member of your server has no role. Discord gives no right in game.
 
-Failures. Discord down, slow or refusing gives no Discord level and refuses nobody: the player is placed with their other levels, and one line is written (one per minute at most). An answer "not a member" is kept 5 minutes; an answer with roles too. A wrong token, a bot missing from the server or a wrong server ID writes one line (one per minute at most) and stops every call for 60 seconds; a rate limit of Discord stops them for the time Discord asks, 60 seconds at most. A player who connects during such a pause gets no Discord level (an answer kept from the last 5 minutes still counts), and the request is not sent again after the pause: they keep the place they were given. Covered by the tests; not tried in game yet.
+Failures. Discord down, slow or refusing gives no Discord level and refuses nobody: the player is placed with their other levels, and one line is written (one per minute at most). An answer "not a member" is kept as long as `omk_access_discord_cache_seconds` says (30 seconds by default); an answer with roles too. A wrong token, a bot missing from the server or a wrong server ID writes one line (one per minute at most) and stops every call for 60 seconds; a rate limit of Discord stops them for the time Discord asks, 60 seconds at most. A player who connects during such a pause gets no Discord level (an answer still kept in memory counts), and the request is not sent again after the pause: they keep the place they were given. Covered by the tests; not tried in game yet.
 
 ## Connection card
 
@@ -390,6 +391,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_discord_guild` | Identifiant du serveur Discord dont les rôles donnent des niveaux de file, 17 à 20 chiffres. | aucun |
 | `omk_access_discord_token` | Jeton du robot Discord qui lit les rôles, sans le préfixe `Bot `. Un secret, qu'aucune ligne n'affiche : vois Rôles Discord pour savoir où l'écrire. | aucun |
 | `omk_access_discord_role_levels` | Paires `rôle:niveau` séparées par des espaces, où le rôle est un identifiant de rôle Discord. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. Un rôle donne seulement un niveau de file, jamais un droit. Les rôles ne sont lus que si les trois convars Discord sont valides. | aucune |
+| `omk_access_discord_cache_seconds` | Secondes pendant lesquelles une réponse de Discord (rôles, ou « pas membre ») est gardée, de 0 à 300. 0 ne garde rien : chaque connexion relit Discord. Un rôle ajouté ou retiré est vu après ce délai. Lue à chaque usage. | 30 |
 
 Les textes sont dans `locales/en.json` et `locales/fr.json` du dépôt et compilés dans les scripts. Pour les changer, modifie ces fichiers et recompile.
 
@@ -516,7 +518,7 @@ Utilise `set`, jamais `setr` ni `sets` : `setr` envoie la valeur à chaque clien
 
 Ce que Discord ne donne pas. L'identifiant `discord:` n'existe que si le joueur a lié Discord, et seulement si l'application Discord de bureau tourne sur son PC au lancement de FiveM ; sans lui, aucune demande n'est faite et le joueur n'a pas de niveau Discord. Un joueur qui n'est pas membre de ton serveur n'a aucun rôle. Discord ne donne aucun droit en jeu.
 
-Pannes. Discord en panne, lent ou qui refuse ne donne aucun niveau Discord et ne refuse personne : le joueur est placé avec ses autres niveaux, et une ligne est écrite (une par minute au plus). Une réponse « pas membre » est gardée 5 minutes ; une réponse avec des rôles aussi. Un jeton faux, un robot absent du serveur ou un identifiant de serveur faux écrit une ligne (une par minute au plus) et arrête tout appel pendant 60 secondes ; une limite de débit de Discord les arrête le temps que Discord demande, 60 secondes au plus. Un joueur qui se connecte pendant une telle pause n'a pas de niveau Discord (une réponse gardée des 5 dernières minutes compte encore), et la demande n'est pas refaite après la pause : il garde la place qu'il a reçue. Couvert par les tests ; pas encore essayé en jeu.
+Pannes. Discord en panne, lent ou qui refuse ne donne aucun niveau Discord et ne refuse personne : le joueur est placé avec ses autres niveaux, et une ligne est écrite (une par minute au plus). Une réponse « pas membre » est gardée le temps que dit `omk_access_discord_cache_seconds` (30 secondes par défaut) ; une réponse avec des rôles aussi. Un jeton faux, un robot absent du serveur ou un identifiant de serveur faux écrit une ligne (une par minute au plus) et arrête tout appel pendant 60 secondes ; une limite de débit de Discord les arrête le temps que Discord demande, 60 secondes au plus. Un joueur qui se connecte pendant une telle pause n'a pas de niveau Discord (une réponse encore gardée en mémoire compte encore), et la demande n'est pas refaite après la pause : il garde la place qu'il a reçue. Couvert par les tests ; pas encore essayé en jeu.
 
 ## Carte de connexion
 

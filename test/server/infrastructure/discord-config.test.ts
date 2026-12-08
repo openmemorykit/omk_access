@@ -14,6 +14,9 @@ const ROLE_A = '111111111111111111'
 const ROLE_B = '222222222222222222'
 const PASTED_TOKEN = 'FAKE_TOKEN_NOT_REAL.xxx'
 
+const CACHE_DEFAULT_MS = 30_000
+const CACHE_MAX_SECONDS = 300
+
 class RecordingDiscordWarnings implements DiscordWarnings {
   readonly lines: string[] = []
   invalidGuild(): void {
@@ -27,6 +30,9 @@ class RecordingDiscordWarnings implements DiscordWarnings {
   }
   unknownLevel(position: number): void {
     this.lines.push(`level ${position}`)
+  }
+  invalidValue(name: string, raw: string): void {
+    this.lines.push(`value ${name} ${raw}`)
   }
 }
 
@@ -49,8 +55,13 @@ beforeEach(() => {
 })
 
 describe('Discord convars', () => {
-  it('names the three convars', () => {
-    expect(DiscordConvar).toEqual({ Guild: 'omk_access_discord_guild', Token: 'omk_access_discord_token', RoleLevels: 'omk_access_discord_role_levels' })
+  it('names the convars', () => {
+    expect(DiscordConvar).toEqual({
+      Guild: 'omk_access_discord_guild',
+      Token: 'omk_access_discord_token',
+      RoleLevels: 'omk_access_discord_role_levels',
+      CacheSeconds: 'omk_access_discord_cache_seconds',
+    })
   })
 
   it('gives the settings when the three convars are valid', () => {
@@ -149,6 +160,41 @@ describe('omk_access_discord_role_levels', () => {
     configureAll()
     convars.set(DiscordConvar.RoleLevels, `${ROLE_B}:gold`)
     expect(config.settings()).toBeNull()
+  })
+})
+
+describe('omk_access_discord_cache_seconds', () => {
+  it('is 30 seconds when unset, without a line', () => {
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it.each([['0', 0], ['1', 1000], ['45', 45_000], [String(CACHE_MAX_SECONDS), CACHE_MAX_SECONDS * 1000]])('reads %s as %d ms', (raw, expected) => {
+    convars.set(DiscordConvar.CacheSeconds, raw)
+    expect(config.cacheMs()).toBe(expected)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it.each(['-1', '1.5', 'abc', String(CACHE_MAX_SECONDS + 1), '99999999999'])('falls back on 30 seconds with one line for %j, at every read of the same value', (raw) => {
+    convars.set(DiscordConvar.CacheSeconds, raw)
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(warnings.lines).toEqual([`value ${DiscordConvar.CacheSeconds} ${raw}`])
+  })
+
+  it('reads the convar at every use', () => {
+    convars.set(DiscordConvar.CacheSeconds, '0')
+    expect(config.cacheMs()).toBe(0)
+    convars.set(DiscordConvar.CacheSeconds, '90')
+    expect(config.cacheMs()).toBe(90_000)
+    convars.unset(DiscordConvar.CacheSeconds)
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+  })
+
+  it('does not turn Discord off', () => {
+    configureAll()
+    convars.set(DiscordConvar.CacheSeconds, 'abc')
+    expect(config.settings()).not.toBeNull()
   })
 })
 

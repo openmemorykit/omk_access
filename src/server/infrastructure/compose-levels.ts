@@ -33,7 +33,7 @@ export interface LevelParts {
 export function composeLevels({ convars, http, timer, clock }: LevelAdapters, { print, translate, levels }: LevelLines, groupLevelOf: (identity: PlayerIdentity) => OriginLevelLookup): LevelParts {
   const log = createDiscordLog(print, translate, clock)
   const config = createDiscordConfig(convars, levels, log)
-  const roles = createDiscordRoles({ http, clock, credentials: () => config.settings(), log })
+  const roles = createDiscordRoles({ http, clock, credentials: () => config.settings(), cacheMs: () => config.cacheMs(), log })
   const levelOfRole = (): ReadonlyMap<string, string> | null => config.settings()?.levelOfRole ?? null
   const groups = new ConnectingGroups(clock)
   return {

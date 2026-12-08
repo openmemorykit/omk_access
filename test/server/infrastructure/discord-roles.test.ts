@@ -19,6 +19,7 @@ const ROLE_B = '222222222222222222'
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 const ANSWERS_WITHOUT_LINE = 1
+const CACHE_MS = 30 * SECOND
 
 interface SentGet {
   readonly url: string
@@ -47,6 +48,7 @@ let http: FakeHttpGet
 let clock: ManualClock
 let lines: string[]
 let credentials: DiscordCredentials | null
+let cacheMs: number
 let roles: DiscordRoles
 
 function userId(index: number): string {
@@ -58,8 +60,9 @@ beforeEach(() => {
   clock = new ManualClock()
   lines = []
   credentials = { guild: GUILD, token: FAKE_TOKEN }
+  cacheMs = CACHE_MS
   const log = createDiscordLog((line) => { lines.push(line) }, createTranslate(Locale.English), clock)
-  roles = createDiscordRoles({ http, clock, credentials: () => credentials, log })
+  roles = createDiscordRoles({ http, clock, credentials: () => credentials, cacheMs: () => cacheMs, log })
 })
 
 describe('Discord roles, request', () => {
@@ -224,13 +227,45 @@ describe('Discord roles, rate limits', () => {
 })
 
 describe('Discord roles, cache', () => {
-  it('asks once for the same player within 5 minutes, and again after', async () => {
+  it('asks once for the same player within the cache duration, and again after', async () => {
     http.next = reply(200, { roles: [ROLE_A] })
     await roles.rolesOf(USER)
-    clock.advance(5 * MINUTE - 1)
+    clock.advance(CACHE_MS - 1)
     expect(await roles.rolesOf(USER)).toEqual([ROLE_A])
     expect(http.sent).toHaveLength(1)
     clock.advance(1)
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(2)
+  })
+
+  it('keeps the answer "not a member" as long as an answer with roles', async () => {
+    http.next = reply(404, { message: 'Unknown Member', code: 10007 })
+    await roles.rolesOf(USER)
+    clock.advance(CACHE_MS - 1)
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(1)
+    clock.advance(1)
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(2)
+  })
+
+  it('keeps nothing when the duration is 0', async () => {
+    cacheMs = 0
+    http.next = reply(200, { roles: [ROLE_A] })
+    await roles.rolesOf(USER)
+    expect(await roles.rolesOf(USER)).toEqual([ROLE_A])
+    expect(http.sent).toHaveLength(2)
+  })
+
+  it('reads the duration when the answer is stored, so a change applies without a restart', async () => {
+    cacheMs = 0
+    await roles.rolesOf(USER)
+    cacheMs = 10 * MINUTE
+    await roles.rolesOf(USER)
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(2)
+    cacheMs = 0
+    clock.advance(MINUTE)
     await roles.rolesOf(USER)
     expect(http.sent).toHaveLength(2)
   })

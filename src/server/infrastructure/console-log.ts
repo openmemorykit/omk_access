@@ -182,6 +182,7 @@ export function createDiscordLog(print: Print, translate: Translate, clock: Cloc
     invalidToken: () => { write('discord.invalidToken') },
     invalidRole: (position) => { write('discord.invalidRole', { position }) },
     unknownLevel: (position) => { write('discord.unknownLevel', { position }) },
+    invalidValue: (name, raw) => { write('log.config.invalid', { name, value: raw }) },
     unauthorized(status) {
       if (allowsReplyLine(DISCORD_UNAUTHORIZED_OPERATION)) write('discord.unauthorized', { status })
     },
