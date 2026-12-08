@@ -7,6 +7,7 @@ import { AccessAce } from '../../src/server/infrastructure/access-control'
 import { AccessEvent, type AccessResponse } from '../../src/shared'
 import { FakeFivemDeferrals, installFivemEvents, nextTurn, setEventSource, type FivemEvents } from './fake-fivem-connection'
 import { createFakeSqlClient, type FakeSqlClient } from './fake-sql-client'
+import { FakeHttpGet } from './fake-http'
 import { createFakeTimer, type FakeTimer } from './fake-timer'
 
 export const SV_MAX_CLIENTS = 48
@@ -57,6 +58,7 @@ export interface ServerWorld {
   readonly clock: ManualClock
   readonly sql: FakeSqlClient
   readonly timer: FakeTimer
+  readonly http: FakeHttpGet
   readonly printed: string[]
   readonly consoleLines: string[]
   readonly responses: Map<number, AccessResponse[]>
@@ -99,6 +101,7 @@ export function createServerWorld(): ServerWorld {
   const clock = createManualClock(1_764_000_000_000)
   const sql = createFakeSqlClient()
   const timer = createFakeTimer()
+  const http = new FakeHttpGet()
   const players = new Map<number, Player>()
   const tasks: (() => void)[] = []
   const printed: string[] = []
@@ -127,7 +130,7 @@ export function createServerWorld(): ServerWorld {
   })
 
   return Object.assign(world, {
-    bus, events, kvp, convars, clock, sql, timer, printed, consoleLines, responses, sentToClients,
+    bus, events, kvp, convars, clock, sql, timer, http, printed, consoleLines, responses, sentToClients,
     gateRegisteredWhenAdaptersBuilt: () => gateRegisteredWhenAdaptersBuilt,
     async compose(): Promise<void> {
       composeServer({
@@ -143,6 +146,7 @@ export function createServerWorld(): ServerWorld {
             ticker: { every: (_milliseconds: number, task: () => void) => void tasks.push(task) },
             timer,
             clock,
+            http,
           }
         },
       })

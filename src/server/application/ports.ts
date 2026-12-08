@@ -159,7 +159,7 @@ export interface FrameworkBridge {
 }
 
 export interface ConnectingGroupLevels {
-  keepLevelWhileQueued(source: number): string | null
+  keepLevelsWhileQueued(source: number): readonly string[]
 }
 
 export interface HttpReply {

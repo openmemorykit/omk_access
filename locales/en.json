@@ -104,6 +104,8 @@
   "console.status.queue": "Queue: {state}, {waiting} waiting, {occupied}/{capacity} places.",
   "console.status.priorities": "Priority levels: {levels}.",
   "console.status.storage": "Storage unavailable: fix it, then restart the resource.",
+  "console.status.discord.off": "Discord: off.",
+  "console.status.discord.on": "Discord: on ({count} roles mapped).",
   "console.state.on": "enabled",
   "console.state.off": "disabled",
   "console.whitelist.added": "Added: {identifier}",

@@ -3,6 +3,7 @@ import { composeServer } from './infrastructure/compose-server'
 import { createServerClock } from './infrastructure/clock'
 import { createOxmysqlClient } from './infrastructure/oxmysql-client'
 import { createIntervalTicker } from './infrastructure/ticker'
+import { createHttpsGet } from './infrastructure/http-get'
 import { createTimeoutTimer } from './infrastructure/timer'
 
 const LOG_PREFIX = '[omk_access] '
@@ -19,6 +20,7 @@ composeServer({
       ticker: createIntervalTicker(),
       timer,
       clock: createServerClock(),
+      http: createHttpsGet(timer),
     }
   },
 })

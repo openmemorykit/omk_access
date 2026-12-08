@@ -53,3 +53,8 @@ export function firstAcceptedIdentifier(normalized: readonly string[], accepted:
   }
   return null
 }
+
+export function discordUserIdOf(rawIdentifiers: readonly string[]): string | null {
+  const discord = acceptedIdentifiersOf(rawIdentifiers, [AcceptedKind.Discord])[0]
+  return discord === undefined ? null : discord.slice(discord.indexOf(KIND_SEPARATOR) + 1)
+}

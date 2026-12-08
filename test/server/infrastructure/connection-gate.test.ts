@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NO_CONNECTING_GROUP_LOOKUP } from '../../../src/server/application/connecting-group-lookup'
+import type { ConnectingGroupLookup } from '../../../src/server/application/connecting-group-lookup'
 import english from '../../../locales/en.json'
 import { AdmissionKind, type AdmissionDecision } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
+import { QueueText } from '../../../src/server/application/queue/queue-texts'
 import { AccessAce } from '../../../src/server/infrastructure/access-control'
 import { createConnectionGate, type GateServices } from '../../../src/server/infrastructure/connection-gate'
 import { FivemEvent } from '../../../src/server/infrastructure/fivem-events'
@@ -24,6 +25,8 @@ import {
   type FivemEvents,
 } from '../../support/fake-fivem-connection'
 import { LICENSE_IDENTIFIER } from '../../support/fake-ports'
+
+const NO_LEVEL_LOOKUP: ConnectingGroupLookup = { wanted: () => false, lookUp: () => Promise.resolve(), forget: () => undefined }
 
 const brokenFactories = vi.hoisted(() => ({ playerName: false, deferral: false }))
 
@@ -68,7 +71,7 @@ beforeEach(() => {
   events = installFivemEvents()
   access = new FakeAccess()
   queue = new FakeQueue()
-  services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
+  services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_LEVEL_LOOKUP }
   lines = []
   createConnectionGate(() => services, (line) => lines.push(line))
 })
@@ -176,7 +179,7 @@ describe('connection gate: whitelist decision', () => {
 
 describe('connection gate: a refusal text that throws', () => {
   beforeEach(() => {
-    services = { access, queue, refusalText: () => { throw new Error('texts broken') }, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
+    services = { access, queue, refusalText: () => { throw new Error('texts broken') }, translate: echoTranslate, groups: NO_LEVEL_LOOKUP }
   })
 
   it('refuses with the fixed English text, with a line for each failure', async () => {
@@ -216,6 +219,34 @@ describe('connection gate: an error that cannot be turned into text', () => {
     queue.stop = () => { throw unprintable() }
     expect(() => events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)).not.toThrow()
     expect(lines.map((line) => decodeText(line))).toEqual([{ key: 'gate.eventFailed', params: { event: FivemEvent.ResourceStop, error: UNREADABLE_ERROR } }])
+  })
+})
+
+describe('connection gate: resource stop with players waiting for their level', () => {
+  const WAITING_LOOKUP: ConnectingGroupLookup = { wanted: () => true, lookUp: () => new Promise(() => undefined), forget: () => undefined }
+
+  it('stops the queue and finishes the other players when one done throws', async () => {
+    services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: WAITING_LOOKUP }
+    const broken = new FakeFivemDeferrals()
+    broken.done = () => { throw new Error('done broken') }
+    connect(CONNECTING_SOURCE, 'Alex', broken)
+    const other = connect(OTHER_SOURCE, 'Sam')
+    await nextTurn()
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
+    expect(other.dones()).toEqual([{ kind: FivemCallKind.Done, args: [echoTranslate(QueueText.Restarted)] }])
+    expect(queue.stopped).toBe(1)
+  })
+
+  it('stops the queue and finishes the players in English when the stop text cannot be formed', async () => {
+    const translate = (key: Parameters<typeof echoTranslate>[0]): string => {
+      if (key === QueueText.Restarted) throw new Error('translation broken')
+      return echoTranslate(key)
+    }
+    services = { access, queue, refusalText: refusalTextOf, translate, groups: WAITING_LOOKUP }
+    const waiting = await connectAndWait()
+    events.emit(FivemEvent.ResourceStop, OWN_RESOURCE)
+    expect(waiting.dones()).toEqual([{ kind: FivemCallKind.Done, args: [english['queue.restarted']] }])
+    expect(queue.stopped).toBe(1)
   })
 })
 
@@ -488,7 +519,7 @@ describe('connection gate before the composition', () => {
 
   it('serves the services as soon as the composition gives them', async () => {
     connect()
-    services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_CONNECTING_GROUP_LOOKUP }
+    services = { access, queue, refusalText: refusalTextOf, translate: echoTranslate, groups: NO_LEVEL_LOOKUP }
     await nextTurn()
     expect(queue.joined.map((joined) => joined.source)).toEqual([CONNECTING_SOURCE])
   })

@@ -104,6 +104,8 @@
   "console.status.queue": "File : {state}, {waiting} en attente, {occupied}/{capacity} places.",
   "console.status.priorities": "Niveaux de priorité : {levels}.",
   "console.status.storage": "Stockage indisponible : répare-le, puis relance la ressource.",
+  "console.status.discord.off": "Discord : désactivé.",
+  "console.status.discord.on": "Discord : activé ({count} rôles reliés).",
   "console.state.on": "activée",
   "console.state.off": "désactivée",
   "console.whitelist.added": "Ajouté : {identifier}",

@@ -10,6 +10,7 @@ import { createAccessControl } from './access-control'
 import { FivemEvent } from './fivem-events'
 import { Locale } from './locale'
 import { createServerClock } from './clock'
+import { createLevelWait, type LevelWait } from './connection-level-wait'
 import { createCardOutput, createOneShotDeferral, type CardOutput, type ConnectionDeferrals, type OneShotDeferral } from './one-shot-deferral'
 import { errorText } from './error-text'
 import { displayablePlayerName } from './player-identity'
@@ -31,6 +32,7 @@ interface Gate {
   readonly print: (line: string) => void
   readonly control: AccessControl
   readonly cards: CardOutput
+  readonly levels: LevelWait
 }
 
 interface Connection {
@@ -44,7 +46,8 @@ const ADMITTING_KINDS: ReadonlySet<AdmissionKind> = new Set([AdmissionKind.Open,
 const ENGLISH_BEFORE_COMPOSITION = createTranslate(Locale.English)
 
 export function createConnectionGate(services: () => GateServices | null, print: (line: string) => void): void {
-  const gate: Gate = { services, print, control: createAccessControl(), cards: createCardOutput(createServerClock()) }
+  const cards = createCardOutput(createServerClock(), () => textOf(services(), 'queue.cardFailed'))
+  const gate: Gate = { services, print, control: createAccessControl(), cards, levels: createLevelWait() }
   on(FivemEvent.PlayerConnecting, onPlayerConnecting(gate))
   registerQueueEvents(gate)
 }
@@ -110,7 +113,11 @@ function cancelSinceAnUndeferredConnectionWouldEnter(gate: Gate, current: GateSe
 function admitOnNextTurn(gate: Gate, connection: Connection): void {
   const current = currentServices(gate, FivemEvent.PlayerConnecting)
   const queueServices = servicesAfterWhitelist(gate, current, connection)
-  if (queueServices !== null) joinAfterGroupLookup(gate, queueServices, connection)
+  if (queueServices === null) return
+  gate.levels.joinAfterLevels(queueServices.groups, connection, {
+    report: (error) => { reportFailure(gate, queueServices, connection, error) },
+    join: () => { joinQueue(gate, queueServices, connection) },
+  })
 }
 
 function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connection: Connection): GateServices | null {
@@ -132,26 +139,6 @@ function servicesAfterWhitelist(gate: Gate, current: GateServices | null, connec
 function serveBeforeComposition(gate: Gate, connection: Connection): void {
   if (gate.control.canBypass(connection.source)) connection.deferral.done()
   else connection.deferral.done(UNAVAILABLE_FALLBACK)
-}
-
-function joinAfterGroupLookup(gate: Gate, current: GateServices, connection: Connection): void {
-  const lookup = startGroupLookup(gate, current, connection)
-  const join = (): void => { joinQueue(gate, current, connection) }
-  if (lookup === null) join()
-  else void lookup.then(join, (error: unknown) => {
-    reportFailure(gate, current, connection, error)
-    join()
-  })
-}
-
-function startGroupLookup(gate: Gate, current: GateServices, connection: Connection): Promise<void> | null {
-  try {
-    current.groups.forget(connection.source)
-    return current.groups.wanted() ? current.groups.lookUp(connection.source) : null
-  } catch (error) {
-    reportFailure(gate, current, connection, error)
-    return null
-  }
 }
 
 function joinQueue(gate: Gate, current: GateServices, connection: Connection): void {
@@ -198,7 +185,10 @@ function reportFailure(gate: Gate, current: GateServices | null, connection: Con
 function registerQueueEvents(gate: Gate): void {
   on(FivemEvent.ResourceStop, (stoppedResource: unknown) => {
     if (stoppedResource !== GetCurrentResourceName() || stoppedByAnotherResource()) return
-    relayToQueue(gate, FivemEvent.ResourceStop, (current) => current.queue.stop())
+    relayToQueue(gate, FivemEvent.ResourceStop, (current) => {
+      gate.levels.finishAll(() => textOf(current, 'queue.restarted'))
+      current.queue.stop()
+    })
   })
   on(FivemEvent.PlayerJoining, (temporarySourceOfPlayerConnecting: unknown) => {
     const temporarySource = Number(temporarySourceOfPlayerConnecting)

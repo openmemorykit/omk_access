@@ -1,7 +1,6 @@
 import type { ConvarSource } from '@openmemorykit/core/shared'
 import type { PriorityLevel } from '../../shared/access-types'
-import { createConnectingGroupLookup, NO_CONNECTING_GROUP_LOOKUP, type ConnectingGroupLookup } from '../application/connecting-group-lookup'
-import { ConnectingGroups } from '../application/connecting-groups'
+import { createGroupLevelLookup, NO_GROUP_LEVEL_LOOKUP, type OriginLevelLookup } from '../application/connecting-group-lookup'
 import type { AccessControl, Clock, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
 import { strongestGroup } from '../domain/group-levels'
 import { isAdministratorGroup } from '../domain/group-names'
@@ -26,8 +25,7 @@ export interface FrameworkLines {
 
 export interface FrameworkParts {
   readonly control: AccessControl
-  readonly groups: ConnectingGroups
-  readonly lookup: (identity: PlayerIdentity, queueEnabled: () => boolean) => ConnectingGroupLookup
+  readonly groupLevelOf: (identity: PlayerIdentity) => OriginLevelLookup
 }
 
 function esxSettings(config: FrameworkConfig, levels: () => readonly PriorityLevel[]): EsxSettings {
@@ -41,12 +39,10 @@ function esxSettings(config: FrameworkConfig, levels: () => readonly PriorityLev
 export function composeFramework({ convars, sql, timer, clock }: FrameworkAdapters, { print, translate, levels }: FrameworkLines): FrameworkParts {
   const log = createFrameworkLog(print, translate, clock)
   const config = createFrameworkConfig(convars, levels, log)
-  const groups = new ConnectingGroups(clock)
-  if (config.kind() === FrameworkKind.None) return { control: createAccessControl(), groups, lookup: () => NO_CONNECTING_GROUP_LOOKUP }
+  if (config.kind() === FrameworkKind.None) return { control: createAccessControl(), groupLevelOf: () => NO_GROUP_LEVEL_LOOKUP }
   const bridge = createEsxBridge({ sql, timer, settings: esxSettings(config, levels), log })
   return {
     control: createAccessControl((source) => isAdministratorGroup(bridge.groupOf(source), config.adminGroups())),
-    groups,
-    lookup: (identity, queueEnabled) => createConnectingGroupLookup({ bridge, identity, groups, queueEnabled, levelOfGroup: () => config.levelOfGroup() }),
+    groupLevelOf: (identity) => createGroupLevelLookup({ bridge, identity, levelOfGroup: () => config.levelOfGroup() }),
   }
 }

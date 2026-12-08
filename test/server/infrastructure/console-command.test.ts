@@ -25,6 +25,8 @@ let allowed: boolean
 let lines: string[]
 let ports: FakePorts
 let queue: QueueHarness
+let mappedRoles: number | null
+const discordStatus = { mappedRoleCount: (): number | null => mappedRoles }
 const logSpy = vi.spyOn(console, 'log')
 
 function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnabled: false, queueEnabled: false }, translate = translateEnglish, storage: StorageCommand = kvpStorage): void {
@@ -36,7 +38,7 @@ function setup(records: readonly PlayerRecord[] = [], settings = { whitelistEnab
     IsPlayerAceAllowed: () => allowed,
     TriggerClientEvent: () => undefined,
   })
-  registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate, storage })
+  registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate, storage, discord: discordStatus })
 }
 
 function run(line: string, source = 0): string[] {
@@ -47,6 +49,7 @@ function run(line: string, source = 0): string[] {
 
 beforeEach(() => {
   allowed = true
+  mappedRoles = null
   lines = []
   logSpy.mockImplementation((line: string) => { lines.push(line) })
   setup()
@@ -65,7 +68,7 @@ describe('registration', () => {
 
   it('lets the console in without asking the ACE', () => {
     allowed = false
-    expect(run('status')).toHaveLength(3)
+    expect(run('status')).toHaveLength(4)
     expect(recorder.callsOf('IsPlayerAceAllowed')).toEqual([])
   })
 
@@ -110,6 +113,7 @@ describe('status', () => {
       'Whitelist: disabled, 0 records, accepted kinds: license.',
       'Queue: enabled, 0 waiting, 0/48 places.',
       'Priority levels: staff:100 vip:50.',
+      'Discord: off.',
     ])
   })
 
@@ -121,7 +125,7 @@ describe('status', () => {
   it('adds the storage line when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage, discord: discordStatus })
     expect(run('status')).toContain('Storage unavailable: fix it, then restart the resource.')
   })
 })
@@ -172,7 +176,7 @@ describe('whitelist', () => {
         return succeed({ identifier: normalized, record: null })
       },
     }
-    registerAccessCommand({ access: counting, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    registerAccessCommand({ access: counting, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage, discord: discordStatus })
     expect(run(`whitelist remove ${LICENSE_IDENTIFIER.toUpperCase()}`)).toEqual([`Removed: ${normalized}`])
     expect(removals).toEqual([LICENSE_IDENTIFIER.toUpperCase()])
   })
@@ -189,7 +193,7 @@ describe('whitelist', () => {
   it('says when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage, discord: discordStatus })
     expect(run('whitelist on')).toEqual(['Error: Storage unavailable.'])
     expect(run('whitelist list')).toEqual(['Error: Storage unavailable.'])
   })
@@ -221,7 +225,7 @@ describe('whitelist', () => {
     ports.identity.identifiers.set(PLAYER, [LICENSE_IDENTIFIER])
     const service = createAccessService(ports)
     service.checkConnection(PLAYER, '^1Evil\nname')
-    registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    registerAccessCommand({ access: service, queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage, discord: discordStatus })
     expect(run('whitelist refused')).toEqual([`${LICENSE_IDENTIFIER} ^ 1Evil name`])
   })
 })
@@ -282,7 +286,7 @@ describe('queue', () => {
   it('says when the storage is unavailable', () => {
     ports = fakePorts()
     ports.repository.loadFailure = new Error('unreadable')
-    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage })
+    registerAccessCommand({ access: createAccessService(ports), queue: queue.service, identity: ports.identity, translate: translateEnglish, storage: kvpStorage, discord: discordStatus })
     expect(run('queue on')).toEqual(['Error: Storage unavailable.'])
   })
 
@@ -386,5 +390,18 @@ describe('storage', () => {
 
   it('answers the usage for an unknown storage action', () => {
     expect(run('storage wipe')).toHaveLength(1)
+  })
+})
+
+describe('Discord status (task 12)', () => {
+  it('says on, with the number of mapped roles, while the Discord settings are valid and the queue is on', () => {
+    mappedRoles = 2
+    expect(run('status')).toContain('Discord: on (2 roles mapped).')
+  })
+
+  it('says off while the queue is off, even with valid Discord settings', () => {
+    mappedRoles = 2
+    queue.service.setEnabled(false)
+    expect(run('status')).toContain('Discord: off.')
   })
 })
