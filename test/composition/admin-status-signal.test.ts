@@ -205,3 +205,56 @@ describe('the admin status signal on the ESX events (D1)', () => {
     expect(world.ask(PLAYER, { kind: RequestKind.AdminStatus })).toMatchObject({ outcome: Outcome.Done, data: { admin: true } })
   })
 })
+
+describe('the admin status signal on a change of the right-giving convars', () => {
+  const WATCHED_CONVARS = [FrameworkConvar.AdminGroups, FrameworkConvar.GroupLevels, FrameworkConvar.Framework]
+  const UNRELATED_CONVAR = 'sv_hostname'
+
+  function broadcastsAfterStart(): number[] {
+    return signalTargets().slice(1)
+  }
+
+  it.each(WATCHED_CONVARS)('signals every player once, at the end of the window, when %s changes', async (convar) => {
+    await world.compose()
+    world.changeConvar(convar, 'none')
+    expect(broadcastsAfterStart()).toEqual([])
+    elapse(ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS])
+  })
+
+  it('signals once when several changes come within the second', async () => {
+    await world.compose()
+    world.changeConvar(FrameworkConvar.AdminGroups, 'none')
+    elapse(300)
+    world.changeConvar(FrameworkConvar.GroupLevels, 'vip:vip')
+    elapse(300)
+    world.changeConvar(FrameworkConvar.AdminGroups, 'admin')
+    elapse(5 * ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS])
+  })
+
+  it('signals again for a change that comes after the window', async () => {
+    await world.compose()
+    world.changeConvar(FrameworkConvar.AdminGroups, 'none')
+    elapse(ONE_SECOND_MS)
+    world.changeConvar(FrameworkConvar.AdminGroups, 'admin')
+    elapse(ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS, ALL_PLAYERS])
+  })
+
+  it('signals nothing for an unrelated convar', async () => {
+    await world.compose()
+    world.changeConvar(UNRELATED_CONVAR, 'x')
+    elapse(5 * ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([])
+  })
+
+  it('keeps the composition and writes one line when the runtime has no convar listener', async () => {
+    world.convarWatchUnavailable = true
+    await world.compose()
+    expect(world.printed).toEqual([english['log.convarWatchUnavailable'].replace('{error}', 'AddConvarChangeListener is unavailable')])
+    expect(signalTargets()).toEqual([ALL_PLAYERS])
+    const deferrals = await world.connect(1, [PLAYER_LICENSE])
+    expect(deferrals.dones().map((done) => done.args)).toEqual([[]])
+  })
+})

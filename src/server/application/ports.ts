@@ -81,6 +81,7 @@ export interface AccessLog {
   storagePendingAtStop(count: number): void
   storageKeysMaybeCut(prefix: string): void
   adminStatusSignalFailed(error: unknown): void
+  convarWatchUnavailable(error: unknown): void
   storagePendingOnEmptyTables(journal: PendingJournalView): void
   storagePendingUnreadable(unreadable: number, readable: number): void
 }
@@ -148,6 +149,10 @@ export interface WriteBacklog {
 }
 
 export const NO_PENDING_WRITES = 0
+
+export interface ConvarChangeWatch {
+  onChange(listener: (convar: string) => void): void
+}
 
 export interface Timer {
   after(milliseconds: number, task: () => void): () => void

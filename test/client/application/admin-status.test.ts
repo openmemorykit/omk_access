@@ -1,3 +1,4 @@
+import { NotificationTone } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
 import { AdminStatus, RadialState } from '../../../src/client/application/admin-status'
 import { RequestKind } from '../../../src/shared'
@@ -12,18 +13,21 @@ interface Fixture {
   readonly server: FakeServer
   readonly status: AdminStatus
   readonly calls: string[]
+  readonly said: { readonly tone: NotificationTone, readonly key: string }[]
 }
 
 function fixture(): Fixture {
   const calls: string[] = []
+  const said: Fixture['said'] = []
   const server = createFakeServer()
   const status = new AdminStatus({
     server,
     radial: { add: () => { calls.push(ENTRY_ADDED); return true }, remove: () => { calls.push(ENTRY_REMOVED) } },
     session: { closeEverything: () => { calls.push(SESSION_CLOSED) } },
+    notifier: { say: (tone, key) => void said.push({ tone, key }) },
     log: { warn: () => undefined },
   })
-  return { server, status, calls }
+  return { server, status, calls, said }
 }
 
 function answerAdmin(server: FakeServer, admin: boolean): void {
@@ -86,5 +90,35 @@ describe('admin status: a forbidden answer to another request (fin-access N1)', 
     answerAdmin(server, false)
     expect(await status.start()).toBe(RadialState.NotAdmin)
     expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED, ENTRY_REMOVED])
+  })
+})
+
+describe('admin status: telling the player the right is gone', () => {
+  it('says once, as a warning, that the access is gone when another request is forbidden', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    expect(said).toEqual([{ tone: NotificationTone.Warning, key: 'ui.notify.accessRevoked' }])
+  })
+
+  it('says nothing more when several requests are forbidden together', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    status.forbidden()
+    expect(said).toHaveLength(1)
+  })
+
+  it('says it again when the right came back and went away again', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    expect(said).toHaveLength(2)
   })
 })

@@ -1,5 +1,6 @@
 import { type FormPanel, type MenuPanel } from '@openmemorykit/ui/contract'
 import { describe, expect, it } from 'vitest'
+import english from '../../../locales/en.json'
 import { AccessRadial, RequestKind, WhitelistItem, WhitelistPanel } from '../../../src/shared'
 import { answerList, createHarness, lastPanel, notificationTitles, settle } from '../../support/access-harness'
 import { refusalNumber } from '../../support/client-fixtures'
@@ -55,6 +56,6 @@ describe('the refused attempts', () => {
     await settle()
     expect(ui.callsNamed('closePanel').map((call) => call.args[0])).toEqual([WhitelistPanel.List])
     expect(ui.callsNamed('removeRadialEntry').map((call) => call.args[0])).toEqual([AccessRadial.Main])
-    expect(notificationTitles(ui)).toEqual([])
+    expect(notificationTitles(ui)).toEqual([english['ui.notify.accessRevoked']])
   })
 })

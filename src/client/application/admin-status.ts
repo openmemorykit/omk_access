@@ -1,6 +1,8 @@
+import { NotificationTone } from '@openmemorykit/ui/contract'
 import { RequestKind } from '../../shared'
 import type { AccessRadialEntry } from './access-radial'
 import type { AccessSession } from './access-session'
+import type { Notifier } from './notifier'
 import { AnswerOutcome, type ClientLog, type AccessServer } from './ports'
 
 export const RadialState = { Added: 'added', Refused: 'refused', NotAdmin: 'notAdmin', Unanswered: 'unanswered' } as const
@@ -14,6 +16,7 @@ export interface AdminStatusParts {
   readonly server: AccessServer
   readonly radial: Pick<AccessRadialEntry, 'add' | 'remove'>
   readonly session: Pick<AccessSession, 'closeEverything'>
+  readonly notifier: Pick<Notifier, 'say'>
   readonly log: ClientLog
 }
 
@@ -35,6 +38,7 @@ export class AdminStatus {
   }
 
   forbidden(): void {
+    if (this.lastState !== RadialState.NotAdmin) this.parts.notifier.say(NotificationTone.Warning, 'ui.notify.accessRevoked')
     this.parts.session.closeEverything()
     this.parts.radial.remove()
     this.remembered(RadialState.NotAdmin)
