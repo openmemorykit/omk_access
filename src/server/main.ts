@@ -1,5 +1,6 @@
 import { createFivemConvarSource, createFivemKvpStore, createFivemServerTransport } from '@openmemorykit/core/server'
 import { composeServer } from './infrastructure/compose-server'
+import { createFivemConvarChanges } from './infrastructure/convar-changes'
 import { createServerClock } from './infrastructure/clock'
 import { createOxmysqlClient } from './infrastructure/oxmysql-client'
 import { createIntervalTicker } from './infrastructure/ticker'
@@ -21,6 +22,7 @@ composeServer({
       timer,
       clock: createServerClock(),
       http: createHttpsGet(timer),
+      convarChanges: createFivemConvarChanges(),
     }
   },
 })

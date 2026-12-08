@@ -2,6 +2,7 @@ import { ALL_PLAYERS } from '@openmemorykit/core/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
+import { MISSING_LISTENER } from '../../src/server/infrastructure/convar-changes'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
 import { AccessEvent, Outcome, RequestKind } from '../../src/shared'
 import { createGroupDatabase, installEsxExports, type FakeEsx } from '../support/fake-esx'
@@ -17,6 +18,11 @@ const ESX_PLAYER_LOADED = 'esx:playerLoaded'
 const ESX_SET_GROUP = 'esx:setGroup'
 const ONE_SECOND_MS = 1000
 const FRAMEWORK_MODES = ['none', 'esx'] as const
+const WITHIN_A_SECOND_MS = 300
+const NO_GROUP_ADMINISTERS = 'none'
+const LEVEL_PAIR = 'vip:vip'
+const ADMIN_GROUP = 'admin'
+const UNRELATED_VALUE = 'x'
 
 let world: ServerWorld
 let esx: FakeEsx
@@ -157,9 +163,9 @@ describe('the admin status signal on the ESX events (D1)', () => {
   it('sends a group change held in the window once, at the end of the window, never a third time (D1 M1)', async () => {
     await composeWithSeatedPlayers('esx')
     world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
-    elapse(300)
+    elapse(WITHIN_A_SECOND_MS)
     world.events.emit(ESX_SET_GROUP, PLAYER, 'user', 'admin')
-    elapse(300)
+    elapse(WITHIN_A_SECOND_MS)
     world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
     expect(signalTargetsAfterStart()).toEqual([PLAYER])
     elapse(ONE_SECOND_MS - 600)
@@ -180,7 +186,7 @@ describe('the admin status signal on the ESX events (D1)', () => {
   it('cancels the deferred send of a player who leaves during the window', async () => {
     await composeWithSeatedPlayers('esx')
     world.events.emit(ESX_SET_GROUP, PLAYER, 'admin', 'user')
-    elapse(300)
+    elapse(WITHIN_A_SECOND_MS)
     world.events.emit(ESX_SET_GROUP, PLAYER, 'user', 'admin')
     world.leave(PLAYER)
     elapse(5 * ONE_SECOND_MS)
@@ -203,5 +209,71 @@ describe('the admin status signal on the ESX events (D1)', () => {
     world.events.emit(ESX_PLAYER_LOADED, PLAYER, {}, false)
     expect(signalTargetsAfterStart()).toEqual([PLAYER])
     expect(world.ask(PLAYER, { kind: RequestKind.AdminStatus })).toMatchObject({ outcome: Outcome.Done, data: { admin: true } })
+  })
+})
+
+describe('the admin status signal on a change of the right-giving convars', () => {
+  const WATCHED_CONVARS = [FrameworkConvar.AdminGroups]
+  const CONVARS_GIVING_NO_RIGHT = [FrameworkConvar.GroupLevels, FrameworkConvar.Framework]
+  const UNRELATED_CONVAR = 'sv_hostname'
+
+  function broadcastsAfterStart(): number[] {
+    return signalTargets().slice(1)
+  }
+
+  it.each(WATCHED_CONVARS)('signals every player once, at the end of the window, when %s changes', async (convar) => {
+    await world.compose()
+    world.changeConvar(convar, NO_GROUP_ADMINISTERS)
+    expect(broadcastsAfterStart()).toEqual([])
+    elapse(ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS])
+  })
+
+  it.each(CONVARS_GIVING_NO_RIGHT)('signals nothing when %s changes', async (convar) => {
+    await world.compose()
+    world.changeConvar(convar, NO_GROUP_ADMINISTERS)
+    elapse(5 * ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([])
+  })
+
+  it('hands the native the watched convar names', async () => {
+    await world.compose()
+    expect(world.watchedConvars).toEqual([FrameworkConvar.AdminGroups])
+  })
+
+  it('signals once when several changes come within the second', async () => {
+    await world.compose()
+    world.changeConvar(FrameworkConvar.AdminGroups, NO_GROUP_ADMINISTERS)
+    elapse(WITHIN_A_SECOND_MS)
+    world.changeConvar(FrameworkConvar.GroupLevels, LEVEL_PAIR)
+    elapse(WITHIN_A_SECOND_MS)
+    world.changeConvar(FrameworkConvar.AdminGroups, ADMIN_GROUP)
+    elapse(5 * ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS])
+  })
+
+  it('signals again for a change that comes after the window', async () => {
+    await world.compose()
+    world.changeConvar(FrameworkConvar.AdminGroups, NO_GROUP_ADMINISTERS)
+    elapse(ONE_SECOND_MS)
+    world.changeConvar(FrameworkConvar.AdminGroups, ADMIN_GROUP)
+    elapse(ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([ALL_PLAYERS, ALL_PLAYERS])
+  })
+
+  it('signals nothing for an unrelated convar', async () => {
+    await world.compose()
+    world.changeConvar(UNRELATED_CONVAR, UNRELATED_VALUE)
+    elapse(5 * ONE_SECOND_MS)
+    expect(broadcastsAfterStart()).toEqual([])
+  })
+
+  it('keeps the composition and writes one line when the runtime has no convar listener', async () => {
+    world.convarWatchUnavailable = true
+    await world.compose()
+    expect(world.printed).toEqual([english['log.convarWatchUnavailable'].replace('{error}', MISSING_LISTENER)])
+    expect(signalTargets()).toEqual([ALL_PLAYERS])
+    const deferrals = await world.connect(1, [PLAYER_LICENSE])
+    expect(deferrals.dones().map((done) => done.args)).toEqual([[]])
   })
 })

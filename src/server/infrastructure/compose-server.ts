@@ -2,7 +2,7 @@ import { printable, type ConvarSource, type KvpStore, type ServerEventTransport 
 import { createAccessService, type AccessService } from '../application/access-service'
 import { startAdminStatusSignals } from './admin-status-signal'
 import type { Clock } from '../application/ports'
-import type { AccessLog, HttpGet, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
+import type { AccessLog, ConvarChangeWatch, HttpGet, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
 import { createConfig, readLocale } from './config'
@@ -37,6 +37,7 @@ export interface ServerAdapters {
   readonly timer: Timer
   readonly clock: Clock
   readonly http: HttpGet
+  readonly convarChanges: ConvarChangeWatch
 }
 
 export interface ServerCompositionParts {
@@ -123,9 +124,9 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
   return { services, identity }
 }
 
-function startSignalsWithoutUndoingComposition({ transport, clock, timer }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
+function startSignalsWithoutUndoingComposition({ transport, clock, timer, convarChanges }: ServerAdapters, base: CompositionBase, identity: PlayerIdentity): void {
   try {
-    startAdminStatusSignals({ transport, identity, clock, timer })
+    startAdminStatusSignals({ transport, identity, clock, timer, convarChanges, onConvarWatchUnavailable: (error) => { base.log.convarWatchUnavailable(error) } })
   } catch (error) {
     base.log.adminStatusSignalFailed(error)
   }

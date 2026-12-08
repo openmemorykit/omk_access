@@ -148,6 +148,7 @@ export const LogLineKind = {
   StoragePendingAtStop: 'storagePendingAtStop',
   StorageKeysMaybeCut: 'storageKeysMaybeCut',
   AdminStatusSignalFailed: 'adminStatusSignalFailed',
+  ConvarWatchUnavailable: 'convarWatchUnavailable',
   StoragePendingOnEmptyTables: 'storagePendingOnEmptyTables',
   StoragePendingUnreadable: 'storagePendingUnreadable',
 } as const
@@ -163,6 +164,7 @@ export type LogLine =
   | { kind: typeof LogLineKind.StorageSlow, timeoutMs: number }
   | { kind: typeof LogLineKind.StorageKeysMaybeCut, prefix: string }
   | { kind: typeof LogLineKind.AdminStatusSignalFailed, error: unknown }
+  | { kind: typeof LogLineKind.ConvarWatchUnavailable, error: unknown }
   | { kind: typeof LogLineKind.StorageRetry, error: unknown, delayMs: number }
   | { kind: typeof LogLineKind.StoragePendingAtStop, count: number }
   | { kind: typeof LogLineKind.StoragePendingOnEmptyTables, journal: PendingJournalView }
@@ -205,6 +207,9 @@ export class FakeLog implements AccessLog {
   }
   adminStatusSignalFailed(error: unknown): void {
     this.lines.push({ kind: LogLineKind.AdminStatusSignalFailed, error })
+  }
+  convarWatchUnavailable(error: unknown): void {
+    this.lines.push({ kind: LogLineKind.ConvarWatchUnavailable, error })
   }
   storagePendingOnEmptyTables(journal: PendingJournalView): void {
     this.lines.push({ kind: LogLineKind.StoragePendingOnEmptyTables, journal })

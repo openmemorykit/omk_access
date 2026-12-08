@@ -1,7 +1,8 @@
 import { ALL_PLAYERS, createServerEvents, isPlayerSource, type RejectionHandler, type ServerEventTransport } from '@openmemorykit/core/shared'
 import { ACCESS_EVENT_SCHEMAS, AccessEvent } from '../../shared'
-import type { Clock, PlayerIdentity, Timer } from '../application/ports'
+import type { Clock, ConvarChangeWatch, PlayerIdentity, Timer } from '../application/ports'
 import { FivemEvent } from './fivem-events'
+import { FrameworkConvar } from './framework-config'
 
 export const FrameworkPlayerEvent = { CharacterLoaded: 'esx:playerLoaded', GroupChanged: 'esx:setGroup' } as const
 
@@ -10,9 +11,12 @@ export interface AdminStatusSignalParts {
   readonly identity: Pick<PlayerIdentity, 'identifiersOf'>
   readonly clock: Clock
   readonly timer: Timer
+  readonly convarChanges: ConvarChangeWatch
+  readonly onConvarWatchUnavailable: (error: unknown) => void
 }
 
 export const SIGNAL_INTERVAL_MS = 1000
+const RIGHT_CONVARS: readonly string[] = [FrameworkConvar.AdminGroups]
 const NO_PAYLOAD = null
 const SENT_ONLY_SO_NEVER_REJECTED: RejectionHandler = () => undefined
 
@@ -51,7 +55,24 @@ function isConnectedPlayer(identity: AdminStatusSignalParts['identity'], playerI
   return isPlayerSource(playerId) && identity.identifiersOf(playerId).length > 0
 }
 
-export function startAdminStatusSignals({ transport, identity, clock, timer }: AdminStatusSignalParts): void {
+function watchRightConvars({ convarChanges, timer, onConvarWatchUnavailable }: Pick<AdminStatusSignalParts, 'convarChanges' | 'timer' | 'onConvarWatchUnavailable'>, signalEveryone: () => void): void {
+  let signalPending = false
+  const signalOnceTheBatchEnds = (): void => {
+    if (signalPending) return
+    signalPending = true
+    timer.after(SIGNAL_INTERVAL_MS, () => {
+      signalPending = false
+      signalEveryone()
+    })
+  }
+  try {
+    convarChanges.onChange(RIGHT_CONVARS, signalOnceTheBatchEnds)
+  } catch (error) {
+    onConvarWatchUnavailable(error)
+  }
+}
+
+export function startAdminStatusSignals({ transport, identity, clock, timer, convarChanges, onConvarWatchUnavailable }: AdminStatusSignalParts): void {
   const events = createServerEvents(ACCESS_EVENT_SCHEMAS, transport, SENT_ONLY_SO_NEVER_REJECTED)
   const scheduler = createSignalScheduler({ clock, timer }, (playerId) => { events.emitToClient(playerId, AccessEvent.AdminStatusStale, NO_PAYLOAD) })
   const signalPlayer = (playerId: unknown): void => {
@@ -59,5 +80,7 @@ export function startAdminStatusSignals({ transport, identity, clock, timer }: A
   }
   Object.values(FrameworkPlayerEvent).forEach((event) => on(event, signalPlayer))
   on(FivemEvent.PlayerDropped, () => { scheduler.forget(Number(source)) })
-  events.emitToClient(ALL_PLAYERS, AccessEvent.AdminStatusStale, NO_PAYLOAD)
+  const signalEveryone = (): void => { events.emitToClient(ALL_PLAYERS, AccessEvent.AdminStatusStale, NO_PAYLOAD) }
+  signalEveryone()
+  watchRightConvars({ convarChanges, timer, onConvarWatchUnavailable }, signalEveryone)
 }

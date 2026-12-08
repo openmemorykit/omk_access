@@ -42,7 +42,7 @@ export function createAccessClient({ ui, server, translate, log }: AccessClientP
     ui, translate, log,
     destinations: { whitelist: () => whitelist.open(), priorities: () => priorities.open(), queue: () => queue.open() },
   })
-  const adminStatus = new AdminStatus({ server, radial, session, log })
+  const adminStatus = new AdminStatus({ server, radial, session, notifier, log })
   gateway.onForbidden(() => adminStatus.forbidden())
   return { start: (newerRequestFollows) => adminStatus.start(newerRequestFollows) }
 }

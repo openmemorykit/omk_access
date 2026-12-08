@@ -2,6 +2,7 @@ import { createFivemKvpStore } from '@openmemorykit/core/server'
 import type { ServerEventTransport } from '@openmemorykit/core/shared'
 import { createEventBus, createKvpFake, createManualClock, createSerializationFake, EmptyTableShape, installNatives, type EventBus, type KvpFake, type ManualClock, type NativeRecorder } from '@openmemorykit/core/testing'
 import { vi } from 'vitest'
+import { MISSING_LISTENER } from '../../src/server/infrastructure/convar-changes'
 import { composeServer } from '../../src/server/infrastructure/compose-server'
 import { AccessAce } from '../../src/server/infrastructure/access-control'
 import { AccessEvent, type AccessResponse } from '../../src/shared'
@@ -66,10 +67,13 @@ export interface ServerWorld {
   failCommandRegistration: boolean
   failListening: boolean
   failAdapters: boolean
+  convarWatchUnavailable: boolean
+  watchedConvars: readonly string[]
   onSentToClient: (record: SentToClient) => void
   adapterFailure: unknown
   readonly gateRegisteredWhenAdaptersBuilt: () => boolean | null
   compose(): Promise<void>
+  changeConvar(name: string, value: string): void
   connect(source: number, identifiers: readonly string[], name?: string, deferrals?: FakeFivemDeferrals): Promise<FakeFivemDeferrals>
   join(temporarySource: number, source: number): void
   leave(source: number): void
@@ -109,11 +113,14 @@ export function createServerWorld(): ServerWorld {
   const responses = new Map<number, AccessResponse[]>()
   const sentToClients: SentToClient[] = []
   let command: CommandHandler | null = null
-  const world: { failCommandRegistration: boolean, failListening: boolean, failAdapters: boolean, onSentToClient: (record: SentToClient) => void, adapterFailure: unknown } = {
+  const convarListeners: ((name: string) => void)[] = []
+  const world: { failCommandRegistration: boolean, failListening: boolean, failAdapters: boolean, convarWatchUnavailable: boolean, watchedConvars: readonly string[], onSentToClient: (record: SentToClient) => void, adapterFailure: unknown } = {
     failCommandRegistration: false,
     failListening: false,
     onSentToClient: () => undefined,
     failAdapters: false,
+    convarWatchUnavailable: false,
+    watchedConvars: [],
     adapterFailure: new Error('adapters unavailable'),
   }
   let gateRegisteredWhenAdaptersBuilt: boolean | null = null
@@ -147,10 +154,22 @@ export function createServerWorld(): ServerWorld {
             timer,
             clock,
             http,
+            convarChanges: {
+              onChange: (convars: readonly string[], listener: (name: string) => void) => {
+                if (world.convarWatchUnavailable) throw new Error(MISSING_LISTENER)
+                world.watchedConvars = convars
+                const watched = convars.map((convar) => convar.toLowerCase())
+                convarListeners.push((name) => { if (watched.includes(name.toLowerCase())) listener(name) })
+              },
+            },
           }
         },
       })
       await nextTurn()
+    },
+    changeConvar(name: string, value: string): void {
+      convars.set(name, value)
+      convarListeners.forEach((listener) => { listener(name) })
     },
     async connect(source: number, identifiers: readonly string[], name = `Player ${source}`, deferrals = new FakeFivemDeferrals()): Promise<FakeFivemDeferrals> {
       players.set(source, { name, identifiers, connecting: true })

@@ -90,6 +90,9 @@ export function createAccessLog(print: Print, translate: Translate, clock: Clock
     adminStatusSignalFailed(error) {
       if (allowsSignalLine(ADMIN_STATUS_SIGNAL_OPERATION)) write('log.adminStatusSignalFailed', { error: describeFailure(error) })
     },
+    convarWatchUnavailable(error) {
+      write('log.convarWatchUnavailable', { error: describeFailure(error) })
+    },
     ...createStorageLines(print, translate, clock),
     ...createPendingJournalLines(print, translate),
   }

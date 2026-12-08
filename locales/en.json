@@ -1,6 +1,7 @@
 {
   "framework.unknown": "The convar omk_access_framework has an unknown value: {value}. No framework bridge is used (none).",
   "log.adminStatusSignalFailed": "The admin status signal could not be sent: {error}. Players already connected are not asked to refresh their Access entry; later group changes still are.",
+  "log.convarWatchUnavailable": "The convar change listener is unavailable: {error}. Changing omk_access_admin_groups, omk_access_group_levels or omk_access_framework is not signalled to players already connected; their Access entry follows at their next request.",
   "framework.lookupFailed": "Could not read the framework group of a connecting player: {error}. The player gets no group level.",
   "framework.invalidGroup": "The convar {convar} holds an invalid group, ignored: {entry}",
   "framework.unknownLevel": "The pair {pair} of omk_access_group_levels names a level missing from omk_access_priorities, ignored.",
@@ -98,6 +99,7 @@
   "ui.notify.unreachable": "Server unreachable",
   "ui.notify.throttled": "Too many requests, wait a moment.",
   "ui.notify.failed": "The action failed",
+  "ui.notify.accessRevoked": "You no longer have access to administration.",
   "console.forbidden": "Missing permission omk_access.admin.",
   "console.usage": "Usage: omk_access status | whitelist status|on|off|add <identifier> [label]|remove <identifier>|list [page]|refused | queue status|on|off|list [page] | priority <identifier> <level|none> [label] | priority list [page] | storage copy",
   "console.status.whitelist": "Whitelist: {state}, {total} records, accepted kinds: {kinds}.",
