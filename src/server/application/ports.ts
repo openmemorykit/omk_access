@@ -151,7 +151,7 @@ export interface WriteBacklog {
 export const NO_PENDING_WRITES = 0
 
 export interface ConvarChangeWatch {
-  onChange(listener: (convar: string) => void): void
+  onChange(convars: readonly string[], listener: (convar: string) => void): void
 }
 
 export interface Timer {

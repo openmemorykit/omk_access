@@ -1,13 +1,16 @@
 import type { ConvarChangeWatch } from '../application/ports'
 
-const ANY_CONVAR = '*'
-const MISSING_LISTENER = 'AddConvarChangeListener is unavailable'
+export const MISSING_LISTENER = 'AddConvarChangeListener is unavailable'
+const NATIVE_NAME_SEPARATOR = ' '
 
 export function createFivemConvarChanges(): ConvarChangeWatch {
   return {
-    onChange(listener) {
+    onChange(convars, listener) {
       if (typeof AddConvarChangeListener !== 'function') throw new Error(MISSING_LISTENER)
-      AddConvarChangeListener(ANY_CONVAR, (convar: string) => { listener(convar) })
+      const watched = new Set(convars.map((convar) => convar.toLowerCase()))
+      AddConvarChangeListener(convars.join(NATIVE_NAME_SEPARATOR), (convar: string) => {
+        if (watched.has(convar.toLowerCase())) listener(convar)
+      })
     },
   }
 }

@@ -10,6 +10,7 @@ export type RadialState = (typeof RadialState)[keyof typeof RadialState]
 
 export type NewerRequestFollows = () => boolean
 
+const ACCESS_REVOKED_KEY = 'ui.notify.accessRevoked'
 const NO_NEWER_REQUEST: NewerRequestFollows = () => false
 
 export interface AdminStatusParts {
@@ -38,14 +39,17 @@ export class AdminStatus {
   }
 
   forbidden(): void {
-    if (this.lastState !== RadialState.NotAdmin) this.parts.notifier.say(NotificationTone.Warning, 'ui.notify.accessRevoked')
+    if (this.lastState !== RadialState.NotAdmin) this.parts.notifier.say(NotificationTone.Warning, ACCESS_REVOKED_KEY)
     this.parts.session.closeEverything()
     this.parts.radial.remove()
     this.remembered(RadialState.NotAdmin)
   }
 
   private notAdmin(): RadialState {
-    if (this.lastState === RadialState.Added) this.parts.session.closeEverything()
+    if (this.lastState === RadialState.Added) {
+      this.parts.notifier.say(NotificationTone.Warning, ACCESS_REVOKED_KEY)
+      this.parts.session.closeEverything()
+    }
     this.parts.radial.remove()
     return this.remembered(RadialState.NotAdmin)
   }

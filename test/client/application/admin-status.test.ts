@@ -8,6 +8,7 @@ import { LEVELS } from '../../support/shared-fixtures'
 const SESSION_CLOSED = 'closeEverything'
 const ENTRY_ADDED = 'add'
 const ENTRY_REMOVED = 'remove'
+const ACCESS_REVOKED = 'ui.notify.accessRevoked'
 
 interface Fixture {
   readonly server: FakeServer
@@ -67,6 +68,23 @@ describe('admin status: a player who stops being an administrator', () => {
     server.answer(RequestKind.AdminStatus, FORBIDDEN)
     expect(await status.start()).toBe(RadialState.NotAdmin)
     expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED])
+  })
+
+  it('warns once that access is revoked when the entry was shown and the status answers not an administrator', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    answerAdmin(server, false)
+    await status.start()
+    status.forbidden()
+    expect(said).toEqual([{ tone: NotificationTone.Warning, key: ACCESS_REVOKED }])
+  })
+
+  it('warns nobody when the first answer is not an administrator', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, false)
+    await status.start()
+    expect(said).toEqual([])
   })
 
   it('closes the screens only once when the answer is not an administrator twice in a row', async () => {

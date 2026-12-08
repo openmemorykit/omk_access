@@ -16,7 +16,7 @@ export interface AdminStatusSignalParts {
 }
 
 export const SIGNAL_INTERVAL_MS = 1000
-const RIGHT_CONVARS: ReadonlySet<string> = new Set([FrameworkConvar.AdminGroups, FrameworkConvar.GroupLevels, FrameworkConvar.Framework])
+const RIGHT_CONVARS: readonly string[] = [FrameworkConvar.AdminGroups]
 const NO_PAYLOAD = null
 const SENT_ONLY_SO_NEVER_REJECTED: RejectionHandler = () => undefined
 
@@ -56,16 +56,17 @@ function isConnectedPlayer(identity: AdminStatusSignalParts['identity'], playerI
 }
 
 function watchRightConvars({ convarChanges, timer, onConvarWatchUnavailable }: Pick<AdminStatusSignalParts, 'convarChanges' | 'timer' | 'onConvarWatchUnavailable'>, signalEveryone: () => void): void {
-  let cancelPending: (() => void) | null = null
-  const signalOnceTheBatchEnds = (convar: string): void => {
-    if (!RIGHT_CONVARS.has(convar) || cancelPending !== null) return
-    cancelPending = timer.after(SIGNAL_INTERVAL_MS, () => {
-      cancelPending = null
+  let signalPending = false
+  const signalOnceTheBatchEnds = (): void => {
+    if (signalPending) return
+    signalPending = true
+    timer.after(SIGNAL_INTERVAL_MS, () => {
+      signalPending = false
       signalEveryone()
     })
   }
   try {
-    convarChanges.onChange(signalOnceTheBatchEnds)
+    convarChanges.onChange(RIGHT_CONVARS, signalOnceTheBatchEnds)
   } catch (error) {
     onConvarWatchUnavailable(error)
   }
