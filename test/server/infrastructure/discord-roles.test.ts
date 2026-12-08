@@ -257,17 +257,34 @@ describe('Discord roles, cache', () => {
     expect(http.sent).toHaveLength(2)
   })
 
-  it('reads the duration when the answer is stored, so a change applies without a restart', async () => {
-    cacheMs = 0
-    await roles.rolesOf(USER)
+  it('reads the duration at every call, so a change applies at once to answers already kept', async () => {
     cacheMs = 10 * MINUTE
     await roles.rolesOf(USER)
+    clock.advance(MINUTE)
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(1)
+    cacheMs = 30 * SECOND
     await roles.rolesOf(USER)
     expect(http.sent).toHaveLength(2)
     cacheMs = 0
-    clock.advance(MINUTE)
     await roles.rolesOf(USER)
-    expect(http.sent).toHaveLength(2)
+    expect(http.sent).toHaveLength(3)
+  })
+
+  it('serves an answer kept longer once the duration is raised again', async () => {
+    await roles.rolesOf(USER)
+    clock.advance(CACHE_MS + 1)
+    cacheMs = 10 * MINUTE
+    await roles.rolesOf(USER)
+    expect(http.sent).toHaveLength(1)
+  })
+
+  it('still pauses after a 429 when the duration is 0', async () => {
+    cacheMs = 0
+    http.next = reply(429, { retry_after: 3 })
+    await roles.rolesOf(USER)
+    expect(await roles.rolesOf(USER)).toBeNull()
+    expect(http.sent).toHaveLength(1)
   })
 
   it('keeps the guilds apart', async () => {

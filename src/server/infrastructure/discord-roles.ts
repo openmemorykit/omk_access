@@ -24,7 +24,7 @@ export interface DiscordRolesParts {
 
 interface CachedRoles {
   readonly roles: readonly string[]
-  readonly expiresAt: number
+  readonly storedAt: number
 }
 
 interface RolesCache {
@@ -37,17 +37,15 @@ function createRolesCache(clock: Clock, cacheMs: () => number): RolesCache {
   return {
     get(key) {
       const entry = entries.get(key)
-      if (entry === undefined || clock.now() < entry.expiresAt) return entry?.roles
+      if (entry === undefined || clock.now() < entry.storedAt + cacheMs()) return entry?.roles
       entries.delete(key)
       return undefined
     },
     set(key, roles) {
       entries.delete(key)
-      const duration = cacheMs()
-      if (duration <= 0) return
       const oldest = entries.keys().next()
       if (entries.size >= QUEUE_MAX && oldest.done !== true) entries.delete(oldest.value)
-      entries.set(key, { roles, expiresAt: clock.now() + duration })
+      entries.set(key, { roles, storedAt: clock.now() })
     },
   }
 }

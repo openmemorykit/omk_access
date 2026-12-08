@@ -54,7 +54,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_discord_guild` | ID of the Discord server whose roles give queue levels, 17 to 20 digits. | none |
 | `omk_access_discord_token` | Token of the Discord bot that reads the roles, without the `Bot ` prefix. A secret, never shown in a line: see Discord roles for where to write it. | none |
 | `omk_access_discord_role_levels` | `role:level` pairs separated by spaces, where the role is a Discord role ID. The level must be a name of `omk_access_priorities`; another pair is ignored with a line. A role gives a queue level only, never a right. Roles are read only when the three Discord convars are valid. | none |
-| `omk_access_discord_cache_seconds` | Seconds during which an answer of Discord (roles, or "not a member") is kept, 0 to 300. 0 keeps nothing: every connection reads Discord again. A role added or removed is seen after this time. Read at every use. | 30 |
+| `omk_access_discord_cache_seconds` | Seconds during which an answer of Discord (roles, or "not a member") is kept, 0 to 300. 0 keeps nothing: every connection reads Discord again. The time runs from the moment Discord was read, not from the moment the role was added or removed. Read at every use. | 30 |
 
 The texts are in `locales/en.json` and `locales/fr.json` of the repository and are built into the scripts. To change them, edit these files and build again.
 
@@ -391,7 +391,7 @@ set omk_access_reconnect_grace 180
 | `omk_access_discord_guild` | Identifiant du serveur Discord dont les rôles donnent des niveaux de file, 17 à 20 chiffres. | aucun |
 | `omk_access_discord_token` | Jeton du robot Discord qui lit les rôles, sans le préfixe `Bot `. Un secret, qu'aucune ligne n'affiche : vois Rôles Discord pour savoir où l'écrire. | aucun |
 | `omk_access_discord_role_levels` | Paires `rôle:niveau` séparées par des espaces, où le rôle est un identifiant de rôle Discord. Le niveau doit être un nom de `omk_access_priorities` ; une autre paire est ignorée avec une ligne. Un rôle donne seulement un niveau de file, jamais un droit. Les rôles ne sont lus que si les trois convars Discord sont valides. | aucune |
-| `omk_access_discord_cache_seconds` | Secondes pendant lesquelles une réponse de Discord (rôles, ou « pas membre ») est gardée, de 0 à 300. 0 ne garde rien : chaque connexion relit Discord. Un rôle ajouté ou retiré est vu après ce délai. Lue à chaque usage. | 30 |
+| `omk_access_discord_cache_seconds` | Secondes pendant lesquelles une réponse de Discord (rôles, ou « pas membre ») est gardée, de 0 à 300. 0 ne garde rien : chaque connexion relit Discord. Le délai court depuis la lecture de Discord, pas depuis l'ajout ou le retrait du rôle. Lue à chaque usage. | 30 |
 
 Les textes sont dans `locales/en.json` et `locales/fr.json` du dépôt et compilés dans les scripts. Pour les changer, modifie ces fichiers et recompile.
 
