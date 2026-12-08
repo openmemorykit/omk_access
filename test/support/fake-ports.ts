@@ -129,9 +129,9 @@ export class FakeQueueSwitch implements QueueSwitch {
 }
 
 export class FakeGroupLevels implements ConnectingGroupLevels {
-  readonly levels = new Map<number, string>()
-  keepLevelWhileQueued(source: number): string | null {
-    return this.levels.get(source) ?? null
+  readonly levels = new Map<number, readonly string[]>()
+  keepLevelsWhileQueued(source: number): readonly string[] {
+    return this.levels.get(source) ?? []
   }
 }
 

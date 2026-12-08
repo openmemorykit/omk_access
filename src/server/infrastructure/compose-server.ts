@@ -2,7 +2,7 @@ import { printable, type ConvarSource, type KvpStore, type ServerEventTransport 
 import { createAccessService, type AccessService } from '../application/access-service'
 import { startAdminStatusSignals } from './admin-status-signal'
 import type { Clock } from '../application/ports'
-import type { AccessLog, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
+import type { AccessLog, HttpGet, PlayerIdentity, SqlClient, Timer, Translate } from '../application/ports'
 import { createQueueService } from '../application/queue/create-queue-service'
 import type { QueueService, Ticker } from '../application/queue/ports'
 import { createConfig, readLocale } from './config'
@@ -25,6 +25,7 @@ import { createStorageFreeze, freezableRepository } from './storage-freeze'
 import { createPendingCommand } from './pending-command'
 import type { StorageKind } from './storage-kind'
 import { composeFramework, type FrameworkParts } from './compose-framework'
+import { composeLevels, type LevelParts } from './compose-levels'
 import { watchKvpKeys } from './kvp-key-watch'
 
 export interface ServerAdapters {
@@ -35,6 +36,7 @@ export interface ServerAdapters {
   readonly ticker: Ticker
   readonly timer: Timer
   readonly clock: Clock
+  readonly http: HttpGet
 }
 
 export interface ServerCompositionParts {
@@ -83,7 +85,7 @@ interface BuiltServices {
   readonly identity: PlayerIdentity
 }
 
-function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print, framework: FrameworkParts): BuiltServices {
+function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: CompositionBase, storage: StorageParts, print: Print, framework: FrameworkParts & LevelParts): BuiltServices {
   const { transport, ticker, clock } = adapters
   const { translate, config } = base
   const refusalText = createRefusalText(translate, () => config.contactLine())
@@ -115,7 +117,7 @@ function buildServicesAndRegisterAdministration(adapters: ServerAdapters, base: 
     writeBacklog: storage.repository,
     groupLevels: framework.groups,
   })
-  registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command })
+  registerAccessCommand({ access: composedAccess, queue, identity, translate, storage: storage.command, discord: framework.discord })
   createRequestChannel({ access: composedAccess, queue, control, identity, transport, clock, translate, print })
   const services = { access: composedAccess, queue, refusalText, translate, groups: framework.lookup(identity, () => queue.status().enabled) }
   return { services, identity }
@@ -137,7 +139,9 @@ export function composeServer({ print, createAdapters }: ServerCompositionParts)
     const createdAdapters = createAdapters()
     const base = prepareComposition(createdAdapters, print)
     const watchedAdapters = { ...createdAdapters, store: watchKvpKeys(createdAdapters.store, (prefix) => { base.log.storageKeysMaybeCut(prefix) }) }
-    const frameworkReadBeforeTheStorageWait = composeFramework(watchedAdapters, { print, translate: base.translate, levels: () => base.config.priorityLevels() })
+    const lines = { print, translate: base.translate, levels: () => base.config.priorityLevels() }
+    const framework = composeFramework(watchedAdapters, lines)
+    const frameworkReadBeforeTheStorageWait = { ...framework, ...composeLevels(watchedAdapters, lines, framework.groupLevelOf) }
     void openRepository(base.storageKind, watchedAdapters, base.log)
       .then((opened) => {
         const built = buildServicesAndRegisterAdministration(watchedAdapters, base, storagePartsOf(watchedAdapters, base, opened), print, frameworkReadBeforeTheStorageWait)

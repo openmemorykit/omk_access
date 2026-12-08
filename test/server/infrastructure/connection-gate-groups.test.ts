@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ConnectingGroups } from '../../../src/server/application/connecting-groups'
+import { ConnectingGroups, LevelOrigin } from '../../../src/server/application/connecting-groups'
 import type { ConnectingGroupLookup } from '../../../src/server/application/connecting-group-lookup'
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { QueueJoinKind } from '../../../src/server/domain/queue/join'
@@ -113,11 +113,10 @@ describe('connection gate: waiting for the framework group', () => {
 
   it('places a source without the level kept from an earlier connection once the group levels are no longer wanted', async () => {
     const remembered = new ConnectingGroups(new ManualClock())
-    remembered.remember(CONNECTING_SOURCE, 'vip')
+    remembered.remember(CONNECTING_SOURCE, LevelOrigin.Group, 'vip')
     groups.onForget = (source) => { remembered.forget(source) }
     access.queueProfile = (source) => {
-      const level = remembered.keepLevelWhileQueued(source)
-      return { identifier: null, priorities: level === null ? [] : [level] }
+      return { identifier: null, priorities: remembered.keepLevelsWhileQueued(source) }
     }
     groups.isWanted = false
     await connectAndWait()

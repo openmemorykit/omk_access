@@ -11,6 +11,7 @@ import { NO_LEVEL_NAME } from '../domain/priority-levels'
 import { createLineWriter, type Values } from './line-writer'
 import { formatDuration } from './translate'
 import { runStorageCopy, runStoragePending, sayStorageStatus, type StorageCommand } from './storage-command'
+import { sayDiscordStatus, type DiscordStatusSource } from './discord-status'
 
 export const COMMAND_NAME = 'omk_access'
 export const ADMIN_PERMISSION = 'omk_access.admin'
@@ -21,6 +22,7 @@ export interface CommandDependencies {
   readonly identity: Pick<PlayerIdentity, 'nameOf'>
   readonly translate: Translate
   readonly storage: StorageCommand
+  readonly discord: DiscordStatusSource
 }
 
 interface Session extends CommandDependencies {
@@ -105,6 +107,7 @@ function sayStatus(session: Session): void {
   sayWhitelistStatus(session)
   sayQueueStatus(session)
   session.say('console.status.priorities', { levels: levels.length === 0 ? levelText(session, null) : levelNames })
+  sayDiscordStatus(session.discord, session.queue.status().enabled, (key, values) => { session.say(key, values) })
 }
 
 function switchWhitelist(session: Session, enabled: boolean): void {

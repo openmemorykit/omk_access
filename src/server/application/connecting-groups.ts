@@ -5,51 +5,57 @@ const TTL_MINUTES = 15
 const MILLISECONDS_PER_MINUTE = 60_000
 export const CONNECTING_GROUP_TTL_MS = TTL_MINUTES * MILLISECONDS_PER_MINUTE
 
-interface RememberedLevel {
-  readonly level: string
+export const LevelOrigin = {
+  Group: 'group',
+  Discord: 'discord',
+} as const
+export type LevelOrigin = (typeof LevelOrigin)[keyof typeof LevelOrigin]
+
+interface RememberedLevels {
+  readonly levels: ReadonlyMap<LevelOrigin, string>
   readonly lastReadAt: number
 }
 
+const NO_LEVELS: ReadonlyMap<LevelOrigin, string> = new Map()
+
 export class ConnectingGroups implements ConnectingGroupLevels {
-  private readonly levels = new Map<number, RememberedLevel>()
+  private readonly remembered = new Map<number, RememberedLevels>()
 
   constructor(private readonly clock: Clock) {}
 
-  remember(source: number, level: string): void {
+  remember(source: number, origin: LevelOrigin, level: string): void {
     const now = this.clock.now()
     this.forgetExpired(now)
-    this.levels.delete(source)
-    if (this.levels.size >= QUEUE_MAX) this.forgetOldest()
-    this.levels.set(source, { level, lastReadAt: now })
+    const previous = this.remembered.get(source)?.levels ?? NO_LEVELS
+    this.remembered.delete(source)
+    if (this.remembered.size >= QUEUE_MAX) this.forgetOldest()
+    this.remembered.set(source, { levels: new Map([...previous, [origin, level]]), lastReadAt: now })
   }
 
-  keepLevelWhileQueued(source: number): string | null {
-    const remembered = this.levels.get(source)
-    if (remembered === undefined) return null
+  keepLevelsWhileQueued(source: number): readonly string[] {
+    const entry = this.remembered.get(source)
+    if (entry === undefined) return []
     const now = this.clock.now()
-    if (this.isExpired(remembered, now)) {
-      this.levels.delete(source)
-      return null
-    }
-    this.levels.delete(source)
-    this.levels.set(source, { level: remembered.level, lastReadAt: now })
-    return remembered.level
+    this.remembered.delete(source)
+    if (this.isExpired(entry, now)) return []
+    this.remembered.set(source, { levels: entry.levels, lastReadAt: now })
+    return [...entry.levels.values()]
   }
 
   forget(source: number): void {
-    this.levels.delete(source)
+    this.remembered.delete(source)
   }
 
-  private isExpired(remembered: RememberedLevel, now: number): boolean {
-    return now - remembered.lastReadAt >= CONNECTING_GROUP_TTL_MS
+  private isExpired(entry: RememberedLevels, now: number): boolean {
+    return now - entry.lastReadAt >= CONNECTING_GROUP_TTL_MS
   }
 
   private forgetExpired(now: number): void {
-    for (const [source, remembered] of this.levels) if (this.isExpired(remembered, now)) this.levels.delete(source)
+    for (const [source, entry] of this.remembered) if (this.isExpired(entry, now)) this.remembered.delete(source)
   }
 
   private forgetOldest(): void {
-    const oldest = this.levels.keys().next()
-    if (oldest.done !== true) this.levels.delete(oldest.value)
+    const oldest = this.remembered.keys().next()
+    if (oldest.done !== true) this.remembered.delete(oldest.value)
   }
 }
