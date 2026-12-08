@@ -3,6 +3,7 @@ import english from '../../locales/en.json'
 import { CONNECTING_LEVEL_WAIT_MS } from '../../src/server/application/connecting-level-lookup'
 import { Convar } from '../../src/server/infrastructure/config'
 import { DiscordConvar } from '../../src/server/infrastructure/discord-config'
+import { SECOND_DONE_LINE } from '../../src/server/infrastructure/one-shot-deferral'
 import { FrameworkConvar } from '../../src/server/infrastructure/framework-config'
 import { createGroupDatabase, installEsxExports, NEVER, type FakeGroupDatabase } from '../support/fake-esx'
 import { nextTurn, type FakeFivemDeferrals } from '../support/fake-fivem-connection'
@@ -147,6 +148,21 @@ describe('queue level from Discord roles and framework groups', () => {
     await startQueueWithOneSeat()
     await world.connect(2, [GROUPED])
     expect(world.http.sent).toEqual([])
+  })
+})
+
+describe('resource stop during the level wait', () => {
+  it('sends the stop text to a player still waiting for his level, and never places him afterwards', async () => {
+    useDiscord()
+    world.http.answer = NEVER_ANSWERS
+    await startQueueWithOneSeat()
+    const waiting = await world.connect(2, [GROUPED, DISCORD_IDENTIFIER])
+    world.events.emit('onResourceStop', 'omk_access')
+    expect(waiting.dones().map((call) => call.args)).toEqual([[english['queue.restarted']]])
+    world.timer.advance(CONNECTING_LEVEL_WAIT_MS)
+    await nextTurn()
+    expect(waiting.dones()).toHaveLength(1)
+    expect(world.printed).not.toContain(SECOND_DONE_LINE)
   })
 })
 

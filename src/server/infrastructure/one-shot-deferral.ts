@@ -19,15 +19,28 @@ export interface OneShotDeferral extends WaitingDeferral {
 export interface CardOutput {
   readonly render: (card: WaitingCard) => string
   readonly allowsFailureLine: () => boolean
+  readonly failureLine: () => string
 }
 
 export const SECOND_DONE_LINE = english['gate.secondDone']
 export const CARD_FAILED_LINE = english['queue.cardFailed']
 const CARD_FAILED_OPERATION = 'queue.cardFailed'
 
-export function createCardOutput(clock: Clock): CardOutput {
+export function createCardOutput(clock: Clock, translatedFailureLine: () => string = () => CARD_FAILED_LINE): CardOutput {
   const allowsLine = createOperationLimiter(clock)
-  return { render: renderWaitingCard, allowsFailureLine: () => allowsLine(CARD_FAILED_OPERATION) }
+  return {
+    render: renderWaitingCard,
+    allowsFailureLine: () => allowsLine(CARD_FAILED_OPERATION),
+    failureLine: () => englishIfUnreadable(translatedFailureLine),
+  }
+}
+
+function englishIfUnreadable(translatedFailureLine: () => string): string {
+  try {
+    return translatedFailureLine()
+  } catch {
+    return CARD_FAILED_LINE
+  }
 }
 
 function presentCard(deferrals: ConnectionDeferrals, cards: CardOutput, card: WaitingCard, print: (line: string) => void): boolean {
@@ -35,7 +48,7 @@ function presentCard(deferrals: ConnectionDeferrals, cards: CardOutput, card: Wa
     deferrals.presentCard(cards.render(card))
     return true
   } catch {
-    if (cards.allowsFailureLine()) print(CARD_FAILED_LINE)
+    if (cards.allowsFailureLine()) print(cards.failureLine())
     return false
   }
 }

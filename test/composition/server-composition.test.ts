@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import english from '../../locales/en.json'
+import french from '../../locales/fr.json'
 import { COMPOSITION_FAILED_LINE } from '../../src/server/infrastructure/compose-server'
 import { Convar } from '../../src/server/infrastructure/config'
 import { CARD_FAILED_LINE } from '../../src/server/infrastructure/one-shot-deferral'
@@ -173,6 +174,18 @@ describe('server composition: the connection card (task 11)', () => {
     ])
     expect(world.printed.filter((line) => line === CARD_FAILED_LINE)).toHaveLength(1)
     expect(waiting.dones()).toEqual([])
+  })
+
+  it('writes the card failure line in French with omk_access_locale fr', async () => {
+    world.convars.set('omk_access_locale', 'fr')
+    world.convars.set('omk_access_priorities', 'staff:100 vip:50')
+    await startQueue(1)
+    await seat(1, SEATED)
+    const failing = new FakeFivemDeferrals()
+    failing.failingCards = true
+    await world.connect(2, [LICENSE_IDENTIFIER], 'Alex', failing)
+    expect(world.printed).toContain(french['queue.cardFailed'])
+    expect(world.printed).not.toContain(CARD_FAILED_LINE)
   })
 })
 

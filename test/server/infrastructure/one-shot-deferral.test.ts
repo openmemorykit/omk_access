@@ -26,7 +26,7 @@ function oneShot(allowsFailureLine: () => boolean = () => true): OneShot {
   const deferrals = new FakeFivemDeferrals()
   const lines: string[] = []
   const rendered: WaitingCard[] = []
-  const cards: CardOutput = { render: (card) => { rendered.push(card); return RENDERED }, allowsFailureLine }
+  const cards: CardOutput = { render: (card) => { rendered.push(card); return RENDERED }, allowsFailureLine, failureLine: () => CARD_FAILED_LINE }
   return { deferrals, lines, rendered, deferral: createOneShotDeferral(deferrals, (line) => lines.push(line), cards) }
 }
 
@@ -126,7 +126,7 @@ describe('one-shot deferral: the connection card (task 11)', () => {
   it('falls back to the text when the card cannot be rendered', () => {
     const deferrals = new FakeFivemDeferrals()
     const lines: string[] = []
-    const cards: CardOutput = { render: () => { throw new Error('render broken') }, allowsFailureLine: () => true }
+    const cards: CardOutput = { render: () => { throw new Error('render broken') }, allowsFailureLine: () => true, failureLine: () => CARD_FAILED_LINE }
     createOneShotDeferral(deferrals, (line) => lines.push(line), cards).show(WITH_CARD)
     expect(deferrals.calls).toEqual([{ kind: FivemCallKind.Update, args: [WITH_CARD.text] }])
     expect(lines).toEqual([CARD_FAILED_LINE])
@@ -166,6 +166,8 @@ describe('one-shot deferral: the connection card (task 11)', () => {
   })
 })
 
+const TRANSLATED_FAILURE = 'La carte a échoué.'
+
 describe('createCardOutput', () => {
   it('renders the real Adaptive Card', () => {
     const json = createCardOutput(createManualClock()).render(CARD)
@@ -189,5 +191,15 @@ describe('createCardOutput', () => {
     third.failingCards = true
     createOneShotDeferral(third, (line) => lines.push(line), cards).show(WITH_CARD)
     expect(lines).toEqual([CARD_FAILED_LINE, CARD_FAILED_LINE])
+  })
+
+  it('writes the translated failure line', () => {
+    const cards = createCardOutput(createManualClock(), () => TRANSLATED_FAILURE)
+    expect(cards.failureLine()).toBe(TRANSLATED_FAILURE)
+  })
+
+  it('falls back to the English failure line when the translation throws', () => {
+    const cards = createCardOutput(createManualClock(), () => { throw new Error('locale broken') })
+    expect(cards.failureLine()).toBe(CARD_FAILED_LINE)
   })
 })
