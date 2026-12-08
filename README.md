@@ -108,6 +108,32 @@ It gives no level at connection: the principal does not exist yet then. The Acce
 
 Levels without rights. `set omk_access_admin_groups none` gives no ESX group the right to administer: rights then come from the ACE only, while `omk_access_group_levels` still gives its levels. The case does not matter (`None` works too). `none` wins over any other name of the list: `none admin` gives no right, and `admin` is ignored with a line. An empty value means the default, `admin owner`. An ESX group named `none` can therefore never administer. If `es_extended` is missing or its export fails, one line says so (one per minute at most), and groups give no right until it answers.
 
+## Discord roles
+
+Optional. The roles a player holds on your Discord server can give a queue level, with or without the ESX bridge. A role gives a queue level only, never `omk_access.admin` nor `omk_access.bypass`. Discord is on when the three convars `omk_access_discord_guild`, `omk_access_discord_token` and `omk_access_discord_role_levels` are valid and the queue is on; otherwise no call leaves the server. They are read at every use: a change applies without a restart. `omk_access status` says `Discord: off.` or the number of roles mapped, never the token nor the server ID.
+
+Create the bot. In the Discord developer portal, create an application, then its bot, and copy its token. Invite the bot to your server with no permission at all (`permissions=0`): it only has to be a member. Turn on the developer mode of Discord to copy the ID of the server and of each role (right click, "Copy ID").
+
+Keep the token out of `server.cfg`. Write it in a file of its own, read by `exec`, that you never share nor commit:
+
+```
+exec discord-token.cfg
+set omk_access_discord_guild 123456789012345678
+set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
+```
+
+```
+set omk_access_discord_token "your-bot-token"
+```
+
+Use `set`, never `setr` nor `sets`: `setr` sends the value to every client, `sets` shows it in the server list. The values above are examples: put your own IDs.
+
+At connection. After the whitelist check, the server asks Discord for the roles of the player, while the screen still reads "Checking your access". With the ESX bridge, the group and the roles are asked at the same time. Both answers wait 2 seconds at most together; then the player is placed with what came in time, and the strongest level wins: record, group or role. A player refused by the whitelist, or a connection while the queue is off, sends no request. If the resource stops during that wait, the player reads the stop text.
+
+What Discord does not give. The identifier `discord:` exists only if the player linked Discord, and only while the Discord desktop app runs on their computer when FiveM starts; without it, no request is made and the player has no Discord level. A player who is not a member of your server has no role. Discord gives no right in game.
+
+Failures. Discord down, slow or refusing gives no Discord level and refuses nobody: the player is placed with their other levels, and one line is written (one per minute at most). An answer "not a member" is kept 5 minutes; an answer with roles too. A wrong token, a bot missing from the server or a wrong server ID writes one line (one per minute at most) and stops every call for 60 seconds; a rate limit of Discord stops them for the time Discord asks, 60 seconds at most. A player who connects during such a pause gets no Discord level (an answer kept from the last 5 minutes still counts), and the request is not sent again after the pause: they keep the place they were given. Covered by the tests; not tried in game yet.
+
 ## First start without locking yourself out
 
 The whitelist and the queue start off. Enabling the whitelist before anyone is on it would refuse everybody, you included. Do it in this order:
@@ -416,6 +442,32 @@ add_ace group.admin omk_access.admin allow
 Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Après `restart omk_access`, elle revient seule. Couvert par les tests ; pas essayé en jeu dans la 0.2.0.
 
 Niveaux sans droits. `set omk_access_admin_groups none` ne donne à aucun groupe ESX le droit d'administrer : les droits viennent alors des ACE seules, et `omk_access_group_levels` donne toujours ses niveaux. La casse ne compte pas (`None` marche aussi). `none` l'emporte sur tout autre nom de la liste : `none admin` ne donne aucun droit, et `admin` est ignoré avec une ligne. Une valeur vide vaut le défaut, `admin owner`. Un groupe ESX nommé `none` ne peut donc jamais administrer. Si `es_extended` manque ou que son export échoue, une ligne le dit (une par minute au plus), et les groupes ne donnent aucun droit tant qu'il ne répond pas.
+
+## Rôles Discord
+
+Facultatif. Les rôles qu'un joueur a sur ton serveur Discord peuvent donner un niveau de file, avec ou sans le pont ESX. Un rôle donne un niveau de file seulement, jamais `omk_access.admin` ni `omk_access.bypass`. Discord est actif quand les trois convars `omk_access_discord_guild`, `omk_access_discord_token` et `omk_access_discord_role_levels` sont valides et que la file est ouverte ; sinon aucun appel ne sort du serveur. Elles sont lues à chaque usage : un changement s'applique sans redémarrage. `omk_access status` dit `Discord : désactivé.` ou le nombre de rôles reliés, jamais le jeton ni l'identifiant du serveur.
+
+Créer le robot. Dans le portail des développeurs de Discord, crée une application, puis son robot (bot), et copie son jeton. Invite le robot sur ton serveur sans aucune permission (`permissions=0`) : il doit seulement en être membre. Active le mode développeur de Discord pour copier l'identifiant du serveur et de chaque rôle (clic droit, « Copier l'identifiant »).
+
+Garde le jeton hors de `server.cfg`. Écris-le dans un fichier à lui, lu par `exec`, que tu ne partages ni ne publies jamais :
+
+```
+exec discord-token.cfg
+set omk_access_discord_guild 123456789012345678
+set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
+```
+
+```
+set omk_access_discord_token "your-bot-token"
+```
+
+Utilise `set`, jamais `setr` ni `sets` : `setr` envoie la valeur à chaque client, `sets` l'affiche dans la liste des serveurs. Les valeurs ci-dessus sont des exemples : mets tes propres identifiants.
+
+À la connexion. Après la vérification de la liste blanche, le serveur demande à Discord les rôles du joueur, pendant que l'écran affiche encore « Vérification de ton accès ». Avec le pont ESX, le groupe et les rôles sont demandés en même temps. Les deux réponses attendent 2 secondes au plus ensemble ; ensuite le joueur est placé avec ce qui est arrivé à temps, et le niveau le plus fort gagne : fiche, groupe ou rôle. Un joueur refusé par la liste blanche, ou une connexion pendant que la file est coupée, n'envoie aucune demande. Si la ressource s'arrête pendant cette attente, le joueur lit le texte d'arrêt.
+
+Ce que Discord ne donne pas. L'identifiant `discord:` n'existe que si le joueur a lié Discord, et seulement si l'application Discord de bureau tourne sur son PC au lancement de FiveM ; sans lui, aucune demande n'est faite et le joueur n'a pas de niveau Discord. Un joueur qui n'est pas membre de ton serveur n'a aucun rôle. Discord ne donne aucun droit en jeu.
+
+Pannes. Discord en panne, lent ou qui refuse ne donne aucun niveau Discord et ne refuse personne : le joueur est placé avec ses autres niveaux, et une ligne est écrite (une par minute au plus). Une réponse « pas membre » est gardée 5 minutes ; une réponse avec des rôles aussi. Un jeton faux, un robot absent du serveur ou un identifiant de serveur faux écrit une ligne (une par minute au plus) et arrête tout appel pendant 60 secondes ; une limite de débit de Discord les arrête le temps que Discord demande, 60 secondes au plus. Un joueur qui se connecte pendant une telle pause n'a pas de niveau Discord (une réponse gardée des 5 dernières minutes compte encore), et la demande n'est pas refaite après la pause : il garde la place qu'il a reçue. Couvert par les tests ; pas encore essayé en jeu.
 
 ## Première mise en route sans te fermer la porte
 
