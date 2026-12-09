@@ -1,12 +1,15 @@
 import type { PriorityLevel } from '../../shared/access-types'
 import { isConfiguredLevel } from './priority-levels'
 
+export interface FlaggedPair {
+  readonly pair: string
+  readonly position: number
+}
+
 export interface ParsedLevelPairs {
   readonly levelOfKey: ReadonlyMap<string, string>
-  readonly invalid: readonly string[]
-  readonly unknownLevel: readonly string[]
-  readonly invalidPositions: readonly number[]
-  readonly unknownLevelPositions: readonly number[]
+  readonly invalid: readonly FlaggedPair[]
+  readonly unknownLevel: readonly FlaggedPair[]
 }
 
 const PAIR_SEPARATOR = /\s+/
@@ -27,21 +30,17 @@ function pairOf(pair: string, isKey: (key: string) => boolean): KeyLevel | null 
 
 export function parseLevelPairs(raw: string, levels: readonly PriorityLevel[], isKey: (key: string) => boolean): ParsedLevelPairs {
   const levelOfKey = new Map<string, string>()
-  const invalid: string[] = []
-  const unknownLevel: string[] = []
-  const invalidPositions: number[] = []
-  const unknownLevelPositions: number[] = []
+  const invalid: FlaggedPair[] = []
+  const unknownLevel: FlaggedPair[] = []
   const pairs = raw.split(PAIR_SEPARATOR).filter((word) => word.length > 0)
   pairs.forEach((pair, index) => {
     const position = index + 1
     const parsed = pairOf(pair, isKey)
     if (parsed === null || levelOfKey.has(parsed.key)) {
-      invalid.push(pair)
-      invalidPositions.push(position)
+      invalid.push({ pair, position })
     } else if (!isConfiguredLevel(levels, parsed.level)) {
-      unknownLevel.push(pair)
-      unknownLevelPositions.push(position)
+      unknownLevel.push({ pair, position })
     } else levelOfKey.set(parsed.key, parsed.level)
   })
-  return { levelOfKey, invalid, unknownLevel, invalidPositions, unknownLevelPositions }
+  return { levelOfKey, invalid, unknownLevel }
 }

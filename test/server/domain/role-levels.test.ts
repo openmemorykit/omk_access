@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isDiscordId, parseRoleLevels, strongestRoleLevel } from '../../../src/server/domain/role-levels'
+import { parseLevelPairs } from '../../../src/server/domain/level-pairs'
+import { isDiscordId, strongestRoleLevel } from '../../../src/server/domain/role-levels'
 import type { PriorityLevel } from '../../../src/shared'
 
 const LEVELS: readonly PriorityLevel[] = [{ name: 'staff', weight: 100 }, { name: 'vip', weight: 50 }]
@@ -24,20 +25,20 @@ describe('isDiscordId', () => {
   })
 })
 
-describe('parseRoleLevels', () => {
+describe('parseLevelPairs with role IDs', () => {
   it('reads role:level pairs whose level exists', () => {
-    expect(parseRoleLevels(`${ROLE_A}:vip ${ROLE_B}:staff`, LEVELS)).toEqual({
-      levelOfRole: new Map([[ROLE_A, 'vip'], [ROLE_B, 'staff']]),
+    expect(parseLevelPairs(`${ROLE_A}:vip ${ROLE_B}:staff`, LEVELS, isDiscordId)).toEqual({
+      levelOfKey: new Map([[ROLE_A, 'vip'], [ROLE_B, 'staff']]),
       invalid: [],
       unknownLevel: [],
     })
   })
 
   it('ignores a pair whose level is not in the priority levels, and names it', () => {
-    expect(parseRoleLevels(`${ROLE_A}:vip ${ROLE_C}:gold`, LEVELS)).toEqual({
-      levelOfRole: new Map([[ROLE_A, 'vip']]),
+    expect(parseLevelPairs(`${ROLE_A}:vip ${ROLE_C}:gold`, LEVELS, isDiscordId)).toEqual({
+      levelOfKey: new Map([[ROLE_A, 'vip']]),
       invalid: [],
-      unknownLevel: [`${ROLE_C}:gold`],
+      unknownLevel: [{ pair: `${ROLE_C}:gold`, position: 2 }],
     })
   })
 
@@ -49,13 +50,13 @@ describe('parseRoleLevels', () => {
     ['an empty level', `${ROLE_A}:`],
     ['a second pair for the same role', `${ROLE_A}:staff ${ROLE_A}:vip`],
   ])('refuses %s as invalid', (_label, raw) => {
-    const parsed = parseRoleLevels(raw, LEVELS)
-    expect(parsed.invalid).toEqual([raw.split(' ').at(-1)])
+    const parsed = parseLevelPairs(raw, LEVELS, isDiscordId)
+    expect(parsed.invalid).toEqual([{ pair: raw.split(' ').at(-1), position: raw.split(' ').length }])
     expect(parsed.unknownLevel).toEqual([])
   })
 
   it('gives nothing for an empty text', () => {
-    expect(parseRoleLevels('  ', LEVELS)).toEqual({ levelOfRole: new Map(), invalid: [], unknownLevel: [] })
+    expect(parseLevelPairs('  ', LEVELS, isDiscordId)).toEqual({ levelOfKey: new Map(), invalid: [], unknownLevel: [] })
   })
 })
 
