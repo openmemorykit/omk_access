@@ -89,7 +89,6 @@ describe('queue level from Discord roles and framework groups', () => {
   it('starts the group lookup and the Discord lookup together', async () => {
     useEsxWithVipGroup()
     useDiscord()
-    database.answer = NEVER
     world.http.answer = NEVER_ANSWERS
     await startQueueWithOneSeat()
     database.answer = NEVER
