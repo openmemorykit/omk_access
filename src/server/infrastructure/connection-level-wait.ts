@@ -42,12 +42,20 @@ export function createLevelWait(): LevelWait {
   }
 }
 
+function reportedSafely(report: (error: unknown) => void, error: unknown): void {
+  try {
+    report(error)
+  } catch {
+    return
+  }
+}
+
 function startLookup(groups: ConnectingGroupLookup, source: number, report: (error: unknown) => void): Promise<void> | null {
   try {
     groups.forget(source)
     return groups.wanted() ? groups.lookUp(source) : null
   } catch (error) {
-    report(error)
+    reportedSafely(report, error)
     return null
   }
 }

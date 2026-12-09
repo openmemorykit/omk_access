@@ -103,6 +103,14 @@ describe('level wait at connection', () => {
     expect(deferral.dones).toEqual([english['queue.restarted']])
   })
 
+  it('still joins when forgetting the levels fails and the report throws too (t12 rereview)', () => {
+    const recorded = steps()
+    const broken: ConnectingGroupLookup = { wanted: () => true, lookUp: () => Promise.resolve(), forget: () => { throw new Error('forget broken') } }
+    const report = (): void => { throw new Error('report broken') }
+    expect(() => { createLevelWait().joinAfterLevels(broken, { source: SOURCE, deferral: recordingDeferral() }, { report, join: recorded.join }) }).not.toThrow()
+    expect(recorded.joined).toEqual([SOURCE])
+  })
+
   it('still joins after a failed lookup when the report itself throws', async () => {
     const recorded = steps()
     const report = (): void => { throw new Error('report broken') }
