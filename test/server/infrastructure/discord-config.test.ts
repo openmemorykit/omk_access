@@ -182,6 +182,19 @@ describe('omk_access_discord_cache_seconds', () => {
     expect(warnings.lines).toEqual([`value ${DiscordConvar.CacheSeconds} ${raw}`])
   })
 
+  it('falls back on 30 seconds without a line when the convar is empty', () => {
+    convars.set(DiscordConvar.CacheSeconds, '')
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(warnings.lines).toEqual([])
+  })
+
+  it('does not trim the value, like the other numeric convars: 30 seconds with one line for spaces around 45', () => {
+    convars.set(DiscordConvar.CacheSeconds, ' 45 ')
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(config.cacheMs()).toBe(CACHE_DEFAULT_MS)
+    expect(warnings.lines).toEqual([`value ${DiscordConvar.CacheSeconds}  45 `])
+  })
+
   it('reads the convar at every use', () => {
     convars.set(DiscordConvar.CacheSeconds, '0')
     expect(config.cacheMs()).toBe(0)

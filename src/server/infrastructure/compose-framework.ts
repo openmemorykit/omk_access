@@ -42,7 +42,10 @@ export function composeFramework({ convars, sql, timer, clock }: FrameworkAdapte
   if (config.kind() === FrameworkKind.None) return { control: createAccessControl(), groupLevelOf: () => NO_GROUP_LEVEL_LOOKUP }
   const bridge = createEsxBridge({ sql, timer, settings: esxSettings(config, levels), log })
   return {
-    control: createAccessControl((source) => isAdministratorGroup(bridge.groupOf(source), config.adminGroups())),
+    control: createAccessControl((source) => {
+      const administratorGroups = config.adminGroups()
+      return administratorGroups.length > 0 && isAdministratorGroup(bridge.groupOf(source), administratorGroups)
+    }),
     groupLevelOf: (identity) => createGroupLevelLookup({ bridge, identity, levelOfGroup: () => config.levelOfGroup() }),
   }
 }

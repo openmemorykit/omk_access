@@ -2,6 +2,12 @@ import type { StorageRepository } from './open-repository'
 
 export const FROZEN_ERROR = 'the storage is frozen by the copy to MySQL until the resource restarts'
 
+export class StorageFrozenError extends Error {
+  constructor() {
+    super(FROZEN_ERROR)
+  }
+}
+
 export interface StorageFreeze {
   isFrozen(): boolean
   freeze(): void
@@ -20,7 +26,7 @@ export function createStorageFreeze(): StorageFreeze {
 export function freezableRepository(repository: StorageRepository, freeze: StorageFreeze): StorageRepository {
   const refuseIfFrozen = (): void => {
     if (!freeze.isFrozen()) return
-    throw new Error(FROZEN_ERROR)
+    throw new StorageFrozenError()
   }
   return {
     startState: repository.startState,

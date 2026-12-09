@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isAdministratorGroup, isGroupName, parseAdministratorGroupNames, parseGroupNames } from '../../../src/server/domain/group-names'
-import { parseGroupLevels, strongestGroup } from '../../../src/server/domain/group-levels'
+import { strongestGroup } from '../../../src/server/domain/group-levels'
+import { parseLevelPairs } from '../../../src/server/domain/level-pairs'
 import type { PriorityLevel } from '../../../src/shared'
 
 const LEVELS: readonly PriorityLevel[] = [{ name: 'staff', weight: 100 }, { name: 'vip', weight: 50 }]
@@ -44,13 +45,13 @@ describe('isAdministratorGroup', () => {
   })
 })
 
-describe('parseGroupLevels', () => {
+describe('parseLevelPairs with group names', () => {
   it('reads group:level pairs whose level exists', () => {
-    expect(parseGroupLevels('vip:vip mod:staff', LEVELS)).toEqual({ levelOfGroup: new Map([['vip', 'vip'], ['mod', 'staff']]), invalid: [], unknownLevel: [] })
+    expect(parseLevelPairs('vip:vip mod:staff', LEVELS, isGroupName)).toEqual({ levelOfKey: new Map([['vip', 'vip'], ['mod', 'staff']]), invalid: [], unknownLevel: [] })
   })
 
   it('ignores a pair whose level is not in the priority levels, and names it', () => {
-    expect(parseGroupLevels('vip:vip donor:gold', LEVELS)).toEqual({ levelOfGroup: new Map([['vip', 'vip']]), invalid: [], unknownLevel: ['donor:gold'] })
+    expect(parseLevelPairs('vip:vip donor:gold', LEVELS, isGroupName)).toEqual({ levelOfKey: new Map([['vip', 'vip']]), invalid: [], unknownLevel: [{ pair: 'donor:gold', position: 2 }] })
   })
 
   it.each([
@@ -60,13 +61,13 @@ describe('parseGroupLevels', () => {
     ['an empty level', 'vip:'],
     ['a second pair for the same group', 'vip:staff vip:vip'],
   ])('ignores a pair with %s, and names it', (_label, raw) => {
-    const parsed = parseGroupLevels(raw, LEVELS)
-    expect(parsed.invalid).toEqual([raw.split(' ').at(-1)])
+    const parsed = parseLevelPairs(raw, LEVELS, isGroupName)
+    expect(parsed.invalid).toEqual([{ pair: raw.split(' ').at(-1), position: raw.split(' ').length }])
     expect(parsed.unknownLevel).toEqual([])
   })
 
   it('gives nothing for an empty text', () => {
-    expect(parseGroupLevels('', LEVELS)).toEqual({ levelOfGroup: new Map(), invalid: [], unknownLevel: [] })
+    expect(parseLevelPairs('', LEVELS, isGroupName)).toEqual({ levelOfKey: new Map(), invalid: [], unknownLevel: [] })
   })
 })
 

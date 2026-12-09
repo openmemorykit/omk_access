@@ -1,11 +1,11 @@
 import type { KvpStore } from '@openmemorykit/core/shared'
 import { SqlCallTimeout, type SqlClient, type SqlLateOutcome, type SqlStatement } from '../../application/ports'
 import { errorText } from '../error-text'
-import { holdsSettings, type Say } from '../pending-list'
+import type { Say } from '../pending-list'
 import { kvpHoldsData } from './kvp-holds-data'
-import { statementOf } from './mysql-statements'
+import { SELECT_SETTINGS, statementOf } from './mysql-statements'
+import { tablesHoldNoRow } from './read-tables'
 import type { JournalEntry } from './write-journal'
-import { WriteKind } from './write-operation'
 
 export interface PendingReplayParts {
   readonly store: KvpStore
@@ -47,14 +47,13 @@ async function replayedAll(parts: PendingReplayParts, entries: readonly JournalE
   return true
 }
 
-function sayWhatComesNext({ store, say }: PendingReplayParts, entries: readonly JournalEntry[]): void {
-  const removalsOnly = entries.every((entry) => entry.operation.kind === WriteKind.DeleteRecord)
-  if (removalsOnly) return say(kvpHoldsData(store) ? 'storage.pendingReplayedRemovalsCopy' : 'storage.pendingReplayedRemovalsEmpty')
-  if (!holdsSettings(entries)) say('storage.pendingReplayWhitelistOff')
+async function sayWhatComesNext({ store, sql, say }: PendingReplayParts): Promise<void> {
+  if (await tablesHoldNoRow(sql)) return say(kvpHoldsData(store) ? 'storage.pendingReplayedRemovalsCopy' : 'storage.pendingReplayedRemovalsEmpty')
+  if ((await sql.query(SELECT_SETTINGS)).length === 0) say('storage.pendingReplayWhitelistOff')
 }
 
 export async function replayPending(parts: PendingReplayParts, entries: readonly JournalEntry[]): Promise<void> {
   if (!(await replayedAll(parts, entries))) return
   parts.say('storage.pendingReplayed', { count: entries.length })
-  sayWhatComesNext(parts, entries)
+  await sayWhatComesNext(parts)
 }

@@ -141,7 +141,7 @@ set omk_access_esx_characters 4
 | `omk_access_esx_identifier` | How ESX writes `users.identifier`: `license` (the licence without `license:`) or `char` (multicharacter: `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Number of characters read in the `char` form, 1 to 8. | 4 |
 
-Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. The Access entry appears once the character is chosen, and follows a change of group made in game. Two group changes less than a second apart are both followed: the second one reaches the player at the end of that second. The entry also follows a change of `omk_access_admin_groups` typed in the console (`omk_access_framework` is read once: changing it needs `restart omk_access`): every player is asked to refresh it at the end of the second that follows the first change, and changes close together make a single refresh. A player whose request is refused for lack of right gets the warning "You no longer have access to administration.", once. After `restart omk_access`, it comes back by itself. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
+Rights. In game, a player administers when they have the ACE `omk_access.admin` or when their ESX group is in `omk_access_admin_groups`. The group is read from `es_extended` at every request (`RunStaticPlayerMethod` with `getGroup`), so a player moved from `admin` to `user` loses the screens at their next request. The Access entry appears once the character is chosen, and follows a change of group made in game. Two group changes less than a second apart are both followed: the second one reaches the player at the end of that second. The entry also follows a change of `omk_access_admin_groups` typed in the console (`omk_access_framework` is read once: changing it needs `restart omk_access`): every player is asked to refresh it at the end of the second that follows the first change, and changes close together make a single refresh. A player whose request is refused for lack of right gets the warning "You no longer have access to administration." once, and the Access entry is removed at once, with the open screens closed. The entry is added again without reconnecting, at the first status check that finds the right back: after a change of group, after a character is chosen, or after `restart omk_access`. A group never gives `omk_access.bypass`: letting players in without the whitelist stays an ACE written in `server.cfg`. The `omk_access` command typed in the F8 console checks only the ACE `omk_access.admin` (the server console needs no right): a group gives the in-game screens, not the command.
 
 Levels. When the queue is on and `omk_access_group_levels` is not empty, the connection waits for the group after the whitelist check, while the screen still reads "Checking your access". The group is read in the ESX table `users` (columns `identifier` and `group`), with one prepared query: `identifier = ?` in the `license` form, `identifier IN (?, …)` over every character in the `char` form, where the strongest group is kept. The level of the group counts like a level of the record: the player takes the strongest of both. A player refused by the whitelist, or a connection while the queue is off, sends no query.
 
@@ -153,7 +153,7 @@ Without the bridge. ESX also gives each player the ACE principal `group.<group>`
 add_ace group.admin omk_access.admin allow
 ```
 
-It gives no level at connection: the principal does not exist yet then. The Access entry behaves as described in Rights above. Covered by the tests; not tried in game.
+It gives no level at connection: the principal does not exist yet then. The Access entry behaves as described in the Rights paragraph of this chapter. Covered by the tests; not tried in game.
 
 Levels without rights. `set omk_access_admin_groups none` gives no ESX group the right to administer: rights then come from the ACE only, while `omk_access_group_levels` still gives its levels. The case does not matter (`None` works too). `none` wins over any other name of the list: `none admin` gives no right, and `admin` is ignored with a line. The Access entry disappears within a second for connected players, who get the warning "You no longer have access to administration." once (see Rights). An empty value means the default, `admin owner`. An ESX group named `none` can therefore never administer. If `es_extended` is missing or its export fails, one line says so (one per minute at most), and groups give no right until it answers.
 
@@ -163,7 +163,9 @@ Optional. The roles a player holds on your Discord server can give a queue level
 
 Create the bot. In the Discord developer portal, create an application, then its bot, and copy its token. Invite the bot to your server with no permission at all (`permissions=0`): it only has to be a member. Turn on the developer mode of Discord to copy the ID of the server and of each role (right click, "Copy ID").
 
-Keep the token out of `server.cfg`. Write it in a file of its own, read by `exec`, that you never share nor commit:
+Keep the token out of `server.cfg`. Write it in a file of its own, read by `exec`, that you never share nor commit.
+
+In `server.cfg`:
 
 ```
 exec discord-token.cfg
@@ -171,8 +173,10 @@ set omk_access_discord_guild 123456789012345678
 set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
 ```
 
+In `discord-token.cfg`, next to `server.cfg`:
+
 ```
-set omk_access_discord_token "your-bot-token"
+set omk_access_discord_token "<token>"
 ```
 
 Use `set`, never `setr` nor `sets`: `setr` sends the value to every client, `sets` shows it in the server list. The values above are examples: put your own IDs.
@@ -478,7 +482,7 @@ set omk_access_esx_characters 4
 | `omk_access_esx_identifier` | Comment ESX écrit `users.identifier` : `license` (la licence sans `license:`) ou `char` (multipersonnage : `char1:<licence>`, `char2:<licence>`…). | `license` |
 | `omk_access_esx_characters` | Nombre de personnages lus dans la forme `char`, de 1 à 8. | 4 |
 
-Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Deux changements de groupe séparés de moins d'une seconde sont suivis tous les deux : le second arrive au joueur à la fin de cette seconde. L'entrée suit aussi un changement de `omk_access_admin_groups` tapé dans la console (`omk_access_framework` est lue une fois : la changer demande `restart omk_access`) : tous les joueurs sont invités à la rafraîchir à la fin de la seconde qui suit le premier changement, et des changements rapprochés ne font qu'un rafraîchissement. Un joueur dont la requête est refusée faute de droit reçoit l'avertissement « Tu n'as plus accès à l'administration. », une seule fois. Après `restart omk_access`, elle revient seule. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
+Droits. En jeu, un joueur administre s'il a l'ACE `omk_access.admin` ou si son groupe ESX est dans `omk_access_admin_groups`. Le groupe est lu auprès d'`es_extended` à chaque requête (`RunStaticPlayerMethod` avec `getGroup`) : un joueur passé d'`admin` à `user` perd les écrans à sa requête suivante. L'entrée Accès apparaît une fois le personnage choisi, et suit un changement de groupe fait en jeu. Deux changements de groupe séparés de moins d'une seconde sont suivis tous les deux : le second arrive au joueur à la fin de cette seconde. L'entrée suit aussi un changement de `omk_access_admin_groups` tapé dans la console (`omk_access_framework` est lue une fois : la changer demande `restart omk_access`) : tous les joueurs sont invités à la rafraîchir à la fin de la seconde qui suit le premier changement, et des changements rapprochés ne font qu'un rafraîchissement. Un joueur dont la requête est refusée faute de droit reçoit l'avertissement « Tu n'as plus accès à l'administration. » une seule fois, et l'entrée Accès est retirée tout de suite, les écrans ouverts étant fermés. L'entrée est ajoutée de nouveau, sans reconnexion, à la première vérification de statut qui retrouve le droit : après un changement de groupe, après le choix d'un personnage, ou après `restart omk_access`. Un groupe ne donne jamais `omk_access.bypass` : laisser entrer sans liste blanche reste une ACE écrite dans `server.cfg`. La commande `omk_access` tapée dans la console F8 ne vérifie que l'ACE `omk_access.admin` (la console du serveur n'a besoin d'aucun droit) : un groupe donne les écrans en jeu, pas la commande.
 
 Niveaux. Quand la file est active et que `omk_access_group_levels` n'est pas vide, la connexion attend le groupe après la vérification de la liste blanche, l'écran affichant toujours « Vérification de ton accès ». Le groupe est lu dans la table `users` d'ESX (colonnes `identifier` et `group`), par une seule requête préparée : `identifier = ?` dans la forme `license`, `identifier IN (?, …)` sur tous les personnages dans la forme `char`, où le groupe le plus fort est gardé. Le niveau du groupe compte comme un niveau de fiche : le joueur prend le plus fort des deux. Un joueur refusé par la liste blanche, ou une connexion pendant que la file est coupée, n'envoie aucune requête.
 
@@ -490,7 +494,7 @@ Sans le pont. ESX donne aussi à chaque joueur le principal ACE `group.<groupe>`
 add_ace group.admin omk_access.admin allow
 ```
 
-Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès se comporte comme dit dans Droits plus haut. Couvert par les tests ; pas essayé en jeu.
+Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès se comporte comme dit dans le paragraphe Droits de ce chapitre. Couvert par les tests ; pas essayé en jeu.
 
 Niveaux sans droits. `set omk_access_admin_groups none` ne donne à aucun groupe ESX le droit d'administrer : les droits viennent alors des ACE seules, et `omk_access_group_levels` donne toujours ses niveaux. La casse ne compte pas (`None` marche aussi). `none` l'emporte sur tout autre nom de la liste : `none admin` ne donne aucun droit, et `admin` est ignoré avec une ligne. L'entrée Accès disparaît dans la seconde pour les joueurs connectés, qui reçoivent une fois l'avertissement « Tu n'as plus accès à l'administration. » (voir Droits). Une valeur vide vaut le défaut, `admin owner`. Un groupe ESX nommé `none` ne peut donc jamais administrer. Si `es_extended` manque ou que son export échoue, une ligne le dit (une par minute au plus), et les groupes ne donnent aucun droit tant qu'il ne répond pas.
 
@@ -500,7 +504,9 @@ Facultatif. Les rôles qu'un joueur a sur ton serveur Discord peuvent donner un 
 
 Créer le robot. Dans le portail des développeurs de Discord, crée une application, puis son robot (bot), et copie son jeton. Invite le robot sur ton serveur sans aucune permission (`permissions=0`) : il doit seulement en être membre. Active le mode développeur de Discord pour copier l'identifiant du serveur et de chaque rôle (clic droit, « Copier l'identifiant »).
 
-Garde le jeton hors de `server.cfg`. Écris-le dans un fichier à lui, lu par `exec`, que tu ne partages ni ne publies jamais :
+Garde le jeton hors de `server.cfg`. Écris-le dans un fichier à lui, lu par `exec`, que tu ne partages ni ne publies jamais.
+
+Dans `server.cfg` :
 
 ```
 exec discord-token.cfg
@@ -508,8 +514,10 @@ set omk_access_discord_guild 123456789012345678
 set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
 ```
 
+Dans `discord-token.cfg`, à côté de `server.cfg` :
+
 ```
-set omk_access_discord_token "your-bot-token"
+set omk_access_discord_token "<token>"
 ```
 
 Utilise `set`, jamais `setr` ni `sets` : `setr` envoie la valeur à chaque client, `sets` l'affiche dans la liste des serveurs. Les valeurs ci-dessus sont des exemples : mets tes propres identifiants.

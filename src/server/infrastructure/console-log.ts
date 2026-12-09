@@ -8,6 +8,7 @@ import type { ConfigWarnings } from './config'
 import { errorText } from './error-text'
 import { createLineWriter, VALUE_MAX_LENGTH, type Print, type Values } from './line-writer'
 import { formatDuration } from './translate'
+import { StorageFrozenError } from './storage-freeze'
 import type { FrameworkLookupLog } from './esx-bridge'
 import type { FrameworkWarnings } from './framework-config'
 import { ALLOWED_STORAGE_KINDS } from './storage-kind'
@@ -85,7 +86,8 @@ export function createAccessLog(print: Print, translate: Translate, clock: Clock
       write(key, values)
     },
     storageFailure(error) {
-      writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
+      if (error instanceof StorageFrozenError) write('log.storageFrozen')
+      else writeStorageFailure('log.storageFailure', { error: describeFailure(error) })
     },
     adminStatusSignalFailed(error) {
       if (allowsSignalLine(ADMIN_STATUS_SIGNAL_OPERATION)) write('log.adminStatusSignalFailed', { error: describeFailure(error) })

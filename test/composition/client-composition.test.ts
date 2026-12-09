@@ -1,12 +1,14 @@
 import { createClientEvents } from '@openmemorykit/core/shared'
 import { KIT_READY_EVENT, KIT_RESOURCE, ContractErrorCode, refusedCall, type MenuPanel, type RadialEntry } from '@openmemorykit/ui/contract'
 import { afterEach, describe, expect, it } from 'vitest'
+import english from '../../locales/en.json'
 import french from '../../locales/fr.json'
 import { ACCESS_CLIENT_START_FAILED_LINE, startAccessClient, type AccessClientStartParts } from '../../src/client/infrastructure/start-access-client'
 import type { KitNatives } from '../../src/client/infrastructure/kit-link'
 import { RadialState } from '../../src/client/application/admin-status'
 import { ACCESS_EVENT_SCHEMAS, AccessEvent, AccessRadial, RecordItem, RecordPanel, WhitelistField, WhitelistItem, WhitelistPanel } from '../../src/shared'
 import { settle } from '../support/access-harness'
+import { createGroupDatabase, installEsxExports, type FakeEsx } from '../support/fake-esx'
 import { LICENSE_IDENTIFIER, OTHER_LICENSE } from '../support/fake-ports'
 import { createFakeUiClient, type FakeUiClient } from '../support/fake-ui-client'
 import { createServerWorld, type ServerWorld } from '../support/server-world'
@@ -17,6 +19,7 @@ const ALEX_RECORD = { label: 'Alex', allowed: true, priority: null, addedBy: 'co
 
 interface World {
   readonly server: ServerWorld
+  readonly esx: FakeEsx
   readonly ui: FakeUiClient
   readonly lines: string[]
   readonly kit: { state: string, invoker: unknown, readyHandlers: (() => void)[] }
@@ -33,13 +36,16 @@ afterEach(() => {
   current = null
 })
 
-async function world(options: { admin?: boolean, locale?: string, stored?: readonly string[], uiThrows?: boolean } = {}): Promise<World> {
+async function world(options: { admin?: boolean, framework?: string, locale?: string, stored?: readonly string[], uiThrows?: boolean } = {}): Promise<World> {
   const server = createServerWorld()
   current = server
   server.convars.set('omk_access_priorities', 'staff:100 vip:50')
   if (options.locale !== undefined) server.convars.set('omk_access_locale', options.locale)
   options.stored?.forEach((identifier) => server.kvp.setString(`player:${identifier}`, JSON.stringify(ALEX_RECORD)))
   if (options.admin ?? true) server.makeAdmin(PLAYER)
+  if (options.framework !== undefined) server.convars.set('omk_access_framework', options.framework)
+  const esx = installEsxExports()
+  server.sql.query = createGroupDatabase().query
   await server.compose()
   const ui = createFakeUiClient()
   const lines: string[] = []
@@ -71,7 +77,7 @@ async function world(options: { admin?: boolean, locale?: string, stored?: reado
     }
   }
   return {
-    server, ui, lines, kit,
+    server, esx, ui, lines, kit,
     createUiCalls: () => createUiCalls,
     start: async () => {
       const started = startAccessClient(parts)
@@ -179,6 +185,19 @@ describe('the client composition: other players and the kit', () => {
     handle.server.bus.server().emitToClient(PLAYER, AccessEvent.AdminStatusStale, null)
     await handle.settle()
     expect(handle.ui.callsNamed('addRadialEntry')).toHaveLength(1)
+  })
+
+  it('removes the entry and warns once when the character changes and the new one is not an administrator', async () => {
+    const handle = await world({ admin: false, framework: 'esx' })
+    handle.esx.groups.set(PLAYER, 'admin')
+    await handle.server.connect(1, [`license:${'66ff'.repeat(10)}`])
+    handle.server.join(1, PLAYER)
+    expect(await handle.start()).toBe(RadialState.Added)
+    handle.esx.groups.set(PLAYER, 'user')
+    handle.server.events.emit('esx:playerLoaded', PLAYER, {}, false)
+    await handle.settle()
+    expect(handle.ui.callsNamed('removeRadialEntry')).toHaveLength(1)
+    expect(handle.ui.callsNamed('notify').map((call) => (call.args[0] as { title: string }).title)).toEqual([english['ui.notify.accessRevoked']])
   })
 
   it('adds the entry when the kit becomes ready after it refused the first one', async () => {

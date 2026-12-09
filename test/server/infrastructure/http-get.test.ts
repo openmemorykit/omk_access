@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { HttpGet, HttpReply } from '../../../src/server/application/ports'
 import {
-  BODY_MAX_CHARS,
+  BODY_MAX_BYTES,
   createHttpGet,
   createHttpsGet,
   type ReplyStream,
@@ -145,9 +145,23 @@ describe('http get', () => {
     expect(lastSent().request.destroyed).toBe(true)
     runTurns()
     expect(await promise).toBeNull()
-    answer(200, {}, ['late'])
+    expect(answer(200, {}, ['late']).destroyed).toBe(true)
     lastSent().request.emit('error')
     expect(turns).toHaveLength(0)
+  })
+
+  it('arms no timeout for a module that answers before it returns (t10 M5)', async () => {
+    const synchronous: SendGet = (url, options, reply) => {
+      const request = sendGet(url, options, reply)
+      const fake = new FakeReply(200, {})
+      reply(fake)
+      fake.emit('end')
+      return request
+    }
+    const promise = createHttpGet({ send: synchronous, timer, nextTurn: (task) => { turns.push(task) } }).get(URL_TEXT, HEADERS, TIMEOUT_MS)
+    runTurns()
+    expect(await promise).toEqual({ status: 200, body: '', headers: {} })
+    expect(timer.pending()).toBe(0)
   })
 
   it('gives null on a network error of the request, once', async () => {
@@ -174,14 +188,14 @@ describe('http get', () => {
 
   it('reads a body of exactly the limit', async () => {
     const promise = http.get(URL_TEXT, HEADERS, TIMEOUT_MS)
-    answer(200, {}, ['x'.repeat(BODY_MAX_CHARS - 1), 'x'])
+    answer(200, {}, ['x'.repeat(BODY_MAX_BYTES - 1), 'x'])
     runTurns()
-    expect((await promise)?.body).toHaveLength(BODY_MAX_CHARS)
+    expect((await promise)?.body).toHaveLength(BODY_MAX_BYTES)
   })
 
   it('gives null past the body limit, destroys the request, and reads no further', async () => {
     const promise = http.get(URL_TEXT, HEADERS, TIMEOUT_MS)
-    const reply = answer(200, {}, ['x'.repeat(BODY_MAX_CHARS), 'x', 'more'])
+    const reply = answer(200, {}, ['x'.repeat(BODY_MAX_BYTES), 'x', 'more'])
     expect(lastSent().request.destroyed).toBe(true)
     expect(reply.destroyed).toBe(true)
     expect(turns).toHaveLength(1)
@@ -189,8 +203,16 @@ describe('http get', () => {
     expect(await promise).toBeNull()
   })
 
-  it('keeps BODY_MAX_CHARS at 64 KB', () => {
-    expect(BODY_MAX_CHARS).toBe(64 * 1024)
+  it('counts the limit in bytes, not in characters (t10 M1)', async () => {
+    const promise = http.get(URL_TEXT, HEADERS, TIMEOUT_MS)
+    const threeBytes = '€'
+    answer(200, {}, [threeBytes.repeat(BODY_MAX_BYTES / 3 + 1)])
+    runTurns()
+    expect(await promise).toBeNull()
+  })
+
+  it('keeps BODY_MAX_BYTES at 64 KB', () => {
+    expect(BODY_MAX_BYTES).toBe(64 * 1024)
   })
 
   it('reads a missing status code as 0', async () => {
@@ -200,7 +222,7 @@ describe('http get', () => {
     expect((await promise)?.status).toBe(0)
   })
 
-  it('gives null when the module throws at once, without arming the timeout', async () => {
+  it('gives null when the module throws at once, and leaves no timeout armed', async () => {
     const throwing = createHttpGet({ send: () => { throw new Error('Invalid character in header content ["Authorization"]') }, timer, nextTurn: (task) => { turns.push(task) } })
     const promise = throwing.get(URL_TEXT, HEADERS, TIMEOUT_MS)
     expect(timer.pending()).toBe(0)

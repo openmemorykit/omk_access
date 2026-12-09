@@ -53,6 +53,14 @@ describe('omk_access_admin_groups none', () => {
     expect(grouped.updates().at(-1)?.args[0]).toContain('Priority: vip.')
   })
 
+  it('does not ask ESX for the group of a player, nor write the missing-ESX line, when no group administers (t9 M1)', async () => {
+    await composeEsxWithAdminGroups('none')
+    esx.failure = new Error('es_extended stopped')
+    expect(listPage(GROUP_SOURCE)).toMatchObject(FORBIDDEN)
+    expect(esx.calls).toEqual([])
+    expect(world.printed.filter((line) => line.includes('es_extended'))).toEqual([])
+  })
+
   it('lets none win over admin, with the invalidGroup line for admin', async () => {
     await composeEsxWithAdminGroups('none admin')
     esx.groups.set(GROUP_SOURCE, 'admin')

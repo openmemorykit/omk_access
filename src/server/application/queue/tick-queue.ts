@@ -1,4 +1,3 @@
-import { AdmissionKind, type AdmissionDecision } from '../../domain/admission-decision'
 import { refreshLevels } from '../../domain/queue/refresh-levels'
 import type { WaitingPlayer } from '../../domain/queue/queue-state'
 import { strongestLevel, type PlayerLevel } from '../../domain/queue/strongest-level'
@@ -8,9 +7,8 @@ import { currentRoom } from './current-room'
 import { callDeferral } from './deferral-calls'
 import type { QueuePorts, WaitingDeferral } from './ports'
 import type { QueueContext } from './queue-memory'
+import { unavailableRefusal } from './unavailable-refusal'
 import { readWaitingSettings, waitingMessage } from './waiting-message'
-
-const UNAVAILABLE: AdmissionDecision = { kind: AdmissionKind.Unavailable }
 
 function levelReader(ports: QueuePorts): (player: WaitingPlayer) => PlayerLevel | null {
   const levels = ports.config.levels()
@@ -38,7 +36,7 @@ function updatePositions(context: QueueContext, outcome: QueueTick): void {
 }
 
 function refuseAsUnavailable(ports: QueuePorts, deferral: WaitingDeferral): void {
-  callDeferral(() => { deferral.done(ports.recheck.refusalText(UNAVAILABLE)) })
+  callDeferral(() => { deferral.done(unavailableRefusal(ports)) })
 }
 
 export function tickQueue(context: QueueContext): void {

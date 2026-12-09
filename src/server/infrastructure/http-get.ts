@@ -1,8 +1,9 @@
 import type { ValueOf } from '@openmemorykit/core/shared'
 import { get as sendHttpsGet } from 'https'
 import type { HttpGet, HttpReply, Timer } from '../application/ports'
+import { utf8Length } from './utf8-length'
 
-export const BODY_MAX_CHARS = 65_536
+export const BODY_MAX_BYTES = 65_536
 const BODY_ENCODING = 'utf8'
 const HEADER_VALUES_SEPARATOR = ', '
 const MISSING_STATUS = 0
@@ -56,11 +57,11 @@ function readReply(reply: ReplyStream, exchange: Exchange): void {
     return
   }
   const chunks: string[] = []
-  let readChars = 0
+  let readBytes = 0
   reply.setEncoding(BODY_ENCODING)
   reply.on(StreamEvent.Data, (chunk) => {
-    readChars += chunk.length
-    if (readChars <= BODY_MAX_CHARS) chunks.push(chunk)
+    readBytes += utf8Length(chunk)
+    if (readBytes <= BODY_MAX_BYTES) chunks.push(chunk)
     else if (!exchange.settled()) {
       exchange.settle(null)
       reply.destroy()
@@ -86,6 +87,10 @@ function exchange(parts: HttpGetParts, url: string, headers: Readonly<Record<str
       },
       abort: () => { request?.destroy() },
     }
+    cancelTimeout = parts.timer.after(timeoutMs, () => {
+      current.settle(null)
+      current.abort()
+    })
     try {
       request = parts.send(url, { headers }, (reply) => { readReply(reply, current) })
     } catch {
@@ -93,10 +98,6 @@ function exchange(parts: HttpGetParts, url: string, headers: Readonly<Record<str
       return
     }
     request.on(StreamEvent.Error, () => { current.settle(null) })
-    cancelTimeout = parts.timer.after(timeoutMs, () => {
-      current.settle(null)
-      current.abort()
-    })
   })
 }
 
