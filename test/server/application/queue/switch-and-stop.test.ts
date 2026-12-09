@@ -55,6 +55,15 @@ describe('stopping the resource (D22)', () => {
     expect(players.map(({ deferral }) => deferral.dones().length)).toEqual([1, 1, 1])
   })
 
+  it('still reaches every waiting player, with the unavailable text, when queue.restarted cannot be formed (t12 rereview)', () => {
+    harness.failingTexts.add('queue.restarted')
+    expect(() => { harness.service.stop() }).not.toThrow()
+    players.forEach(({ deferral }) => {
+      expect(deferral.dones().map((call) => call.text)).toEqual(['refusal:unavailable'])
+    })
+    expect(harness.log.lines.slice(players.length)).toEqual([['restarted', 3]])
+  })
+
   it('holds no new deferral after the stop', () => {
     harness.service.stop()
     const late = joinAs(harness, 9)
