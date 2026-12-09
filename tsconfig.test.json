@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2022", "DOM"], "types": ["@citizenfx/server"] },
-  "include": ["test", "src/shared", "src/server/domain", "src/server/application", "src/client/domain", "src/client/application"]
+  "include": ["test", "src/shared", "src/server/domain", "src/server/application", "src/client/domain", "src/client/application", "src/server/infrastructure/https-module.d.ts"]
 }
