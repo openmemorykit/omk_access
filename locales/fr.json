@@ -150,6 +150,7 @@
   "log.change.queueOn": "{actor} a activé la file.",
   "log.change.queueOff": "{actor} a désactivé la file.",
   "log.storageFailure": "Échec du stockage : {error}",
+  "log.storageFrozen": "Écriture refusée : le stockage est gelé par la copie vers MySQL jusqu'au redémarrage d'omk_access.",
   "log.queue.waiting": "{player} attend dans la file : {position} sur {total}.",
   "log.queue.waitingReturning": "{player} attend dans la file, revenu en tête après une perte de connexion : {position} sur {total}.",
   "log.queue.admitted": "{player} admis depuis la file après {wait}.",

@@ -150,6 +150,7 @@
   "log.change.queueOn": "{actor} enabled the queue.",
   "log.change.queueOff": "{actor} disabled the queue.",
   "log.storageFailure": "Storage failure: {error}",
+  "log.storageFrozen": "Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.",
   "log.queue.waiting": "{player} waits in the queue: {position} of {total}.",
   "log.queue.waitingReturning": "{player} waits in the queue, back at the front after a connection loss: {position} of {total}.",
   "log.queue.admitted": "{player} admitted from the queue after {wait}.",

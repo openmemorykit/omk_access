@@ -4,6 +4,7 @@ import { ActorKind, ChangeKind, type Actor } from '../../../src/server/applicati
 import { AdmissionKind } from '../../../src/server/domain/admission-decision'
 import { Locale } from '../../../src/server/infrastructure/locale'
 import { createAccessLog, createConfigWarnings, createQueueLog } from '../../../src/server/infrastructure/console-log'
+import { StorageFrozenError } from '../../../src/server/infrastructure/storage-freeze'
 import { createTranslate } from '../../../src/server/infrastructure/translate'
 import { LICENSE_IDENTIFIER, ManualClock, OTHER_LICENSE } from '../../support/fake-ports'
 
@@ -98,6 +99,15 @@ describe('access log: changes (I6)', () => {
     log.storageFailure(new Error('Unreadable value in the KVP, key settings'))
     log.storageFailure('boom^1\n')
     expect(lines).toEqual(['Storage failure: Unreadable value in the KVP, key settings', 'Storage failure: boom^ 1'])
+  })
+
+  it('writes a frozen storage in the language of the log, naming the resource (t5 M1)', () => {
+    const french = accessLogging(Locale.French)
+    french.log.storageFailure(new StorageFrozenError())
+    expect(french.lines).toEqual(["Écriture refusée : le stockage est gelé par la copie vers MySQL jusqu'au redémarrage d'omk_access."])
+    const english = accessLogging()
+    english.log.storageFailure(new StorageFrozenError())
+    expect(english.lines).toEqual(['Write refused: the storage is frozen by the copy to MySQL until omk_access restarts.'])
   })
 
   it('keeps the whole key of a storage failure, even for an identifier of the longest kind', () => {
