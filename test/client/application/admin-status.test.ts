@@ -140,3 +140,45 @@ describe('admin status: telling the player the right is gone', () => {
     expect(said).toHaveLength(2)
   })
 })
+
+describe('admin status: a forbidden answer and a not-an-administrator answer in either order (E1)', () => {
+  const REVOKED_ONCE = [{ tone: NotificationTone.Warning, key: ACCESS_REVOKED }]
+
+  it('warns once, removes the entry and ends not an administrator when a forbidden request comes before the status answer', async () => {
+    const { server, status, calls, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    status.forbidden()
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(said).toEqual(REVOKED_ONCE)
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED, ENTRY_REMOVED])
+    status.forbidden()
+    expect(said).toEqual(REVOKED_ONCE)
+  })
+
+  it('warns once, removes the entry and ends not an administrator when the status answer comes before a forbidden request', async () => {
+    const { server, status, calls, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    status.forbidden()
+    expect(said).toEqual(REVOKED_ONCE)
+    expect(calls).toEqual([ENTRY_ADDED, SESSION_CLOSED, ENTRY_REMOVED, SESSION_CLOSED, ENTRY_REMOVED])
+    answerAdmin(server, false)
+    await status.start()
+    expect(said).toEqual(REVOKED_ONCE)
+  })
+
+  it('warns once when the status request itself is answered forbidden and then not an administrator', async () => {
+    const { server, status, said } = fixture()
+    answerAdmin(server, true)
+    await status.start()
+    server.answer(RequestKind.AdminStatus, FORBIDDEN)
+    await status.start()
+    answerAdmin(server, false)
+    expect(await status.start()).toBe(RadialState.NotAdmin)
+    expect(said).toEqual(REVOKED_ONCE)
+  })
+})
