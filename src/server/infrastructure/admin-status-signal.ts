@@ -16,7 +16,7 @@ export interface AdminStatusSignalParts {
 }
 
 export const SIGNAL_INTERVAL_MS = 1000
-const RIGHT_CONVARS: readonly string[] = [FrameworkConvar.AdminGroups]
+export const RIGHT_CONVARS: readonly string[] = [FrameworkConvar.AdminGroups]
 const NO_PAYLOAD = null
 const SENT_ONLY_SO_NEVER_REJECTED: RejectionHandler = () => undefined
 

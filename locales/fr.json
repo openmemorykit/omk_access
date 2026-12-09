@@ -1,7 +1,7 @@
 {
   "framework.unknown": "La convar omk_access_framework a une valeur inconnue : {value}. Aucun pont de framework n'est utilisé (none).",
   "log.adminStatusSignalFailed": "Le signal de statut d'administrateur n'a pas pu être envoyé : {error}. Les joueurs déjà connectés ne sont pas invités à rafraîchir leur entrée Accès ; les changements de groupe suivants le sont toujours.",
-  "log.convarWatchUnavailable": "L'écoute des changements de convars est indisponible : {error}. Un changement de omk_access_admin_groups, omk_access_group_levels ou omk_access_framework n'est pas signalé aux joueurs déjà connectés ; leur entrée Accès suit à leur requête suivante.",
+  "log.convarWatchUnavailable": "L'écoute des changements de convars est indisponible : {error}. Un changement de omk_access_admin_groups n'est pas signalé aux joueurs déjà connectés ; leur entrée Accès suit à leur requête suivante.",
   "framework.lookupFailed": "Impossible de lire le groupe du framework d'un joueur en connexion : {error}. Le joueur n'a aucun niveau de groupe.",
   "framework.invalidGroup": "La convar {convar} contient un groupe invalide, ignoré : {entry}",
   "framework.unknownLevel": "La paire {pair} de omk_access_group_levels nomme un niveau absent de omk_access_priorities, ignorée.",
