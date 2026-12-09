@@ -54,6 +54,16 @@ describe('storage pending replay', () => {
     expect(lines[1]).toContain('omk_access whitelist on')
   })
 
+  it('says what the tables hold after a partial replay, not what the last entries imply (t8 M1)', async () => {
+    journal(saveOf(LICENSE_IDENTIFIER), removalOf(OTHER_LICENSE))
+    kvp.setString(`player:${THIRD_LICENSE}`, STORED_RECORD)
+    const command = commandIn(StartState.PendingOnEmptyTables)
+    sql.execute = failingSecondCall(sql.execute.bind(sql))
+    expect(await run(command, 'replay 2')).toEqual([text('storage.pendingStopped', { left: 1, error: 'Error: Connection lost' })])
+    expect(await run(command, 'replay 1')).toEqual([text('storage.pendingReplayed', { count: 1 }), text('storage.pendingReplayWhitelistOff')])
+    expect([...sql.database.records.keys()]).toEqual([LICENSE_IDENTIFIER])
+  })
+
   it('stops when a key removal throws, before any further write', async () => {
     journal(saveOf(LICENSE_IDENTIFIER), saveOf(OTHER_LICENSE))
     const store: KvpStore = { ...kvp, delete: () => { throw new Error('DeleteResourceKvp failed') } }
