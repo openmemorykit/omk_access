@@ -153,7 +153,7 @@ Without the bridge. ESX also gives each player the ACE principal `group.<group>`
 add_ace group.admin omk_access.admin allow
 ```
 
-It gives no level at connection: the principal does not exist yet then. The Access entry behaves as described in Rights above. Covered by the tests; not tried in game.
+It gives no level at connection: the principal does not exist yet then. The Access entry behaves as described in the Rights paragraph of this chapter. Covered by the tests; not tried in game.
 
 Levels without rights. `set omk_access_admin_groups none` gives no ESX group the right to administer: rights then come from the ACE only, while `omk_access_group_levels` still gives its levels. The case does not matter (`None` works too). `none` wins over any other name of the list: `none admin` gives no right, and `admin` is ignored with a line. The Access entry disappears within a second for connected players, who get the warning "You no longer have access to administration." once (see Rights). An empty value means the default, `admin owner`. An ESX group named `none` can therefore never administer. If `es_extended` is missing or its export fails, one line says so (one per minute at most), and groups give no right until it answers.
 
@@ -163,7 +163,9 @@ Optional. The roles a player holds on your Discord server can give a queue level
 
 Create the bot. In the Discord developer portal, create an application, then its bot, and copy its token. Invite the bot to your server with no permission at all (`permissions=0`): it only has to be a member. Turn on the developer mode of Discord to copy the ID of the server and of each role (right click, "Copy ID").
 
-Keep the token out of `server.cfg`. Write it in a file of its own, read by `exec`, that you never share nor commit:
+Keep the token out of `server.cfg`. Write it in a file of its own, read by `exec`, that you never share nor commit.
+
+In `server.cfg`:
 
 ```
 exec discord-token.cfg
@@ -171,8 +173,10 @@ set omk_access_discord_guild 123456789012345678
 set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
 ```
 
+In `discord-token.cfg`, next to `server.cfg`:
+
 ```
-set omk_access_discord_token "your-bot-token"
+set omk_access_discord_token "<token>"
 ```
 
 Use `set`, never `setr` nor `sets`: `setr` sends the value to every client, `sets` shows it in the server list. The values above are examples: put your own IDs.
@@ -490,7 +494,7 @@ Sans le pont. ESX donne aussi à chaque joueur le principal ACE `group.<groupe>`
 add_ace group.admin omk_access.admin allow
 ```
 
-Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès se comporte comme dit dans Droits plus haut. Couvert par les tests ; pas essayé en jeu.
+Elle ne donne aucun niveau à la connexion : le principal n'existe pas encore à ce moment. L'entrée Accès se comporte comme dit dans le paragraphe Droits de ce chapitre. Couvert par les tests ; pas essayé en jeu.
 
 Niveaux sans droits. `set omk_access_admin_groups none` ne donne à aucun groupe ESX le droit d'administrer : les droits viennent alors des ACE seules, et `omk_access_group_levels` donne toujours ses niveaux. La casse ne compte pas (`None` marche aussi). `none` l'emporte sur tout autre nom de la liste : `none admin` ne donne aucun droit, et `admin` est ignoré avec une ligne. L'entrée Accès disparaît dans la seconde pour les joueurs connectés, qui reçoivent une fois l'avertissement « Tu n'as plus accès à l'administration. » (voir Droits). Une valeur vide vaut le défaut, `admin owner`. Un groupe ESX nommé `none` ne peut donc jamais administrer. Si `es_extended` manque ou que son export échoue, une ligne le dit (une par minute au plus), et les groupes ne donnent aucun droit tant qu'il ne répond pas.
 
@@ -500,7 +504,9 @@ Facultatif. Les rôles qu'un joueur a sur ton serveur Discord peuvent donner un 
 
 Créer le robot. Dans le portail des développeurs de Discord, crée une application, puis son robot (bot), et copie son jeton. Invite le robot sur ton serveur sans aucune permission (`permissions=0`) : il doit seulement en être membre. Active le mode développeur de Discord pour copier l'identifiant du serveur et de chaque rôle (clic droit, « Copier l'identifiant »).
 
-Garde le jeton hors de `server.cfg`. Écris-le dans un fichier à lui, lu par `exec`, que tu ne partages ni ne publies jamais :
+Garde le jeton hors de `server.cfg`. Écris-le dans un fichier à lui, lu par `exec`, que tu ne partages ni ne publies jamais.
+
+Dans `server.cfg` :
 
 ```
 exec discord-token.cfg
@@ -508,8 +514,10 @@ set omk_access_discord_guild 123456789012345678
 set omk_access_discord_role_levels "222222222222222222:staff 333333333333333333:vip"
 ```
 
+Dans `discord-token.cfg`, à côté de `server.cfg` :
+
 ```
-set omk_access_discord_token "your-bot-token"
+set omk_access_discord_token "<token>"
 ```
 
 Utilise `set`, jamais `setr` ni `sets` : `setr` envoie la valeur à chaque client, `sets` l'affiche dans la liste des serveurs. Les valeurs ci-dessus sont des exemples : mets tes propres identifiants.
