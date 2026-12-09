@@ -105,7 +105,7 @@ describe('departed sources (D23)', () => {
 })
 
 describe('a waiting source whose deferral is no longer held', () => {
-  it('leaves the queue at the tick without any call, and the others keep their place', () => {
+  it('leaves the queue at the tick, and the others keep their place', () => {
     const { capacity, clock, ticker, config, recheck, log, priorities } = harness
     capacity.fill(1)
     const memory = new QueueMemory()
