@@ -42,7 +42,7 @@ export class AdminStatus {
     if (this.lastState !== RadialState.NotAdmin) this.parts.notifier.say(NotificationTone.Warning, ACCESS_REVOKED_KEY)
     this.parts.session.closeEverything()
     this.parts.radial.remove()
-    this.remembered(RadialState.NotAdmin)
+    this.lastState = RadialState.NotAdmin
   }
 
   private notAdmin(): RadialState {

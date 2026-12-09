@@ -13,8 +13,11 @@ export function isGroupName(value: unknown): value is string {
   return typeof value === 'string' && GROUP_NAME_PATTERN.test(value)
 }
 
-export function parseGroupNames(raw: string): ParsedGroupNames {
-  const words = raw.split(NAME_SEPARATOR).filter((word) => word.length > 0)
+function wordsOf(raw: string): readonly string[] {
+  return raw.split(NAME_SEPARATOR).filter((word) => word.length > 0)
+}
+
+function namesOf(words: readonly string[]): ParsedGroupNames {
   return { groups: [...new Set(words.filter(isGroupName))], rejected: words.filter((word) => !isGroupName(word)) }
 }
 
@@ -22,9 +25,13 @@ function isNoneKeyword(word: string): boolean {
   return word.toLowerCase() === SettingKeyword.None
 }
 
+export function parseGroupNames(raw: string): ParsedGroupNames {
+  return namesOf(wordsOf(raw))
+}
+
 export function parseAdministratorGroupNames(raw: string): ParsedGroupNames {
-  const words = raw.split(NAME_SEPARATOR).filter((word) => word.length > 0)
-  if (!words.some(isNoneKeyword)) return parseGroupNames(raw)
+  const words = wordsOf(raw)
+  if (!words.some(isNoneKeyword)) return namesOf(words)
   return { groups: [], rejected: words.filter((word) => !isNoneKeyword(word)) }
 }
 

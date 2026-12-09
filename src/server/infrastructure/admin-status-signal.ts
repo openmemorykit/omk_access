@@ -27,10 +27,10 @@ interface SignalScheduler {
 
 function createSignalScheduler({ clock, timer }: Pick<AdminStatusSignalParts, 'clock' | 'timer'>, send: (source: number) => void): SignalScheduler {
   const lastSentAt = new Map<number, number>()
-  const cancelDeferred = new Map<number, () => void>()
+  const deferredSendCancellers = new Map<number, () => void>()
   const dropDeferred = (source: number): void => {
-    cancelDeferred.get(source)?.()
-    cancelDeferred.delete(source)
+    deferredSendCancellers.get(source)?.()
+    deferredSendCancellers.delete(source)
   }
   const sendNow = (source: number): void => {
     dropDeferred(source)
@@ -42,7 +42,7 @@ function createSignalScheduler({ clock, timer }: Pick<AdminStatusSignalParts, 'c
       const last = lastSentAt.get(source)
       const waited = last === undefined ? SIGNAL_INTERVAL_MS : clock.now() - last
       if (waited >= SIGNAL_INTERVAL_MS) sendNow(source)
-      else if (!cancelDeferred.has(source)) cancelDeferred.set(source, timer.after(SIGNAL_INTERVAL_MS - waited, () => { sendNow(source) }))
+      else if (!deferredSendCancellers.has(source)) deferredSendCancellers.set(source, timer.after(SIGNAL_INTERVAL_MS - waited, () => { sendNow(source) }))
     },
     forget(source) {
       dropDeferred(source)
